@@ -59,13 +59,22 @@ func (p *ptyProcess) terminateTree() error {
 	}
 	pgid := p.cmd.Process.Pid
 	var result error
-	if err := syscall.Kill(-pgid, syscall.SIGHUP); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := syscall.Kill(-pgid, syscall.SIGHUP); !groupGone(err) {
 		result = err
 	}
-	if err := syscall.Kill(-pgid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := syscall.Kill(-pgid, syscall.SIGKILL); !groupGone(err) {
 		result = errors.Join(result, err)
 	}
 	return result
+}
+
+// groupGone reports whether a kill of the shell's process group either
+// succeeded or found nothing left to stop. ESRCH means the group is empty.
+// macOS returns EPERM when every member has exited but the leader is not yet
+// reaped (a zombie group). The pgid cannot be recycled while the leader is
+// unreaped, so EPERM here cannot point at someone else's processes.
+func groupGone(err error) bool {
+	return err == nil || errors.Is(err, syscall.ESRCH) || errors.Is(err, syscall.EPERM)
 }
 
 // closePty ignores the "file already closed" error produced by the slave we

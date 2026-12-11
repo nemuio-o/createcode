@@ -1,0 +1,2 @@
+# Spacing findings that existed when the check was introduced (2026-12-07).
+# The list only shrinks: run 'npm run check:spacing -- --prune' after fixing one. Adding lines needs the user's approval.

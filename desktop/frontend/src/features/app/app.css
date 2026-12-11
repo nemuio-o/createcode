@@ -1,0 +1,389 @@
+/*
+ * App-wide chrome added in stage 2: Ctrl+K quick switcher, zoom, desktop
+ * notifications settings and the "while you were away" panel. Colours come only
+ * from tokens.css; this file also owns the root zoom factor.
+ */
+
+/*
+ * Standardized CSS zoom (Chromium/WebView2) multiplies lengths but not
+ * percentages, so a full width stays 100% while the dvh height must be
+ * divided by the zoom factor to keep the shell exactly one viewport tall.
+ */
+:root .app-shell {
+  zoom: var(--app-zoom, 1);
+  width: 100%;
+  height: calc(100dvh / var(--app-zoom, 1));
+}
+
+/* Quick switcher */
+.app-switcher {
+  width: min(560px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: 70vh;
+  margin: 12vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  /* A floating surface: elevated, so in dark it comes forward by brightness (DESIGN 5). */
+  background: var(--cc-elevated);
+  box-shadow: 0 12px 40px var(--cc-shadow);
+  color: var(--cc-text);
+}
+
+.app-switcher[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-switcher::backdrop {
+  background: var(--cc-backdrop);
+}
+
+.app-switcher-search {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  padding: var(--cc-space-8) var(--cc-space-8);
+  border-bottom: 1px solid var(--cc-border);
+  color: var(--cc-muted);
+}
+
+.app-switcher-search:focus-within {
+  box-shadow: inset 0 0 0 2px var(--cc-accent);
+}
+
+.app-switcher-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--cc-space-4);
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+}
+
+.app-switcher-search kbd {
+  padding: var(--cc-space-2) var(--cc-space-4);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-sm);
+  color: var(--cc-muted);
+  font: var(--cc-type-sm)/1.4 var(--cc-font-code);
+}
+
+/* Phones have no Esc key. */
+:where(:root[data-narrow]) .app-switcher-esc {
+  display: none;
+}
+
+.app-switcher-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--cc-space-4);
+}
+
+.app-switcher-option {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  /* --cc-row-h grows to 44 at phone width (tokens.css). */
+  min-height: var(--cc-row-h);
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border-radius: var(--cc-radius-md);
+  cursor: pointer;
+  color: var(--cc-text);
+}
+
+/* The row Enter opens: the soft tint alone is faint on white, so the accent edge
+   and title carry it in both schemes (DESIGN 5: the accent is for selection). */
+.app-switcher-option.active {
+  background: var(--cc-accent-soft);
+  box-shadow: inset 2px 0 0 var(--cc-accent);
+}
+
+.app-switcher-option.active .app-switcher-title {
+  color: var(--cc-accent);
+  font-weight: var(--cc-weight-medium);
+}
+
+/* One slot for the kind icon or the session's state mark, so titles line up. */
+.app-switcher-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  color: var(--cc-muted);
+}
+
+.app-switcher-option:focus-visible,
+.app-switcher-option.active:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+
+.app-switcher-title {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-switcher-current {
+  flex: 0 0 auto;
+  padding: var(--cc-space-2) var(--cc-space-4);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-overlay);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  font-weight: var(--cc-weight-regular);
+}
+
+.app-switcher-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-md);
+}
+
+/* A project's folder is cut from the start, so its own name stays in view. */
+.app-switcher-detail.is-path {
+  direction: rtl;
+  text-align: left;
+}
+
+/* A fixed width, so the folder column starts on one line whatever the kind word. */
+.app-switcher-kind {
+  flex: 0 0 auto;
+  min-width: 6em;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  text-align: right;
+}
+
+.app-switcher-empty {
+  padding: var(--cc-space-16) var(--cc-space-8);
+  color: var(--cc-muted);
+  text-align: center;
+}
+
+/* Zoom readout */
+.app-zoom-status {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 1100;
+  transform: translateX(-50%);
+  padding: var(--cc-space-4) var(--cc-space-16);
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  background: var(--cc-overlay);
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+  box-shadow: 0 6px 24px var(--cc-shadow);
+  pointer-events: none;
+  transition: opacity 0.18s var(--cc-ease);
+}
+
+/* Desktop notification settings reuse the shared check-label row. */
+.app-notify .check-label,
+.settings-dialog .settings-content .app-notify .check-label {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  min-height: 24px;
+}
+
+/*
+ * The shared .check-label rule shrinks checkboxes to 15px, below the 24x24
+ * minimum for an operable control. Only the notification rows are enlarged;
+ * padding and border are cleared so the painted box is the full 24px. The
+ * label row stays centred beside it.
+ */
+.app-notify .check-label input[type="checkbox"],
+.settings-dialog .settings-content .app-notify .check-label input[type="checkbox"] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--cc-accent);
+}
+
+.settings-dialog .settings-content .app-notify-options .check-label {
+  margin: var(--cc-space-2) 0;
+}
+
+.app-notify .check-label:has(input:disabled) {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.app-notify-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-4);
+  margin: var(--cc-space-4) 0 var(--cc-space-8) var(--cc-space-24);
+  padding-left: var(--cc-space-8);
+  border-left: 2px solid var(--cc-border);
+}
+
+/* While you were away */
+.app-away {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 900;
+  width: min(380px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  box-shadow: 0 12px 40px var(--cc-shadow);
+}
+
+.app-away:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.app-away-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cc-space-8);
+}
+
+.app-away-head h2 {
+  margin: 0;
+  font-size: var(--cc-type-lg);
+}
+
+.app-away-since {
+  margin: var(--cc-space-2) 0 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.app-away-close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--cc-radius-md);
+  color: var(--cc-muted);
+}
+
+.app-away-close:hover {
+  background: var(--cc-hover);
+}
+
+.app-away-empty {
+  margin: var(--cc-space-8) 0 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-md);
+}
+
+.app-away-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-8);
+  margin-top: var(--cc-space-8);
+}
+
+.app-away-group h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  margin: 0 0 var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.app-away-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-away-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cc-space-2);
+  width: 100%;
+  min-height: 34px;
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border-radius: var(--cc-radius-md);
+  text-align: left;
+  white-space: normal;
+}
+
+.app-away-item:hover {
+  background: var(--cc-hover);
+}
+
+.app-away-item:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+
+.app-away-title,
+.app-away-detail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-away-title {
+  font-size: var(--cc-type-md);
+}
+
+.app-away-detail {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+:where(:root[data-narrow]) .app-switcher {
+  width: calc(100vw - 16px);
+  max-width: calc(100vw - 16px);
+  margin: 8vh auto auto;
+}
+:where(:root[data-narrow]) .app-switcher-detail {
+  max-width: 38%;
+}
+:where(:root[data-narrow]) .app-away {
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  width: auto;
+  max-height: 55vh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-zoom-status {
+    transition: none;
+  }
+}

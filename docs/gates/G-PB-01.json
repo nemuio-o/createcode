@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "gate": "G-PB-01",
+  "history": [
+    {
+      "gate": "G-PB-01",
+      "recordedAtUtc": "2026-12-05T16:30:52.7452461Z",
+      "head": {
+        "commit": "6afbf9f467e0ff87e42e1ee160f6e677603617b3",
+        "tree": "f5ace7aa1ea8d216866ca3a61c1e74fdd6634d2c",
+        "branch": "r2/gate-evidence",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "go test ./internal/tool -run TestWebFetch -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-12-05T16:30:48.4054927Z",
+          "finishedAtUtc": "2026-12-05T16:30:50.0494829Z",
+          "seconds": 1.6439902
+        },
+        {
+          "command": "go test ./internal/netguard -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-12-05T16:30:50.0531619Z",
+          "finishedAtUtc": "2026-12-05T16:30:52.7452461Z",
+          "seconds": 2.6920842
+        }
+      ],
+      "result": "pass",
+      "note": "Browser check: docs/archive/createcode-r2-plan-2026-12.md chapter 6 (2026-12-06, isolated env, loopback fake provider). example.com fetched after approval; loopback and 169.254.169.254 refused after approval."
+    }
+  ]
+}

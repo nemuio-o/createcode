@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "startedAtUtc": "2026-10-24T12:03:15Z",
+  "finishedAtUtc": "2026-10-24T12:03:23Z",
+  "commit": "c804941556862877df56bea51e215da62a6506a9",
+  "dirty": true,
+  "result": "failed",
+  "jobs": [
+    {
+      "id": "go",
+      "status": "failed",
+      "startedAtUtc": "2026-10-24T12:03:15Z",
+      "finishedAtUtc": "2026-10-24T12:03:23Z",
+      "seconds": 8.017,
+      "steps": [
+        {
+          "name": "gofmt",
+          "command": "gofmt -l .",
+          "exitCode": 1,
+          "seconds": 8.017,
+          "skipped": false
+        }
+      ]
+    }
+  ]
+}

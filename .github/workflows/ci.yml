@@ -1,0 +1,263 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - review/createcode-current
+      - main
+      - master
+      - fix/createcode-ui-s1-safety
+      - ci/createcode-s2-regression
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then
+            echo "gofmt found unformatted files:"
+            echo "$out"
+            exit 1
+          fi
+      - name: build
+        run: go build ./...
+      - name: build binaries
+        run: |
+          go build -o "$RUNNER_TEMP/createcode" ./cmd/createcode
+          go build -o "$RUNNER_TEMP/createcode-server" ./cmd/createcode-server
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test -count=1 ./...
+      - name: test race
+        run: go test -race -count=1 -timeout=1200s ./...
+
+  macos-platform:
+    name: macOS credential store and PTY (cgo)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: build (cgo, keychain backend)
+        env:
+          CGO_ENABLED: "1"
+        run: go build ./... && go vet ./internal/config ./internal/terminal
+      - name: test config and terminal
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -count=1 ./internal/config ./internal/terminal
+
+  desktop-go:
+    name: CI-B Desktop Go (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - name: Normalize Go source line endings
+        shell: pwsh
+        run: |
+          $encoding = [System.Text.UTF8Encoding]::new($false)
+          $paths = Get-ChildItem -Recurse -Filter *.go -File | Select-Object -ExpandProperty FullName
+          foreach ($path in $paths) {
+            $source = [System.IO.File]::ReadAllText($path)
+            [System.IO.File]::WriteAllText($path, ($source -replace "`r`n", "`n"), $encoding)
+          }
+      - name: gofmt
+        shell: pwsh
+        run: |
+          $paths = Get-ChildItem -Recurse -Filter *.go -File | Select-Object -ExpandProperty FullName
+          $files = gofmt -l $paths
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($files) { $files; exit 1 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.17.0
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - name: Build embedded frontend assets
+        working-directory: desktop/frontend
+        run: npm ci && npm run build
+      - name: build
+        run: go build ./...
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test -count=1 ./...
+      - name: Windows executable build
+        run: go build -o "$env:RUNNER_TEMP\createcode-desktop.exe" .
+
+  desktop-go-unix:
+    # The Wails shell needs cgo on Linux (GTK4 + WebKitGTK 6.0) and macOS
+    # (Cocoa/WebKit), so the OS-specific code only compiles on those runners.
+    name: CI-B Desktop Go (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - name: Install GTK4 and WebKitGTK 6.0
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.17.0
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - name: Build embedded frontend assets
+        working-directory: desktop/frontend
+        run: npm ci && npm run build
+      - name: build
+        env:
+          CGO_ENABLED: "1"
+        run: go build ./...
+      - name: vet
+        env:
+          CGO_ENABLED: "1"
+        run: go vet ./...
+      - name: test
+        env:
+          CGO_ENABLED: "1"
+        run: go test -count=1 ./...
+
+  frontend:
+    name: CI-C Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.17.0
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      # Design checks (DESIGN.md 9): ESLint, Stylelint and the spacing audit against their known lists.
+      - run: npm run check:design
+      - run: npm run build
+
+  safety-regression:
+    name: CI-D Isolated Safety Regression
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: session, Shell, Git, approval, and task isolation tests
+        run: go test -count=1 ./internal/session ./internal/terminal ./internal/gitops ./internal/approval ./internal/run
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.17.0
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - name: Install locked frontend dependencies
+        working-directory: desktop/frontend
+        run: npm ci
+      - name: React state, Shell remount, API failure, and save recovery tests
+        working-directory: desktop/frontend
+        run: npx tsx --test --test-concurrency=1 src/newSectionApp.test.tsx src/state.test.ts src/features/workspace/newSectionRecovery.test.ts src/features/workspace/safety.test.ts src/features/workspace/shell-input-remount.test.ts src/features/workspace/connection-status.test.ts src/features/workspace/api-failures.test.ts src/features/workspace/workspace-save.test.ts src/features/settings/SessionManagement.test.tsx
+
+  e2e:
+    name: CI-E Playwright scenarios (8 windows x 5 scenarios + axe)
+    # DESIGN.md 9: the five scenarios on the 8 reference windows against an isolated
+    # test server (temp DB, fake loopback model). New findings fail; the known list
+    # (desktop/frontend/e2e/known-findings.json) only shrinks.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.17.0
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the frontend
+        working-directory: desktop/frontend
+        run: npm ci && npm run build
+      - name: Build createcode-server
+        run: go build -o "$env:RUNNER_TEMP\createcode-server.exe" ./cmd/createcode-server
+      - name: Build createcode-desktop
+        working-directory: desktop
+        run: go build -o "$env:RUNNER_TEMP\createcode-desktop.exe" .
+      - name: Install Chromium for Playwright
+        working-directory: desktop/frontend
+        run: npx playwright install chromium
+      - name: Run the scenarios
+        working-directory: desktop/frontend
+        env:
+          CC_E2E_PYTHON: python
+        run: |
+          $env:CC_E2E_SERVER = "$env:RUNNER_TEMP\createcode-server.exe"
+          $env:CC_E2E_DESKTOP = "$env:RUNNER_TEMP\createcode-desktop.exe"
+          npm run e2e
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            desktop/frontend/e2e-report
+            desktop/frontend/test-results
+          retention-days: 14
+
+  release-config:
+    name: Release configuration
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: goreleaser check
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6 # keep in sync with release.yml
+          args: check
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12

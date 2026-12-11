@@ -1,0 +1,170 @@
+/*
+ * Close-to-tray setting and the inline "quit anyway?" banner (G-PB-06).
+ * Imported once from main.tsx after the other settings CSS so the tsx test
+ * runner does not trip over a CSS import inside a component.
+ */
+
+.close-behavior {
+  display: grid;
+  gap: var(--cc-space-8);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.close-behavior > legend {
+  padding: 0;
+  color: var(--cc-text);
+  font-size: var(--cc-type-lg);
+  font-weight: var(--cc-weight-strong);
+}
+
+/* :not(.check-label) matches the specificity of the settings dialog's label
+   rule, which otherwise adds a 16px margin above and below each option. */
+.close-behavior > label.close-behavior-option:not(.check-label) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--cc-space-8);
+  margin: 0;
+  padding: var(--cc-space-8) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  cursor: pointer;
+}
+
+.close-behavior .close-behavior-option:hover:not(:has(input:disabled)) {
+  background: var(--cc-hover);
+}
+
+.close-behavior .close-behavior-option:has(input:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* The settings dialog sizes every input like a text field (38px tall). */
+.close-behavior > label.close-behavior-option > input[type="radio"] {
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: var(--cc-space-2) 0 0;
+}
+
+.close-behavior .close-behavior-text {
+  display: grid;
+  gap: var(--cc-space-2);
+  min-width: 0;
+}
+
+.close-behavior .close-behavior-label {
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-strong);
+}
+
+.close-behavior .close-behavior-hint,
+.close-behavior .close-behavior-unavailable {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.close-behavior .close-behavior-unavailable {
+  margin-top: var(--cc-space-4);
+}
+
+.close-behavior :is(input):focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.quit-confirm {
+  position: fixed;
+  z-index: 2000;
+  top: var(--cc-space-16);
+  left: 50%;
+  width: min(440px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  display: grid;
+  gap: var(--cc-space-8);
+  padding: var(--cc-space-16);
+  border: 1px solid var(--cc-border);
+  border-left: 3px solid var(--cc-error);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  box-shadow: var(--cc-shadow-dialog);
+}
+
+.quit-confirm .quit-confirm-title {
+  margin: 0;
+  font-size: var(--cc-type-base);
+  font-weight: var(--cc-weight-strong);
+}
+
+.quit-confirm .quit-confirm-text {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.quit-confirm .quit-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-8);
+}
+
+.quit-confirm .quit-confirm-actions button {
+  min-height: var(--cc-control-h-sm);
+  padding: var(--cc-space-4) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+  cursor: pointer;
+}
+
+.quit-confirm .quit-confirm-actions button:hover {
+  background: var(--cc-hover);
+}
+
+.quit-confirm .quit-confirm-actions button.danger {
+  border-color: var(--cc-error);
+  background: var(--cc-error);
+  color: var(--cc-on-danger);
+}
+
+.quit-confirm .quit-confirm-actions button.danger:hover {
+  background: var(--cc-error);
+}
+
+.quit-confirm :is(button):focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+:where(:root[data-narrow]) .quit-confirm .quit-confirm-actions {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+:where(:root[data-narrow]) .quit-confirm .quit-confirm-actions button {
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .close-behavior *,
+  .close-behavior *::before,
+  .close-behavior *::after,
+  .quit-confirm *,
+  .quit-confirm *::before,
+  .quit-confirm *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

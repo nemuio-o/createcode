@@ -1,0 +1,788 @@
+/* Optional workspace panes opened from the "+" menu: GitHub, Worktrees, Workflows. */
+
+.work-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-8);
+  min-width: 0;
+  font-size: var(--cc-type-md);
+}
+
+.work-pane .pane-heading {
+  margin-bottom: var(--cc-space-4);
+}
+
+.work-pane .pane-heading h2 {
+  font-size: var(--cc-type-base);
+  margin: 0;
+}
+
+.work-pane .pane-heading > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.work-pane-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  margin: var(--cc-space-8) 0 var(--cc-space-2);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+  color: var(--cc-muted);
+}
+
+.work-pane-list {
+  display: grid;
+  gap: var(--cc-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-pane-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  width: 100%;
+  min-height: 24px;
+  min-width: 0;
+  padding: var(--cc-space-4) var(--cc-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  font-size: var(--cc-type-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.work-pane-row-static {
+  cursor: default;
+}
+
+.work-pane-row:hover:not(:disabled) {
+  background: var(--cc-hover);
+}
+
+.work-pane-row:focus-visible,
+.work-pane-form button:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.work-pane-row:disabled {
+  cursor: default;
+}
+
+.work-pane-row > span:not(.work-pane-icon) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: var(--cc-space-2);
+}
+
+.work-pane-row strong {
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-pane-row small {
+  font-size: var(--cc-type-xs);
+  color: var(--cc-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-pane-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cc-muted);
+}
+
+.work-pane-row.tone-ok .work-pane-icon {
+  color: var(--cc-success);
+}
+
+.work-pane-row.tone-bad .work-pane-icon {
+  color: var(--cc-error);
+}
+
+.work-pane-row.tone-pending .work-pane-icon {
+  color: var(--cc-warn);
+}
+
+.work-pane-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cc-space-4);
+  margin: 0;
+  padding: var(--cc-space-8) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-accent-soft);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.work-pane-confirm {
+  margin: var(--cc-space-4) 0 var(--cc-space-4) var(--cc-space-24);
+}
+
+.work-pane-note {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  font-size: var(--cc-type-sm);
+  color: var(--cc-muted);
+  overflow-wrap: anywhere;
+}
+
+.work-pane-form {
+  display: grid;
+  gap: var(--cc-space-4);
+  margin-top: var(--cc-space-8);
+}
+
+.work-pane-form label {
+  font-size: var(--cc-type-sm);
+  color: var(--cc-muted);
+}
+
+.work-pane-form-row {
+  display: flex;
+  gap: var(--cc-space-8);
+  min-width: 0;
+}
+
+.work-pane-form-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.work-pane-form-row .secondary {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.work-pane-card {
+  display: grid;
+  gap: var(--cc-space-4);
+  padding: var(--cc-space-8) var(--cc-space-4);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+}
+
+.work-pane-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cc-space-4);
+  min-width: 0;
+}
+
+.work-pane-card-head strong {
+  font-size: var(--cc-type-md);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-pane-card-head small {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+}
+
+.work-pane-badge {
+  margin-left: auto;
+  padding: var(--cc-space-2) var(--cc-space-4);
+  border-radius: 999px;
+  font-size: var(--cc-type-xs);
+  border: 1px solid var(--cc-border);
+  color: var(--cc-muted);
+}
+
+.work-pane-badge.is-ok {
+  border-color: var(--cc-success);
+  color: var(--cc-success);
+}
+
+.work-pane-badge.is-error {
+  border-color: var(--cc-error);
+  color: var(--cc-error);
+}
+
+.work-pane-steps {
+  display: grid;
+  gap: var(--cc-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-pane-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-width: 0;
+  font-size: var(--cc-type-sm);
+}
+
+.work-pane-steps code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cc-font-code);
+  font-size: var(--cc-type-sm);
+}
+
+.work-pane-steps li.is-passed code {
+  color: var(--cc-success);
+}
+
+.work-pane-steps li.is-failed code {
+  color: var(--cc-error);
+}
+
+.work-pane-step-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid var(--cc-border);
+  font-size: var(--cc-type-xs);
+  color: var(--cc-muted);
+}
+
+.work-pane-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.work-pane-note-error {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  margin: 0;
+  color: var(--cc-error);
+  font-size: var(--cc-type-sm);
+  overflow-wrap: anywhere;
+}
+
+.work-pane-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cc-space-8);
+}
+
+.work-pane-actions .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+}
+
+.work-pane-run-id {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  font-family: var(--cc-font-code);
+  overflow-wrap: anywhere;
+}
+
+.work-pane-disclosure {
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+}
+
+.work-pane-disclosure > summary {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding: var(--cc-space-4) var(--cc-space-8);
+  font-size: var(--cc-type-md);
+  cursor: pointer;
+}
+
+.work-pane-disclosure > summary:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.work-pane-preview {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0;
+  padding: var(--cc-space-8);
+  border-top: 1px solid var(--cc-border);
+  font: inherit;
+  font-size: var(--cc-type-sm);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The shared .subtle / .capability-note rules use --cc-faint, which is 4.44:1
+ * on white and misses the 4.5:1 floor. Inside the work panes these are
+ * secondary text, so use --cc-muted (5.77:1 light, 8.02:1 dark on the panel
+ * surface). Scoped here so the original screens keep their own rules.
+ */
+.work-pane :is(.subtle, .capability-note) {
+  color: var(--cc-muted);
+}
+
+/* The shared note is 10px; keep it readable at 11px inside the panes. */
+.work-pane .capability-note {
+  font-size: var(--cc-type-sm);
+}
+
+@container workspace (max-width: 400px) {
+  .work-pane-form-row {
+    flex-wrap: wrap;
+  }
+}
+
+/* Side-by-side diff (screen-size plan 5-4): old text left, new text right.
+   Each side wraps its own long lines so the two stay level. */
+.review-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.review-split-row > .review-side {
+  min-width: 0;
+  align-items: flex-start;
+  padding-right: var(--cc-space-8);
+}
+
+.review-side-new {
+  border-left: 1px solid var(--cc-border);
+}
+
+.review-side > code {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.review-side-empty {
+  background: var(--cc-overlay);
+}
+
+.line-comment-space {
+  flex: none;
+  width: 20px;
+}
+
+.review-line-full {
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   The work pane's frame: tab strip, caption, empty states, file list.
+   One place for each part (DESIGN 1-5); styles.css no longer styles these.
+   Left edges: tab icons, caption text, the path field and the tree all start
+   12px in (--cc-pad-surface-dense, DESIGN 2).
+   --------------------------------------------------------------------------- */
+
+.workspace {
+  container: workspace / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--cc-border);
+  background: var(--cc-bg);
+}
+
+/* Tab strip. The strip pads 4 and each tab pads 8, so the first icon sits on
+   the 12px line with the caption and the content below it. */
+.workspace-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: stretch;
+  gap: var(--cc-gap-inline);
+  height: 48px;
+  min-width: 0;
+  padding: 0 var(--cc-space-4);
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--cc-border);
+  container-type: inline-size;
+}
+
+.workspace-panel-tab {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 140px;
+  color: var(--cc-muted);
+  cursor: grab;
+}
+
+.workspace-panel-tab.selected {
+  color: var(--cc-text);
+  box-shadow: inset 0 -2px var(--cc-accent);
+}
+
+.workspace-panel-tab.dragging { opacity: .55; }
+.workspace-panel-tab.drop-target { box-shadow: inset 2px 0 var(--cc-accent); color: var(--cc-text); }
+
+/* The label sits 4 from its own close button and 8 + 8 from the next tab,
+   so each close button reads as part of its tab. */
+.workspace-panel-tab > [role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-gap-inline-tight);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--cc-space-4) 0 var(--cc-space-8);
+  color: inherit;
+  font-size: var(--cc-type-sm);
+}
+
+.workspace-panel-tab > [role="tab"] > svg { flex-shrink: 0; }
+
+.workspace-panel-tab > [role="tab"] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Close button: 24 square (40 at phone width through the token). A tab that
+   is not selected shows it only while pointed at or focused. */
+.workspace-panel-tab > .icon,
+.workspace-tab-add > .icon {
+  flex: 0 0 auto;
+  width: var(--cc-control-h-sm);
+  min-width: var(--cc-control-h-sm);
+  height: var(--cc-control-h-sm);
+  min-height: var(--cc-control-h-sm);
+  padding: 0;
+  color: var(--cc-muted);
+}
+
+.workspace-panel-tab:not(.selected):not(:hover):not(:focus-within) > .icon { visibility: hidden; }
+.workspace-panel-tab > .icon:hover { background: var(--cc-hover); color: var(--cc-text); }
+
+/* A narrow strip (a phone, or a pane dragged thin) keeps every tab on one row:
+   tabs that are not selected show only their icon and give up the close
+   button's room; the name stays in the tooltip and for screen readers. */
+@container (max-width: 360px) {
+  .workspace-tabs .workspace-panel-tab:not(.selected) { flex: none; }
+  .workspace-tabs .workspace-panel-tab:not(.selected) > [role="tab"] { padding-right: var(--cc-space-8); }
+  .workspace-tabs .workspace-panel-tab:not(.selected) > [role="tab"] > span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .workspace-tabs .workspace-panel-tab:not(.selected):not(:hover):not(:focus-within) > .icon { display: none; }
+}
+
+.workspace-panel-tab > [role="tab"]:focus-visible,
+.workspace-panel-tab > .icon:focus-visible,
+.workspace-tab-add > .icon:focus-visible,
+.workspace-tab-menu > button:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+
+.workspace-tab-add { display: flex; flex: 0 0 auto; align-items: center; }
+.workspace-tab-add > .icon:hover,
+.workspace-tab-add > .icon[aria-expanded="true"] { background: var(--cc-hover); color: var(--cc-text); }
+
+.workspace-tab-menu {
+  position: fixed;
+  z-index: 1000;
+  display: grid;
+  width: 190px;
+  gap: var(--cc-space-2);
+  padding: var(--cc-space-4);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-elevated);
+  box-shadow: 0 8px 22px var(--cc-shadow);
+}
+
+.workspace-tab-menu > button {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-gap-inline);
+  min-height: var(--cc-row-h);
+  padding: 0 var(--cc-space-8);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace-tab-menu > button:hover:not(:disabled) { background: var(--cc-hover); }
+.workspace-tab-menu > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-tab-menu > button.danger { color: var(--cc-error); }
+
+/* Caption: back (overlay only), project name, then the tools at the right end.
+   Same 44 height as the conversation heading next to it, so their rules meet. */
+.workspace-caption {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--cc-gap-inline);
+  min-height: calc(var(--cc-control-h-lg) + var(--cc-space-4));
+  padding-inline: var(--cc-pad-surface-dense);
+  border-bottom: 1px solid var(--cc-border);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.workspace-caption > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-caption .icon,
+.file-open .icon {
+  min-width: var(--cc-control-h-sm);
+  min-height: var(--cc-control-h-sm);
+}
+
+.workspace-caption-more { position: relative; display: flex; }
+
+.workspace-caption-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 260px;
+}
+
+/* Back to the conversation: shown whenever the pane lies over the conversation. */
+.mobile-back { display: none; }
+.app.work-overlay-open .mobile-back,
+:where(:root[data-nav="overlay"]) .mobile-back { display: inline-flex; }
+
+/* The pane could not load its changes: what happened and a retry, in one row. */
+.workspace-error {
+  padding: var(--cc-pad-card);
+  background: var(--cc-error-bg);
+  color: var(--cc-error);
+  font-size: var(--cc-type-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.workspace-failure {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: var(--cc-gap-inline);
+}
+
+.workspace-failure > svg { flex-shrink: 0; margin-top: var(--cc-space-2); }
+.workspace-failure > p { flex: 1; min-width: 0; margin: 0; }
+.workspace-failure > .text-button { flex-shrink: 0; color: var(--cc-text); }
+
+/* Empty states: a heading in the text colour, a muted line under it, and the
+   next step as a button in the same place. */
+.workspace-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cc-gap-stack);
+  padding: var(--cc-space-24) var(--cc-pad-surface-dense);
+  color: var(--cc-muted);
+  text-align: center;
+}
+
+.workspace-empty h2 {
+  margin: var(--cc-space-4) 0 0;
+  color: var(--cc-text);
+  font-size: var(--cc-type-lg);
+  font-weight: var(--cc-weight-medium);
+}
+
+.workspace-empty p {
+  max-width: 240px;
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.65;
+}
+
+.workspace-empty > button { color: var(--cc-text); }
+
+.workspace-content {
+  flex: 1;
+  padding: var(--cc-pad-surface-dense);
+  overflow: auto;
+}
+
+.editing-workspace {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+/* Files tab: path field, file actions, then the tree. */
+.file-open {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-gap-inline-tight);
+}
+
+.file-open input {
+  width: 100%;
+  background: var(--cc-bg);
+  font-size: var(--cc-type-md);
+}
+
+.file-open .icon:not(:disabled) { color: var(--cc-text); }
+
+.file-tree-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-gap-inline-tight);
+  margin: var(--cc-space-8) 0 0;
+}
+
+.file-tree-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-gap-inline-tight);
+  min-height: var(--cc-control-h-sm);
+  padding: 0 var(--cc-space-8);
+  font-size: var(--cc-type-md);
+}
+
+.file-operation-form {
+  display: grid;
+  gap: var(--cc-gap-stack-label);
+  margin-top: var(--cc-space-8);
+  padding: var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+}
+
+.file-operation-form label {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+}
+
+.file-operation-form > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-4);
+}
+
+.file-operation-form input {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.file-operation-form button {
+  padding: var(--cc-space-4) var(--cc-space-8);
+  font-size: var(--cc-type-xs);
+}
+
+.file-operation-form .workspace-error {
+  margin: 0;
+  font-size: var(--cc-type-xs);
+}
+
+/* The tree's rows are list rows (DESIGN 4): row height, 8 at the sides, 12px
+   text. The open mark leads the row and turns when the folder is open; each
+   level steps in by 12. The tree is pulled out by 8 so its marks sit on the
+   12px line. */
+.file-tree {
+  flex-shrink: 0;
+  max-height: 180px;
+  margin: var(--cc-space-12) calc(-1 * var(--cc-space-8));
+  overflow: auto;
+}
+
+:where(:root[data-nav="overlay"]) .file-tree { max-height: 140px; }
+
+.tree-entry {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--cc-gap-inline-tight);
+  width: 100%;
+  min-height: var(--cc-row-h);
+  padding-block: 0;
+  padding-right: var(--cc-space-8);
+  padding-left: calc(var(--cc-space-8) + var(--depth, 0) * var(--cc-space-12));
+  font-size: var(--cc-type-md);
+  text-align: left;
+}
+
+.tree-entry.selected { background: var(--cc-overlay); }
+.tree-entry > svg { flex-shrink: 0; }
+
+.tree-entry > span:not(.tree-chevron) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-entry > .tree-chevron {
+  flex: 0 0 auto;
+  width: 12px;
+  color: var(--cc-muted);
+}
+
+.tree-entry[aria-expanded="true"] > .tree-chevron { transform: rotate(90deg); }
+
+.editor-placeholder { padding: var(--cc-space-24) 0; }
+
+/* The Files tab is the list; a file opens in its own tab (the list/contents
+   switch of screen-size plan 5-4). The tree takes the height its rows need
+   and scrolls past the pane's height; the hint follows its last row. */
+.workspace-content.files-list .file-tree {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+.workspace-content.files-list .editor-placeholder {
+  margin: var(--cc-space-8) 0 0;
+  padding: 0 var(--cc-space-8);
+}
+
+.workspace-panels-empty > button { min-height: var(--cc-control-h-sm); }

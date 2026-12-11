@@ -1,0 +1,136 @@
+# Release the CLI and local server with GoReleaser.
+#
+# - Tag push (`v*`): build, checksum, attest, and create a DRAFT GitHub release.
+#   The maintainer reviews and publishes the draft by hand.
+# - Manual dispatch: snapshot build only (`--snapshot`), no publishing.
+#
+# Supply chain notes:
+# - Every action is pinned to a full commit SHA (the tag is in the comment).
+# - The web UI is built by `npm ci` in a separate job that has read-only
+#   contents permission and no secrets, so dependency install scripts never
+#   run next to the release token, the package index tokens or the OIDC token
+#   used for attestations.
+# - No build cache is restored on release builds.
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+# Deny every permission by default; each job opts back in explicitly.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  web:
+    name: Build web UI
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Build desktop/frontend/dist
+        working-directory: desktop/frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          # The PWA files are served by `createcode serve --web` from
+          # <executable dir>/web; fail early if the build dropped any of them.
+          for f in index.html sw.js manifest.webmanifest icons/icon-192.png icons/icon-512.png icons/icon-maskable-512.png icons/apple-touch-icon.png; do
+            test -f "dist/$f" || { echo "missing dist/$f" >&2; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: desktop/frontend/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: CLI release
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # Avoid restoring a cache on a release build.
+          cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: desktop/frontend/dist
+
+      - name: Determine release mode
+        id: mode
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "args=release --snapshot --clean" >> "$GITHUB_OUTPUT"
+          else
+            echo "args=release --clean" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6 # keep in sync with ci.yml release-config
+          args: ${{ steps.mode.outputs.args }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Package indexes (Homebrew tap, Scoop bucket, winget PR) stay off
+          # unless the repository variable PUBLISH_PACKAGE_INDEXES is "true"
+          # and the matching token exists. They point at release download URLs,
+          # which only work once the draft is published.
+          PUBLISH_PACKAGE_INDEXES: ${{ vars.PUBLISH_PACKAGE_INDEXES }}
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          SCOOP_BUCKET_GITHUB_TOKEN: ${{ secrets.SCOOP_BUCKET_GITHUB_TOKEN }}
+          WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+
+      - name: Attest release artifacts
+        if: github.event_name == 'push'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ./dist/checksums.txt
+
+      - name: Upload snapshot artifacts
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: createcode-snapshot
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 7

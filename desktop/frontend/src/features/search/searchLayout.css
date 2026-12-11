@@ -1,0 +1,106 @@
+/* Search results and detail side by side (screen-size plan 5-6): only in
+   landscape windows where the results (420) and the detail (420) both fit.
+   Elsewhere the detail is not shown and results open from the list. */
+.search-view {
+  container-type: inline-size;
+  container-name: search-view;
+}
+
+.search-results-body {
+  min-width: 0;
+}
+
+.search-detail {
+  display: none;
+}
+
+@media (min-aspect-ratio: 108/100) {
+  @container search-view (min-width: 900px) {
+    .search-view-header,
+    .search-context-notice,
+    .search-view-controls,
+    .search-results {
+      max-width: 1280px;
+    }
+
+    .search-results.has-detail {
+      display: grid;
+      grid-template-columns: minmax(420px, 1fr) minmax(420px, 1fr);
+      grid-template-areas: "heading heading" "list detail";
+      column-gap: var(--cc-space-24);
+      align-items: start;
+    }
+
+    .search-results.has-detail > .search-results-heading {
+      grid-area: heading;
+    }
+
+    .search-results.has-detail > .search-results-body {
+      grid-area: list;
+    }
+
+    .search-results.has-detail > .search-detail {
+      display: grid;
+      grid-area: detail;
+      position: sticky;
+      top: 0;
+      gap: var(--cc-space-12);
+      margin-top: var(--cc-space-12);
+      padding: var(--cc-pad-surface);
+      border: 1px solid var(--cc-border);
+      border-radius: var(--cc-radius-lg);
+      background: var(--cc-surface);
+    }
+  }
+}
+
+.search-detail-title {
+  margin: 0;
+  font-size: var(--cc-type-lg);
+  overflow-wrap: anywhere;
+}
+
+.search-detail-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.search-detail-text mark {
+  color: var(--cc-text);
+  background: color-mix(in srgb, var(--cc-highlight) 34%, transparent);
+}
+
+.search-detail-facts {
+  display: grid;
+  gap: var(--cc-space-4);
+  margin: 0;
+  font-size: var(--cc-type-md);
+}
+
+.search-detail-facts > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--cc-space-8);
+}
+
+.search-detail-facts dt {
+  color: var(--cc-muted);
+}
+
+.search-detail-facts dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-detail-open {
+  justify-self: start;
+}
+
+.search-detail-empty {
+  margin: 0;
+  color: var(--cc-muted);
+}

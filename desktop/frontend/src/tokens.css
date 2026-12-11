@@ -1,0 +1,286 @@
+/* Tokens. Rules: docs/createcode-spacing-system-2026-11.md (spacing, heights)
+   and docs/createcode-color-system-2026-11.md (colour, contrast). */
+:root {
+  --cc-bg: #ffffff;
+  --cc-sidebar: #f7f8fa;
+  --cc-surface: #ffffff;
+  --cc-elevated: #ffffff;
+  --cc-overlay: #f0f1f3;
+  --cc-text: #202124;
+  --cc-muted: #62666d;
+  --cc-faint: #737880;
+  --cc-border: #e6e8eb;
+  --cc-border-control: #868b92;
+  --cc-hover: #f0f1f4;
+  --cc-accent: #356ac3;
+  --cc-accent-soft: #edf2fb;
+  --cc-on-accent: #fff;
+  --cc-success: #257a4a;
+  --cc-warn: #94610b;
+  --cc-error: #bf3737;
+  --cc-error-bg: #fff1f0;
+  --cc-success-bg: #edf8ef;
+  --cc-warn-bg: #fdf5e6;
+  --cc-add-bg: #edf8ef;
+  --cc-delete-bg: #fff0f0;
+  --cc-on-danger: #ffffff;
+  --cc-window-close-hover: #c42b1c;
+  --cc-code-bg: #f3f4f6;
+  --cc-syntax-comment: #737880;
+  --cc-highlight: #e2ae45;
+  --cc-highlight-border: #d49b28;
+  --cc-highlight-soft: #f1d87c;
+  /* Widget preview accents (per-widget identity colours, not state). */
+  --cc-preview-attention: #d85d54;
+  --cc-preview-notifications: #db8a39;
+  --cc-preview-projects: #2d9b81;
+  --cc-preview-news: #559d9a;
+  --cc-preview-activity: #8059d8;
+  --cc-preview-note: #cf9535;
+  --cc-preview-git: #319b69;
+  --cc-preview-timeline: #547db9;
+  --cc-preview-code-1: #36a579;
+  --cc-preview-code-2: #d36c63;
+  --cc-preview-code-3: #4b83cf;
+  --cc-preview-image-1: #89b8db;
+  --cc-preview-image-2: #d8e7ca;
+  --cc-preview-image-3: #7a9ab2;
+  --cc-shadow: #11182712;
+  --cc-backdrop: #10131870;
+  /* A pane laid over the conversation: the scrim dims what is behind it, the
+     shadow lifts the pane in light. Dark lifts it with --cc-elevated instead. */
+  --cc-scrim: #0000001f;
+  --cc-shadow-pane: -12px 0 32px var(--cc-shadow);
+  --cc-font-ui: "Segoe UI", Arial, sans-serif;
+  --cc-font-code: Consolas, "Courier New", monospace;
+  --cc-space-xs: 4px;
+  --cc-space-sm: 8px;
+  --cc-space-md: 16px;
+  --cc-space-lg: 24px;
+  --cc-space-xl: 32px;
+  /* Base spacing scale: 4px grid (spacing doc 2-1). */
+  --cc-space-0: 0px;
+  --cc-space-2: 2px;
+  --cc-space-4: 4px;
+  --cc-space-8: 8px;
+  --cc-space-12: 12px;
+  --cc-space-16: 16px;
+  --cc-space-24: 24px;
+  --cc-space-32: 32px;
+  --cc-space-48: 48px;
+  /* Semantic spacing aliases (spacing doc 2-2): inner gaps widen outward. */
+  --cc-gap-inline-tight: var(--cc-space-4);
+  --cc-gap-inline: var(--cc-space-8);
+  --cc-gap-stack-label: var(--cc-space-4);
+  --cc-gap-stack: var(--cc-space-8);
+  --cc-gap-field: var(--cc-space-16);
+  --cc-gap-group: var(--cc-space-12);
+  --cc-pad-surface: var(--cc-space-16);
+  --cc-pad-surface-dense: var(--cc-space-12);
+  /* Every card, row box and decision box: 8 above and below, 12 at the sides,
+     so the text inside all of them starts on the same line. */
+  --cc-pad-card: var(--cc-space-8) var(--cc-pad-surface-dense);
+  --cc-gap-section: var(--cc-space-24);
+  --cc-pad-dialog: var(--cc-space-24);
+  --cc-page-margin: var(--cc-space-24);
+  /* The one reading column of the conversation: thread, cards and message box. */
+  --cc-conversation-column: 840px;
+  --cc-target-gap: var(--cc-space-4);
+  /* Heights on the 4px grid (spacing doc 2-3). */
+  --cc-control-h-sm: 24px;
+  --cc-control-h-md: 32px;
+  --cc-control-h-lg: 40px;
+  --cc-row-h: 32px;
+  --cc-row-h-2line: 48px;
+  --cc-header-h: 32px;
+  /* Corner radius by size and level (DESIGN.md 5): xs for thin marks, sm for chips and
+     badges, md for buttons, inputs and rows, lg for cards, panels and dialogs (8 at most). */
+  --cc-radius-xs: 2px;
+  --cc-radius-sm: 4px;
+  --cc-radius-md: 6px;
+  --cc-radius-lg: 8px;
+  /* Type scale (DESIGN.md 5-2): eight sizes, three weights. 13 is the UI body; 14 the
+     conversation text and section headings; 10 is the floor (counts, keys, times). */
+  --cc-type-xs: 10px;
+  --cc-type-sm: 11px;
+  --cc-type-md: 12px;
+  --cc-type-base: 13px;
+  --cc-type-lg: 14px;
+  --cc-type-xl: 16px;
+  --cc-type-2xl: 20px;
+  --cc-type-3xl: 28px;
+  --cc-weight-regular: 400;
+  --cc-weight-medium: 500;
+  --cc-weight-strong: 600;
+  --cc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Chart series (Home widget themes: blue is the default palette), diff and mode colours. */
+  --cc-chart-blue-1: #3171d3;
+  --cc-chart-blue-2: #62b8a3;
+  --cc-chart-blue-3: #dcaa61;
+  --cc-chart-teal-1: #3c8892;
+  --cc-chart-teal-2: #81b1ab;
+  --cc-chart-teal-3: #dbac68;
+  --cc-chart-violet-1: #8067be;
+  --cc-chart-violet-2: #75abb1;
+  --cc-chart-violet-3: #d2a565;
+  --cc-chart-clay-1: #b57855;
+  --cc-chart-clay-2: #6489be;
+  --cc-chart-clay-3: #a4b877;
+  --cc-chart-green-1: #508c69;
+  --cc-chart-green-2: #9aa56b;
+  --cc-chart-green-3: #b58cae;
+  --cc-chart-azure-1: #4a78ae;
+  --cc-chart-azure-2: #76b8aa;
+  --cc-chart-azure-3: #d4ac65;
+  --cc-chart-plum-1: #95719c;
+  --cc-chart-plum-2: #75a4a5;
+  --cc-chart-plum-3: #c6a45f;
+  --cc-diff-add: #25865e;
+  --cc-diff-delete: #b84d4d;
+  --cc-diff-hunk: #4f83c2;
+  --cc-mode-accent: #8a4bb5;
+  /* The terminal panel stays dark in both modes, like a real terminal. */
+  --cc-terminal-bg: #1e2631;
+  --cc-terminal-text: #e5edf6;
+  --cc-terminal-muted: #aab4bf;
+  --cc-terminal-border: #394657;
+  --cc-terminal-string: #91d4a4;
+  --cc-shadow-dialog: 0 32px 90px #00000040;
+  /* State colours: the only colours that mean a state. Amber = you decide,
+     teal = running, green = done, red = failed. Buttons and links keep
+     --cc-accent, so running never looks like something to press.
+     Text contrast on --cc-bg and on each -bg is at least 4.5:1. */
+  --cc-state-needs: var(--cc-warn);
+  --cc-state-needs-bg: var(--cc-warn-bg);
+  --cc-state-running: #0f6f7a;
+  --cc-state-running-bg: #e6f4f5;
+  --cc-state-done: var(--cc-success);
+  --cc-state-done-bg: var(--cc-success-bg);
+  --cc-state-failed: var(--cc-error);
+  --cc-state-failed-bg: var(--cc-error-bg);
+  /* Aliases for names used in CSS but previously undefined (colour doc 1-3). */
+  --cc-danger: var(--cc-error);
+  --cc-warning: var(--cc-warn);
+  --cc-fg: var(--cc-text);
+  --cc-text-muted: var(--cc-muted);
+  /* A quiet surface for callouts and list rows (was --cc-muted, a text colour). */
+  --cc-subtle: color-mix(in srgb, var(--cc-hover) 60%, var(--cc-bg));
+  --cc-mono: var(--cc-font-code);
+}
+
+/* Phone width (windowShape narrow, under 600): only targets, rows and page
+   margin grow (spacing doc 2-4); the spacing scale itself stays the same. */
+:root[data-narrow] {
+  --cc-page-margin: var(--cc-space-16);
+  --cc-target-gap: var(--cc-space-8);
+  --cc-control-h-sm: 40px;
+  --cc-control-h-md: 40px;
+  --cc-control-h-lg: 44px;
+  --cc-row-h: 44px;
+}
+
+:root[data-theme="dark"] {
+  --cc-bg: #191b1e;
+  --cc-sidebar: #17191c;
+  --cc-surface: #1d2024;
+  /* Dark depth comes from surface lightness, not shadows:
+     sidebar < bg < surface < elevated < hover (colour doc 3-1). */
+  --cc-elevated: #23272c;
+  --cc-overlay: #262a30;
+  --cc-text: #e8eaed;
+  --cc-muted: #b1b6be;
+  --cc-faint: #969da7;
+  --cc-border: #363b42;
+  --cc-border-control: #737880;
+  --cc-hover: #25292f;
+  --cc-accent: #82aaff;
+  --cc-accent-soft: #222f45;
+  --cc-on-accent: #111c2e;
+  --cc-success: #79c593;
+  --cc-warn: #e6b663;
+  --cc-error: #ffaaaa;
+  --cc-error-bg: #3a2425;
+  --cc-success-bg: #1f3328;
+  --cc-warn-bg: #362c19;
+  --cc-state-running: #6cc5cf;
+  --cc-state-running-bg: #173033;
+  --cc-add-bg: #21382a;
+  --cc-delete-bg: #40292c;
+  /* The dark error fill is a light pink, so text on it must be dark
+     (white on #ffaaaa is about 1.6:1; this is about 9.9:1). */
+  --cc-on-danger: #2b0d0d;
+  --cc-window-close-hover: #d13b2b;
+  --cc-code-bg: #15171a;
+  --cc-syntax-comment: #969da7;
+  /* Amber highlight for search matches: keep saturation, lift lightness for dark. */
+  --cc-highlight: #e3b552;
+  --cc-highlight-border: #d8a63c;
+  --cc-highlight-soft: #f2dd8f;
+  /* Widget preview accents: lightened, slightly desaturated for dark surfaces. */
+  --cc-preview-attention: #e58a83;
+  --cc-preview-notifications: #e8a866;
+  --cc-preview-projects: #5fbfa5;
+  --cc-preview-news: #7fbdba;
+  --cc-preview-activity: #ab8ee8;
+  --cc-preview-note: #dcb265;
+  --cc-preview-git: #5fc08d;
+  --cc-preview-timeline: #7fa3d6;
+  --cc-preview-code-1: #5fc497;
+  --cc-preview-code-2: #e58f88;
+  --cc-preview-code-3: #7aa7e0;
+  --cc-preview-image-1: #8fbdd9;
+  --cc-preview-image-2: #b9d6a8;
+  --cc-preview-image-3: #7f9fb5;
+  --cc-shadow: #00000050;
+  --cc-backdrop: #00000090;
+  --cc-scrim: #00000066;
+  --cc-shadow-pane: none;
+  /* Chart, diff and mode colours lifted for dark surfaces; dialogs use an outline, not a shadow. */
+  --cc-chart-blue-1: #86a7da;
+  --cc-chart-blue-2: #a2cec3;
+  --cc-chart-blue-3: #ddbf92;
+  --cc-chart-teal-1: #71b1b9;
+  --cc-chart-teal-2: #aac5c2;
+  --cc-chart-teal-3: #dcbe94;
+  --cc-chart-violet-1: #aea0cf;
+  --cc-chart-violet-2: #a7c5c8;
+  --cc-chart-violet-3: #d8bd98;
+  --cc-chart-clay-1: #cbac9a;
+  --cc-chart-clay-2: #a0b3d0;
+  --cc-chart-clay-3: #bfcaa5;
+  --cc-chart-green-1: #86b298;
+  --cc-chart-green-2: #bfc5a7;
+  --cc-chart-green-3: #c4abc0;
+  --cc-chart-azure-1: #8ea8c6;
+  --cc-chart-azure-2: #a5cac2;
+  --cc-chart-azure-3: #d9c197;
+  --cc-chart-plum-1: #bca9bf;
+  --cc-chart-plum-2: #abc3c4;
+  --cc-chart-plum-3: #d3c19c;
+  --cc-diff-add: #58c095;
+  --cc-diff-delete: #ca8c8c;
+  --cc-diff-hunk: #9ab4d3;
+  --cc-mode-accent: #d0a6f2;
+  --cc-shadow-dialog: 0 0 0 1px #363b42;
+}
+
+/* 5-OS window shells (DESIGN.md 8-1). platform.ts sets data-platform and
+   data-chrome on <html> before the first paint. */
+:root {
+  --cc-titlebar-windows: 32px; /* Windows 11 caption height */
+  --cc-titlebar-mac: 38px; /* unified compact toolbar; traffic lights centred */
+  --cc-titlebar-linux: 40px; /* toolbar under the GTK4 header bar */
+  --cc-caption-button-width: 46px; /* Windows 11 caption buttons */
+  --cc-traffic-lights-inset: 78px; /* room for the real macOS traffic lights */
+  /* Mica shows through the Windows title bar; without Mica (Windows 10) the
+     tint keeps the bar readable. */
+  --cc-titlebar-mica: color-mix(in srgb, var(--cc-bg) 55%, transparent);
+}
+:root[data-platform="mac"] {
+  --cc-font-ui: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Helvetica Neue", sans-serif;
+  --cc-font-code: ui-monospace, Menlo, "SF Mono", monospace;
+}
+:root[data-platform="linux"] {
+  --cc-font-ui: system-ui, Cantarell, Ubuntu, "Noto Sans", "Noto Sans CJK JP", sans-serif;
+  --cc-font-code: "DejaVu Sans Mono", "Ubuntu Mono", "Noto Sans Mono", monospace;
+}

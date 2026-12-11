@@ -1,0 +1,668 @@
+/* Composer assist: "@" file mention list and folded-paste chips. */
+
+.composer-mention {
+  display: grid;
+  gap: var(--cc-space-xs);
+  max-width: 100%;
+  margin-bottom: var(--cc-space-xs);
+  padding: var(--cc-space-xs);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  box-shadow: 0 8px 22px var(--cc-shadow);
+}
+
+.composer-mention-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-sm);
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--cc-space-2) var(--cc-space-xs);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+  color: var(--cc-muted);
+}
+
+.composer-mention-keys {
+  font-weight: var(--cc-weight-regular);
+  color: var(--cc-muted);
+}
+
+.composer-mention-note {
+  display: flex;
+  gap: var(--cc-space-xs);
+  align-items: center;
+  padding: var(--cc-space-2) var(--cc-space-xs);
+  font-size: var(--cc-type-sm);
+  color: var(--cc-muted);
+}
+
+.composer-mention-list {
+  display: grid;
+  gap: var(--cc-space-2);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.composer-mention-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
+  gap: var(--cc-space-sm);
+  align-items: center;
+  min-height: 26px;
+  padding: var(--cc-space-4) var(--cc-space-sm);
+  border-radius: var(--cc-radius-md);
+  cursor: pointer;
+}
+
+.composer-mention-option[aria-selected="true"] {
+  background: var(--cc-accent-soft);
+}
+
+.composer-mention-option:hover {
+  background: var(--cc-hover);
+}
+
+.composer-mention-option:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+
+.composer-mention-name {
+  overflow: hidden;
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-mention-path {
+  overflow: hidden;
+  font-size: var(--cc-type-sm);
+  color: var(--cc-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-paste-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-xs);
+  margin-bottom: var(--cc-space-xs);
+}
+
+.composer-paste-chip {
+  display: inline-flex;
+  gap: var(--cc-space-xs);
+  align-items: center;
+  min-height: 24px;
+  max-width: 100%;
+  padding: var(--cc-space-2) var(--cc-space-4) var(--cc-space-2) var(--cc-space-sm);
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  background: var(--cc-overlay);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+}
+
+.composer-paste-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-paste-toggle,
+.composer-paste-remove {
+  display: inline-flex;
+  gap: var(--cc-space-2);
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 var(--cc-space-4);
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+  cursor: pointer;
+}
+
+.composer-paste-remove {
+  padding: 0;
+}
+
+.composer-paste-toggle:hover,
+.composer-paste-remove:hover {
+  background: var(--cc-hover);
+}
+
+.composer-paste-toggle:focus-visible,
+.composer-paste-remove:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.message-quote-button.message-action-button {
+  color: var(--cc-muted);
+}
+
+/* One-box composer: a single rounded surface with a quiet meta row beneath. */
+.composer,
+.new-section-composer {
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: color-mix(in srgb, var(--cc-surface) 76%, var(--cc-bg));
+  padding: var(--cc-pad-card);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--cc-shadow) 75%, transparent);
+}
+
+/* The new-section page puts its message box at the bottom of the card. */
+.new-section-composer { margin-top: auto; }
+
+.composer:focus-within,
+.new-section-composer:focus-within {
+  border-color: color-mix(in srgb, var(--cc-accent) 52%, var(--cc-border));
+}
+
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--cc-gap-inline);
+  min-width: 0;
+}
+
+.composer-row > textarea,
+.new-section-composer > .composer-row > textarea {
+  display: block;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  /* Empty and one-line boxes are always 40 tall with the hint centred; the
+     box grows only once the text needs a second line. */
+  min-height: var(--cc-control-h-lg);
+  max-height: min(40vh, 240px);
+  overflow-y: auto;
+  padding: var(--cc-space-8) var(--cc-space-4);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  outline: none;
+  resize: none;
+  font-size: var(--cc-type-lg);
+  line-height: 1.6;
+}
+
+/* The hint stays on one line; a narrow box cuts it short instead of
+   growing a second line and a scroll bar. */
+.composer-row > textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-plus {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+/* The 32px buttons sit at the foot of the row; 4 above the foot centres them
+   on a one-line (40px) box and keeps them by the last line as it grows. */
+.composer-row > .composer-plus,
+.composer-row .voice-input-trigger,
+.composer-row > .send {
+  margin-bottom: var(--cc-space-4);
+}
+
+.composer-plus-trigger,
+.voice-input-trigger.composer-mic,
+.composer-row .voice-input-trigger {
+  position: relative;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.composer-plus-trigger:hover:not(:disabled),
+.composer-row .voice-input-trigger:hover:not(:disabled) {
+  background: var(--cc-hover);
+  color: var(--cc-text);
+}
+
+.composer-plus-trigger:disabled,
+.composer-row .voice-input-trigger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.composer-plus-trigger:focus-visible,
+.composer-row .voice-input-trigger:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.composer-plus-mark {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cc-state-needs);
+}
+
+.composer-plus-menu {
+  position: fixed;
+  z-index: 1000;
+  display: grid;
+  width: min(320px, calc(100vw - 16px));
+  gap: var(--cc-space-2);
+  padding: var(--cc-space-4);
+  overflow-y: auto;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  box-shadow: 0 8px 24px var(--cc-shadow);
+}
+
+.composer-plus-group {
+  display: grid;
+  gap: var(--cc-space-2);
+}
+
+.composer-plus-separator {
+  height: 1px;
+  margin: var(--cc-space-4) var(--cc-space-4);
+  background: var(--cc-border);
+}
+
+.composer-plus-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cc-space-8);
+  width: 100%;
+  padding: var(--cc-space-8);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.composer-plus-item:hover:not(:disabled) {
+  background: var(--cc-hover);
+}
+
+.composer-plus-item:focus-visible {
+  background: var(--cc-hover);
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+
+.composer-plus-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.composer-plus-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--cc-muted);
+}
+
+.composer-plus-text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: var(--cc-space-2);
+}
+
+.composer-plus-label {
+  font-size: var(--cc-type-base);
+  font-weight: var(--cc-weight-medium);
+}
+
+.composer-plus-hint {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.4;
+}
+
+.composer-plus-check {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--cc-accent);
+}
+
+.composer-plus-badge {
+  flex: 0 0 auto;
+  min-width: 18px;
+  padding: 0 var(--cc-space-4);
+  border-radius: 999px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+  font-size: var(--cc-type-xs);
+  font-weight: var(--cc-weight-strong);
+  text-align: center;
+}
+
+.composer .send,
+.new-section-composer .send {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  margin-left: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cc-accent);
+  color: var(--cc-on-accent);
+  cursor: pointer;
+}
+
+.composer .send:hover:not(:disabled),
+.new-section-composer .send:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.composer .send:disabled,
+.new-section-composer .send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.composer .send:focus-visible,
+.new-section-composer .send:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+/* A run is working and the draft is empty: the button stops the run. The stop
+   square always shows, ringed in the running colour, so it never reads as a
+   reload or busy spinner (touch has no hover). */
+.composer .send.is-running,
+.new-section-composer .send.is-running {
+  background: var(--cc-surface);
+  box-shadow: inset 0 0 0 2px var(--cc-state-running);
+  color: var(--cc-text);
+}
+
+/* The voice control sits in the row: its buttons join the row, and its review,
+   status and error lines drop to their own full-width line under it. */
+.composer-row {
+  flex-wrap: wrap;
+}
+
+.composer-row .voice-input {
+  display: contents;
+}
+
+.composer-row .voice-input-status,
+.composer-row .voice-input-review,
+.composer-row .voice-input-error {
+  order: 10;
+  flex: 1 0 100%;
+}
+
+.new-section-composer > .composer-row > textarea {
+  font-size: var(--cc-type-lg);
+  line-height: 1.55;
+}
+
+.composer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--cc-space-12);
+  margin-top: var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-md);
+}
+
+/* The row's text lines up with the text inside the box above it. */
+.composer-area > .composer-meta {
+  padding-inline: var(--cc-space-8);
+}
+
+/* "Model fixed by server": a short label (a lock alone in narrow windows)
+   that opens its explanation on click, so it also works on touch. */
+.composer-override {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.composer-override-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-gap-inline-tight);
+  min-width: 0;
+  min-height: var(--cc-control-h-sm);
+  padding: var(--cc-space-2) var(--cc-space-4);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-muted);
+  font: inherit;
+  font-size: var(--cc-type-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.composer-override-note:hover {
+  background: var(--cc-hover);
+  color: var(--cc-text);
+}
+
+.composer-override-note:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.composer-override-note > svg {
+  flex: none;
+}
+
+.composer-override-popover {
+  position: absolute;
+  z-index: 1000;
+  bottom: calc(100% + var(--cc-space-4));
+  left: 0;
+  width: max-content;
+  max-width: min(320px, calc(100vw - var(--cc-space-32)));
+  margin: 0;
+  padding: var(--cc-pad-surface);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-elevated);
+  box-shadow: 0 8px 24px var(--cc-shadow);
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+  white-space: normal;
+}
+
+:where(:root[data-narrow]) .composer-override-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+:where(:root[data-narrow]) .composer-override-note {
+  min-width: var(--cc-control-h-lg);
+  min-height: var(--cc-control-h-lg);
+  justify-content: center;
+}
+
+.composer-mode-select,
+.composer-model-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  padding: var(--cc-space-2) var(--cc-space-4);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-muted);
+  font: inherit;
+  font-size: var(--cc-type-md);
+  cursor: pointer;
+}
+
+/* The mode select drops the native arrow and shows the model menu's chevron
+   right after its text, so the two switches match. */
+.composer-mode {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.composer-mode-select {
+  appearance: none;
+  padding-right: calc(var(--cc-space-4) + var(--cc-space-12) + var(--cc-gap-inline-tight));
+}
+
+.composer-mode > svg {
+  position: absolute;
+  right: var(--cc-space-4);
+  color: var(--cc-muted);
+  pointer-events: none;
+}
+
+.composer-mode-select:hover:not(:disabled),
+.composer-model-trigger:hover:not(:disabled) {
+  background: var(--cc-hover);
+  color: var(--cc-text);
+}
+
+.composer-mode-select:focus-visible,
+.composer-model-trigger:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.composer-model-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.composer-model-popover {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  width: min(320px, calc(100vw - 16px));
+  flex-direction: column;
+  gap: var(--cc-space-8);
+  padding: var(--cc-space-12);
+  overflow-y: auto;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  box-shadow: 0 8px 24px var(--cc-shadow);
+}
+
+.composer-model-popover select {
+  width: 100%;
+  min-width: 0;
+}
+
+.composer-model-search {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cc-space-4);
+  min-height: var(--cc-control-h-sm);
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+  cursor: pointer;
+}
+
+.composer-model-search:hover:not(:disabled) {
+  border-color: var(--cc-accent);
+}
+
+.composer-model-search:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.conversation-session-info {
+  display: grid;
+  gap: var(--cc-space-4);
+  padding: var(--cc-space-8) 0;
+  border-top: 1px solid var(--cc-border);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.conversation-session-info-row {
+  display: flex;
+  min-width: 0;
+  gap: var(--cc-space-8);
+}
+
+.conversation-session-info-label {
+  flex: 0 0 auto;
+  font-weight: var(--cc-weight-strong);
+}
+
+.conversation-session-info-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cc-font-code);
+}
+
+.conversation-session-info-id {
+  user-select: all;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-mention-option,
+  .composer-paste-toggle,
+  .composer-paste-remove {
+    transition: none;
+  }
+}
+
+:where(:root[data-narrow]) .composer-mention-option {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+:where(:root[data-narrow]) .composer-mention-path {
+  grid-column: 1 / -1;
+}

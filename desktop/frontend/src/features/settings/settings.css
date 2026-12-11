@@ -1,0 +1,479 @@
+.dialog.settings-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(1000px, calc(100vw - 64px));
+  /* Large windows give the long pages (Models) room; small ones keep the 32px margin. */
+  height: min(960px, calc(100dvh - 64px));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  border-radius: var(--cc-radius-lg);
+}
+
+.settings-dialog .dialog-header {
+  min-height: 64px;
+  padding: var(--cc-space-16) var(--cc-space-24);
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.settings-dialog .dialog-header h2 {
+  margin: 0;
+  font-size: var(--cc-type-2xl);
+}
+
+.settings-dialog > .dialog-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* One rule each: the content side edge is the page margin, the sidebar's is the
+   dense surface inset; the narrow widths below only change the values. */
+.settings-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  /* Icons and group names line up with the dialog title (24px = 16 + the 8px button padding). */
+  padding: var(--cc-space-8) var(--cc-pad-surface-dense) var(--cc-space-8) var(--cc-space-16);
+  background: color-mix(in srgb, var(--cc-hover) 50%, var(--cc-bg));
+  border-right: 1px solid var(--cc-border);
+}
+
+.settings-dialog .settings-categories {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: var(--cc-space-8);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0 var(--cc-space-4) 0 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 0;
+  /* Scroll hint: a shade sits at the bottom edge while more categories are
+     below; the sidebar-coloured cover scrolls with the list and hides the
+     shade once the end is reached. */
+  background:
+    linear-gradient(to top, color-mix(in srgb, var(--cc-hover) 50%, var(--cc-bg)) 50%, transparent) center bottom / 100% var(--cc-space-24) no-repeat local,
+    linear-gradient(to top, color-mix(in srgb, var(--cc-text) 14%, transparent), transparent) center bottom / 100% var(--cc-space-12) no-repeat scroll;
+}
+
+.settings-category-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-category-group h3 {
+  margin: 0 var(--cc-space-8);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  font-weight: var(--cc-weight-strong);
+  line-height: 1.2;
+  letter-spacing: .04em;
+}
+
+.settings-dialog .settings-category-group button {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  width: 100%;
+  min-width: 0;
+  /* 32 on desktop; the narrow window shape raises the token to 40. */
+  min-height: var(--cc-control-h-md);
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  color: var(--cc-text);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-category-group button > svg:first-child {
+  flex: 0 0 auto;
+  color: var(--cc-muted);
+}
+
+.settings-category-group button span {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--cc-type-md);
+}
+
+.settings-dialog .settings-category-group button.active {
+  color: var(--cc-text);
+  background: var(--cc-accent-soft);
+}
+
+.settings-dialog .settings-category-group button.active > svg:first-child {
+  color: var(--cc-accent);
+}
+
+.settings-dialog .settings-category-group button:hover:not(.active) {
+  background: color-mix(in srgb, var(--cc-hover) 76%, transparent);
+}
+
+.settings-dialog .settings-category-group button:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.settings-main {
+  container: settings-main / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--cc-bg);
+}
+
+.settings-mobile-category { display: none; }
+
+/* The toolbar shares the content column's 680px edge, so the search box,
+   the fields and the page actions end on one line. The description takes its
+   own row under the title. */
+.settings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cc-gap-stack-label) var(--cc-space-16);
+  max-width: calc(680px + 2 * var(--cc-page-margin));
+  padding: var(--cc-space-12) var(--cc-page-margin) 0;
+}
+
+.settings-dialog .settings-search {
+  display: block;
+  flex: 0 1 240px;
+  min-width: 0;
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-medium);
+}
+
+.settings-dialog .settings-search input {
+  width: 100%;
+  min-height: 30px;
+  padding: var(--cc-space-4) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: color-mix(in srgb, var(--cc-hover) 40%, var(--cc-bg));
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+}
+
+.settings-main-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  min-width: 0;
+}
+
+.settings-category-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--cc-radius-lg);
+  color: var(--cc-accent);
+  background: color-mix(in srgb, var(--cc-accent) 12%, var(--cc-bg));
+}
+
+.settings-main-heading h3 {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--cc-type-xl);
+  font-weight: var(--cc-weight-strong);
+  white-space: nowrap;
+}
+
+.settings-group-label {
+  margin-right: var(--cc-space-8);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  font-weight: var(--cc-weight-strong);
+}
+
+.settings-main-description {
+  flex: 1 1 100%;
+  order: 3;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.settings-dialog .settings-content {
+  flex: 1;
+  min-height: 0;
+  padding: var(--cc-space-12) var(--cc-page-margin) var(--cc-space-24);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.settings-dialog .settings-content > * {
+  width: 100%;
+  max-width: 680px;
+}
+
+.settings-dialog .settings-section {
+  padding: var(--cc-space-8) 0 var(--cc-space-24);
+  border: 0;
+}
+
+.settings-dialog .settings-section h3 {
+  margin: 0 0 var(--cc-space-8);
+  font-size: var(--cc-type-lg);
+  font-weight: var(--cc-weight-strong);
+}
+
+.settings-dialog .settings-section > p {
+  margin: 0 0 var(--cc-space-16);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.55;
+}
+
+/* Collapsible section: the heading is a button so short pages stay short. */
+.settings-fold {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-dialog .settings-section.settings-fold {
+  padding-bottom: var(--cc-space-8);
+}
+
+.settings-fold-heading {
+  margin: 0 0 var(--cc-space-8);
+}
+
+.settings-fold-heading button {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  width: 100%;
+  min-height: 28px;
+  padding: var(--cc-space-2) 0;
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  color: var(--cc-text);
+  background: transparent;
+  font: inherit;
+  font-size: var(--cc-type-lg);
+  font-weight: var(--cc-weight-strong);
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-fold-heading button:hover {
+  color: var(--cc-accent);
+}
+
+.settings-fold-heading button:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.settings-fold-chevron {
+  flex: 0 0 auto;
+  color: var(--cc-muted);
+  transition: transform .18s var(--cc-ease);
+}
+
+.settings-fold-heading button[aria-expanded="true"] .settings-fold-chevron {
+  transform: rotate(90deg);
+}
+
+.settings-fold-body {
+  display: grid;
+  min-width: 0;
+}
+
+.settings-fold-body p:not(.field-error) {
+  margin: 0 0 var(--cc-space-12);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.55;
+}
+
+.settings-fold-body[hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-fold-chevron {
+    transition: none;
+  }
+}
+
+.settings-dialog .update-notes {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0 0 var(--cc-space-16);
+  padding: var(--cc-space-8) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-bg);
+  color: var(--cc-muted);
+  font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.settings-dialog .settings-content label:not(.check-label) {
+  display: grid;
+  gap: var(--cc-gap-stack-label);
+  margin: var(--cc-space-16) 0;
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+}
+
+.settings-dialog .settings-content input,
+.settings-dialog .settings-content select {
+  width: 100%;
+  min-height: var(--cc-control-h-md);
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 1px solid var(--cc-border-control);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+}
+
+.settings-dialog .settings-content .check-label {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  margin: var(--cc-space-16) 0;
+  font-size: var(--cc-type-md);
+}
+
+.settings-dialog .settings-content .check-label input { width: 16px; min-height: 16px; }
+/* A field with help text under it: the help sits 4px below the input and
+   the pair keeps the label's 16px rhythm. */
+.settings-dialog .settings-content .settings-field { margin: var(--cc-space-16) 0; }
+.settings-dialog .settings-content .settings-field > label:not(.check-label) { margin: 0; }
+.settings-dialog .settings-content .settings-field-help { margin: var(--cc-gap-stack-label) 0 0; color: var(--cc-muted); font-size: var(--cc-type-sm); line-height: 1.5; }
+/* Numbered how-to steps (the Home Screen install guide on the web connection page). */
+.settings-dialog .settings-content .settings-steps { display: grid; gap: var(--cc-space-4); margin: 0; padding-inline-start: var(--cc-space-16); }
+.settings-dialog .settings-inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-gap-inline); }
+
+/* The live connection, above the forms on the Connection page. */
+.settings-dialog .settings-connection-status {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-gap-inline);
+  min-height: var(--cc-row-h);
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-md);
+  overflow-wrap: anywhere;
+}
+.settings-dialog .settings-connection-status[data-tone="connected"] { color: var(--cc-success); }
+.settings-dialog .settings-connection-status[data-tone="failed"] { color: var(--cc-error); }
+.settings-connection-dot {
+  flex: 0 0 auto;
+  width: var(--cc-space-8);
+  height: var(--cc-space-8);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* A page that needs the server: the reason, then the way to Connection. */
+.settings-dialog .settings-connect-hint {
+  display: grid;
+  justify-items: start;
+  gap: var(--cc-gap-stack);
+  padding: var(--cc-space-8) 0 var(--cc-gap-section);
+}
+.settings-dialog .settings-connect-hint p { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); line-height: 1.5; }
+
+/* One disclosure look for <details> in settings, matching .settings-fold:
+   a muted chevron that turns, text in the text colour, no native marker. */
+.settings-dialog .settings-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-height: 28px;
+  color: var(--cc-text);
+  font-weight: var(--cc-weight-strong);
+  list-style: none;
+  cursor: pointer;
+}
+.settings-dialog .settings-disclosure > summary::-webkit-details-marker { display: none; }
+.settings-dialog .settings-disclosure > summary:hover { color: var(--cc-accent); }
+.settings-dialog .settings-disclosure > summary:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 1px; border-radius: var(--cc-radius-md); }
+.settings-dialog .settings-disclosure[open] > summary .settings-fold-chevron { transform: rotate(90deg); }
+.settings-dialog .models-overview-about { margin: var(--cc-space-12) 0; }
+.settings-dialog .models-overview-about[open] > summary { margin-bottom: var(--cc-space-4); }
+.settings-dialog .settings-no-results { margin: var(--cc-space-16) var(--cc-space-32); color: var(--cc-muted); font-size: var(--cc-type-md); }
+
+:where(:root[data-nav="overlay"]) .settings-toolbar {
+  flex-wrap: wrap;
+  gap: var(--cc-space-8);
+}
+:where(:root[data-nav="overlay"]) .settings-dialog .settings-search {
+  flex: 1 1 100%;
+  order: 2;
+}
+/* Narrow: title, then its description, then the search. */
+:where(:root[data-nav="overlay"]) .settings-main-description { order: 1; }
+
+:where(:root[data-nav="overlay"]) .dialog.settings-dialog {
+  width: calc(100vw - 16px);
+  height: calc(100dvh - 16px);
+  border-radius: var(--cc-radius-lg);
+  margin: var(--cc-space-8);
+}
+:where(:root[data-nav="overlay"]) .settings-dialog .dialog-header { min-height: 54px; padding: var(--cc-space-12) var(--cc-space-16); }
+:where(:root[data-nav="overlay"]) .settings-dialog > .dialog-body { overflow: hidden; }
+:where(:root[data-nav="overlay"]) .settings-layout { display: flex; flex-direction: column; }
+:where(:root[data-nav="overlay"]) .settings-sidebar { display: none; }
+:where(:root[data-nav="overlay"]) .settings-main { flex: 1; }
+:where(:root[data-nav="overlay"]) .settings-mobile-category { display: block; padding: var(--cc-space-8) var(--cc-pad-surface) 0; }
+:where(:root[data-nav="overlay"]) .settings-mobile-category label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--cc-space-8); color: var(--cc-muted); font-size: var(--cc-type-sm); }
+:where(:root[data-nav="overlay"]) .settings-mobile-category select { width: 100%; min-width: 0; min-height: 36px; padding: var(--cc-space-8) var(--cc-space-8); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); background: var(--cc-bg); color: var(--cc-text); font-size: var(--cc-type-md); }
+:where(:root[data-nav="overlay"]) .settings-toolbar { gap: var(--cc-space-8); padding: var(--cc-space-8) var(--cc-pad-surface) 0; }
+:where(:root[data-nav="overlay"]) .settings-main-heading { gap: var(--cc-space-8); }
+:where(:root[data-nav="overlay"]) .settings-category-icon { width: 26px; height: 26px; border-radius: var(--cc-radius-lg); }
+:where(:root[data-nav="overlay"]) .settings-main-heading h3 { font-size: var(--cc-type-lg); }
+:where(:root[data-nav="overlay"]) .settings-dialog .settings-content { padding: var(--cc-space-12) var(--cc-pad-surface) var(--cc-space-24); }
+:where(:root[data-nav="overlay"]) .settings-dialog .settings-no-results { margin: var(--cc-space-16) var(--cc-pad-surface); }
+
+/* The models table scrolls with the content pane; its header row sticks to
+   the pane's top edge, above the pane's top padding. */
+.settings-dialog .settings-content .models-overview-table th {
+  top: calc(-1 * var(--cc-space-12));
+  z-index: 1;
+}
+
+/* On narrow screens the category select already names the page. */
+:where(:root[data-nav="overlay"]) .settings-dialog .settings-main-heading { display: none; }
+
+/* Short windows (under ~600 tall): a lower header leaves room for the
+   category list, whose groups sit closer together. */
+:where(:root[data-short]) .settings-dialog .dialog-header { min-height: 0; padding: var(--cc-space-8) var(--cc-pad-dialog); }
+:where(:root[data-short]) .settings-dialog .dialog-header h2 { font-size: var(--cc-type-xl); }
+:where(:root[data-short]) .settings-dialog .settings-categories { gap: var(--cc-space-4); }

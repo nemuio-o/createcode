@@ -1,0 +1,53 @@
+/* Floating surfaces in low or narrow windows (screen-size plan 5-7). A dialog
+   fills the window when it is under 600 wide (keeping a thin edge at the
+   sides) or under 600 high. Only its body scrolls; the heading with the close
+   button stays at the top and the decision buttons stay at the bottom. The
+   quick switcher keeps its 560 cap and fills narrow windows. */
+:where(:root[data-narrow], :root[data-short]) dialog.dialog[open],
+:where(:root[data-narrow], :root[data-short]) dialog.send-session-dialog[open],
+:where(:root[data-narrow], :root[data-short]) dialog.context-panel-dialog[open],
+:where(:root[data-narrow], :root[data-short]) dialog.opinion-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+}
+:where(:root[data-narrow], :root[data-short]) dialog.dialog[open] > .dialog-header {
+  flex: none;
+}
+:where(:root[data-narrow], :root[data-short]) dialog.dialog[open] > .dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* The last row of buttons in a dialog body stays in view while the body scrolls. */
+:where(:root[data-narrow], :root[data-short]) dialog.dialog[open] > .dialog-body > [class$="-actions"]:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-bottom: 0;
+  padding-block: var(--cc-space-8);
+  border-top: 1px solid var(--cc-border);
+  background: var(--cc-bg);
+}
+
+:where(:root[data-narrow]) dialog.dialog[open],
+:where(:root[data-narrow]) dialog.send-session-dialog[open],
+:where(:root[data-narrow]) dialog.context-panel-dialog[open],
+:where(:root[data-narrow]) dialog.opinion-dialog[open],
+:where(:root[data-narrow]) dialog.app-switcher[open] {
+  width: calc(100vw - 16px);
+  max-width: calc(100vw - 16px);
+}
+
+/* The Context dialog has no buttons at the bottom, so it keeps its own height
+   (still capped by the max-height above) instead of an empty lower half. */
+:where(:root[data-short]) dialog.dialog[open],
+:where(:root[data-short]) dialog.send-session-dialog[open],
+:where(:root[data-short]) dialog.opinion-dialog[open] {
+  height: calc(100dvh - 16px);
+}
+:where(:root[data-short]) dialog.app-switcher[open] {
+  max-height: calc(100dvh - 16px);
+  margin-top: var(--cc-space-8);
+}

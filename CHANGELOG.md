@@ -1,0 +1,142 @@
+# Changelog
+
+All notable changes to CreateCode are recorded here. The format follows
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions
+follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) with
+the `0.x` policy below. Dates are UTC.
+
+## Versioning and breaking changes in `0.x`
+
+CreateCode is pre-1.0. Until `1.0.0`:
+
+- **A minor release (`0.10.0` to `0.11.0`) may contain breaking changes.**
+  This includes CLI flags and output, HTTP API routes and payloads under
+  `/api/v1`, configuration keys, environment variables, and on-disk formats in
+  `~/.createcode`.
+- **A patch release (`0.10.0` to `0.10.1`) never contains intentional breaking
+  changes.** It carries bug fixes, security fixes, and backwards-compatible
+  additions only.
+- Every breaking change is listed under a **Breaking** heading in the release
+  that introduces it, with the migration step. Where an automatic migration is
+  possible (for example credential store or database schema upgrades), the
+  release performs it on first start and keeps a backup.
+- Security fixes are released for the latest minor line only (see
+  [SECURITY.md](SECURITY.md)).
+- `docs/openapi.json` is the contract for the HTTP API; a change to it that
+  removes or renames a field is a breaking change.
+
+## Unreleased
+
+### Changed
+
+- License changed from proprietary to the **GNU Affero General Public License
+  v3.0 only** (`AGPL-3.0-only`). The CLI help, the desktop Settings > Updates
+  page, and `desktop/frontend/package.json` state the license and the source
+  repository.
+- `scripts/check-licenses.mjs` now audits dependencies against AGPL-3.0-only
+  distribution: AGPL-3.0 dependencies are accepted, GPL-family dependencies are
+  flagged for a version check (GPL-2.0-only is incompatible).
+- Legacy plans, audit logs, and mockups moved to `docs/archive/`; current
+  specifications, the roadmap, and the handoff stay in `docs/`.
+
+### Added
+
+- English-first `README.md` with installation, download verification
+  (SHA-256 and `gh attestation verify`), and first-launch steps for unsigned
+  binaries on macOS and Windows.
+- `CONTRIBUTING.md` (development setup, isolated testing, Developer
+  Certificate of Origin sign-off), `SECURITY.md` (private vulnerability
+  reporting, 14-day initial response), and this versioning policy.
+
+### Security
+
+- Personal paths and private project names removed from tracked code, tests,
+  fixtures, and documents.
+- UI end-to-end scripts refuse to start CreateCode unless its home and
+  app-data directories are inside the system temp directory.
+
+## [0.10.0] - Unreleased (release draft)
+
+First public open-source release, for Windows, macOS, Linux, and Android /
+iOS through the installable web app. Binaries are not code-signed; every
+artifact ships with a SHA-256 checksum and a GitHub Artifact Attestation.
+
+### Breaking
+
+- License is now `AGPL-3.0-only`. If you run a modified CreateCode server for
+  other people over a network, AGPL section 13 requires you to offer them the
+  corresponding source.
+- The browser UI no longer stores the raw server token in the `createcode_ui`
+  cookie. Browsers sign in again once and receive a random, `HttpOnly`,
+  `SameSite=Strict` session cookie; cookie-authenticated changes need the
+  `X-CreateCode-CSRF` header.
+- The credential store moves to format v3: a 32-byte key-encryption key in the
+  OS store (Windows Credential Manager / DPAPI, macOS Keychain, Linux Secret
+  Service, or an encrypted file fallback) and AES-GCM for the values. v2 stores
+  are migrated on first use.
+
+### Added
+
+- **Workspace Trust**: untrusted folders open in Restricted Mode and ignore
+  `.createcode/permissions` pre-approvals until you trust them; trust can be
+  inherited from a parent folder.
+- **Execution control**: queue instructions while a run is working, stop with
+  `Esc`, rewind code, conversation, or both, per-run wall-clock timeouts,
+  retry from a failed step, and cost / token totals in the API and UI.
+- **Sandboxed command execution** by default on Windows, with two-level risk
+  classification for approvals.
+- **MCP and plugins**: OAuth 2.1 with PKCE `S256`, resource indicators
+  (RFC 8707) and dynamic client registration (RFC 7591); full-command consent
+  before a local MCP server starts; plugin trust with cross-process locking.
+- **Native desktop on three operating systems**: Windows 11 title bar and
+  Mica, macOS menu bar and traffic-light layout, Linux GTK4 header bar with an
+  automatic GPU policy for the Nvidia proprietary driver; one PTY layer
+  (ConPTY / Unix PTY) for the terminal pane.
+- **CLI**: token-by-token streaming, `/rewind`, `/tree`, `/fork`, `/retry`,
+  `/timeout`, and a shared picker for agent questions.
+- **Web and mobile**: `createcode serve --web` serves the UI from the same
+  binary; QR / link pairing with single-use tokens; optional Tailscale `tsnet`
+  listener with an identity allow-list; installable PWA; Declarative Web Push
+  for approvals; SSE resume with `Last-Event-ID`; idempotent approval replies;
+  thumb-zone approval layout with two-step confirmation for destructive
+  actions.
+- `createcode update` verifies the release archive SHA-256 before replacing
+  the CLI and server binaries.
+
+### Known limitations
+
+See [KNOWN-ISSUES.md](KNOWN-ISSUES.md). Release acceptance on clean machines
+for all five platforms is tracked in `docs/createcode-v0.10.0-roadmap.md`.
+
+## History before 0.10.0
+
+Development builds before the open-source release were not published as
+versioned releases. Highlights:
+
+### 2026-11
+
+- `createcode update` with GitHub Releases (or `CREATECODE_UPDATE_URL`),
+  archive SHA-256 verification, and `/update` in the interactive CLI; Settings
+  > Updates checks from the GUI.
+- Scheduled prompts left `running` after a hard restart are recovered as
+  `interrupted_unknown` without replay; stale claims are reclaimed.
+- Multimodal provider messages (text, image URL, base64 parts) for
+  OpenAI-compatible, Anthropic, and Gemini clients.
+- Credential store at `~/.createcode/secrets.json` with `createcode auth`.
+- PreToolUse, PostToolUse, and PreCompact hooks with JSON stdin payloads;
+  token-budget history compaction.
+
+### 2026-10
+
+- Native Anthropic Messages API and Google Gemini clients, with provider
+  selection by model name and tool-call mapping.
+- API key rotation on 429, 402, and 403 (`CREATECODE_API_KEYS`).
+- User-defined tools from `tools.json`, generic HTTP tools, and per-agent
+  search providers (Exa, Tavily, Brave, SearXNG, Serper).
+- Web fetch tool with text extraction, size / time limits, and SSRF guards.
+- `update_plan`, manual session compaction, and MCP OAuth 2.1 with PKCE and
+  dynamic client registration.
+- Explicit external directories for absolute paths (`--add-dir`,
+  `CREATECODE_ALLOW_DIRS`), `createcode run --json`, and goal resume.
+- Session auto-titles, pinned sessions, queued follow-up runs, recovery
+  tooling, the desktop Home dashboard, and composer file attachments.

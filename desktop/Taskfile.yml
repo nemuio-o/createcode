@@ -1,0 +1,26 @@
+version: '3'
+
+tasks:
+  frontend:
+    dir: frontend
+    cmds:
+      - npm ci
+      - npm run build
+  check:
+    deps: [frontend]
+    cmds:
+      - go vet ./...
+      - go test ./...
+      - go build ./...
+  build:
+    deps: [frontend]
+    cmds:
+      - go build -o bin/createcode.exe .
+  dev:
+    deps: [frontend]
+    cmds:
+      - go run . -browser-dev
+  run:
+    deps: [frontend]
+    cmds:
+      - go run .

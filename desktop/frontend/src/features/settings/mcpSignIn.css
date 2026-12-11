@@ -1,0 +1,127 @@
+/*
+ * MCP OAuth sign-in controls inside the Extensions settings rows. Imported
+ * once from main.tsx next to folderAccess.css so the tsx test runner does not
+ * trip over a CSS import inside a component.
+ */
+
+.mcp-signin {
+  display: grid;
+  gap: var(--cc-space-8);
+  margin-top: var(--cc-space-8);
+  padding-top: var(--cc-space-8);
+  border-top: 1px solid var(--cc-border);
+  min-width: 0;
+}
+
+.mcp-signin .mcp-signin-status,
+.mcp-signin .mcp-signin-error,
+.mcp-signin .mcp-signin-confirm p {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.6;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mcp-signin .mcp-signin-status.is-signed-in {
+  color: var(--cc-success);
+}
+
+.mcp-signin .mcp-signin-status.is-warning {
+  color: var(--cc-warn);
+}
+
+.mcp-signin .mcp-signin-error {
+  color: var(--cc-error);
+}
+
+.mcp-signin .mcp-signin-confirm {
+  display: grid;
+  gap: var(--cc-space-8);
+  padding: var(--cc-space-8) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-left: 3px solid var(--cc-error);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-error-bg);
+}
+
+.mcp-signin .mcp-signin-confirm p {
+  color: var(--cc-text);
+}
+
+.mcp-signin .mcp-signin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cc-space-8);
+  min-width: 0;
+}
+
+.mcp-signin .mcp-signin-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-height: var(--cc-control-h-sm);
+  padding: var(--cc-space-4) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+  cursor: pointer;
+}
+
+.mcp-signin .mcp-signin-actions button:hover:not(:disabled) {
+  background: var(--cc-hover);
+}
+
+.mcp-signin .mcp-signin-actions button.primary {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent);
+  color: var(--cc-on-accent);
+}
+
+.mcp-signin .mcp-signin-actions button.primary:hover:not(:disabled) {
+  background: var(--cc-accent);
+}
+
+.mcp-signin .mcp-signin-actions button.danger {
+  border-color: var(--cc-error);
+  background: var(--cc-error);
+  color: var(--cc-on-danger);
+}
+
+.mcp-signin .mcp-signin-actions button.danger:hover:not(:disabled) {
+  background: var(--cc-error);
+}
+
+.mcp-signin .mcp-signin-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mcp-signin :is(button, a):focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+@container settings-main (max-width: 440px) {
+  .mcp-signin .mcp-signin-actions {
+    align-items: stretch;
+  }
+
+  .mcp-signin .mcp-signin-actions button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcp-signin *,
+  .mcp-signin *::before,
+  .mcp-signin *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

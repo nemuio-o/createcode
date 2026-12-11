@@ -1,0 +1,23 @@
+{
+  "cli.usage.header": "createcode - AI コーディングエージェント",
+  "cli.usage.usage": "使い方:",
+  "cli.usage.language": "言語:",
+  "cli.usage.license": "ライセンス: GNU AGPL-3.0-only（LICENSE を参照）。ソースコード: https://github.com/nemuio-o/createcode",
+  "cli.usage.lang": "  --lang LANG      メッセージの言語: en（既定）| ja（CREATECODE_LANG / LANG / LC_ALL でも指定可）",
+  "cli.unknown_command": "不明なコマンド: {command}",
+  "cli.unknown_flag": "不明なフラグ: {flag}",
+  "cli.flag_requires_value": "{flag} には値が必要です",
+  "cli.run.missing_prompt": "使い方: createcode run [--yes] [--json] [--cwd DIR] [--add-dir DIR] [--session ID] [--agent NAME] [--profile NAME] [--goal TEXT] [--done CMD] [--max-turns N] [--auto-continue] [--resume RUN] [--template NAME] [--var k=v] [--include FILE] [--image FILE] [--search NAME] [--no-search] [--auto-commit] \"<prompt>\"",
+  "doctor.config.ok": "設定:     OK (model={model})",
+  "doctor.config.fail": "設定:     FAIL - {error}",
+  "doctor.database.ok": "データベース: OK ({path}; {sessions} セッション, {messages} メッセージ)",
+  "doctor.database.fail": "データベース: FAIL - {error}",
+  "http.title.400": "不正なリクエスト",
+  "http.title.401": "認証が必要です",
+  "http.title.403": "アクセス禁止",
+  "http.title.404": "見つかりません",
+  "http.title.409": "競合",
+  "http.title.422": "処理できないエンティティ",
+  "http.title.500": "内部サーバーエラー",
+  "http.title.503": "サービス利用不可"
+}

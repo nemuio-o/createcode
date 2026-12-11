@@ -3,10 +3,14 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"testing"
 )
 
 func TestBrowserModeEnablesNativeRecoveryStorage(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("the native recovery store uses DPAPI and exists only on Windows")
+	}
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	b := newBridge("", "")
 	configureRecoveryStorage(b)

@@ -248,7 +248,7 @@ jobs:
             sha256sum -c "$sums"
           done
           rm -f ./*.sha256
-          ls -1 | sort | while IFS= read -r f; do sha256sum "$f"; done > ../desktop-checksums.txt
+          find . -maxdepth 1 -type f -printf '%P\n' | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done > ../desktop-checksums.txt
           cat ../desktop-checksums.txt
 
       - name: Attest desktop artifacts

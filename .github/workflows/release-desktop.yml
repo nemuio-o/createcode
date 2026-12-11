@@ -101,6 +101,17 @@ jobs:
           Copy-Item README.md out/
           Compress-Archive -Path out/* -DestinationPath "CreateCode_${env:VERSION}_windows_amd64.zip" -Force
 
+      # windows-latest (Windows Server 2025) no longer ships NSIS. Install a
+      # pinned version from Chocolatey, which the runner image includes.
+      - name: Install NSIS (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --version=3.13.0 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
       - name: Build NSIS installer (Windows)
         if: runner.os == 'Windows'
         shell: bash

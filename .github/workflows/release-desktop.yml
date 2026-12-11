@@ -232,6 +232,168 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Launch the packaged app on clean macOS and Linux runners, next to a local
+  # `createcode serve`, and keep a screenshot of the first window. This is the
+  # automated launch check for the two desktop OSes the maintainers do not test
+  # on real hardware. It does not cover the Gatekeeper first-launch dialog; the
+  # quarantine assessment is printed for reference only. The publish job does
+  # not wait for it, so a runner display problem cannot block a release.
+  smoke:
+    name: Launch smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: darwin-arm64
+            os: macos-latest
+          - name: darwin-amd64
+            os: macos-15-intel
+          - name: linux-x86_64
+            os: ubuntu-24.04
+    env:
+      SMOKE_HOME: ${{ github.workspace }}/smoke-home
+      SHOTS: ${{ github.workspace }}/smoke-shots
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-${{ matrix.name }}
+          path: artifact
+
+      - name: Verify the artifact checksum
+        working-directory: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          for sums in ./*.sha256; do
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum -c "$sums"
+            else
+              shasum -a 256 -c "$sums"
+            fi
+          done
+
+      - name: Install display and runtime packages (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          # The AppImage is thin and uses the host's GTK3 / WebKitGTK 4.1.
+          sudo apt-get install -y xvfb imagemagick libwebkit2gtk-4.1-0
+
+      - name: Start createcode serve
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$SMOKE_HOME" "$SHOTS"
+          go build -trimpath -o "$RUNNER_TEMP/createcode" ./cmd/createcode
+          HOME="$SMOKE_HOME" nohup "$RUNNER_TEMP/createcode" serve > "$RUNNER_TEMP/serve.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/serve.pid"
+          for i in $(seq 1 60); do
+            if [ -s "$SMOKE_HOME/.createcode/serve-token" ] &&
+              curl -fsS -o /dev/null -H "Authorization: Bearer $(cat "$SMOKE_HOME/.createcode/serve-token")" http://127.0.0.1:8090/health; then
+              echo "server is ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "createcode serve did not become ready" >&2
+          cat "$RUNNER_TEMP/serve.log" >&2
+          exit 1
+
+      - name: Launch the app and take a screenshot (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          Xvfb :99 -screen 0 1440x900x24 > "$SHOTS/xvfb.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/xvfb.pid"
+          sleep 2
+          appimage="$(find artifact -maxdepth 1 -name 'CreateCode_*.AppImage' | head -n 1)"
+          chmod +x "$appimage"
+          DISPLAY=:99 HOME="$SMOKE_HOME" APPIMAGE_EXTRACT_AND_RUN=1 \
+            CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+            nohup "$appimage" > "$SHOTS/app.log" 2>&1 &
+          app_pid=$!
+          echo "$app_pid" > "$RUNNER_TEMP/app.pid"
+          sleep 25
+          if ! kill -0 "$app_pid" 2>/dev/null; then
+            echo "the desktop app exited during startup" >&2
+            cat "$SHOTS/app.log" >&2
+            exit 1
+          fi
+          DISPLAY=:99 import -window root "$SHOTS/linux-x86_64.png"
+          spread="$(convert "$SHOTS/linux-x86_64.png" -colorspace Gray -format '%[fx:standard_deviation]' info:)"
+          echo "screenshot grey-level spread: $spread"
+          if awk -v s="$spread" 'BEGIN { exit !(s < 0.02) }'; then
+            echo "the screenshot is blank; the window did not render" >&2
+            cat "$SHOTS/app.log" >&2
+            exit 1
+          fi
+
+      - name: Launch the app and take a screenshot (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          archive="$(find artifact -maxdepth 1 -name 'CreateCode_*.zip' | head -n 1)"
+          mkdir -p app
+          ditto -x -k "$archive" app
+          # Reference only: how Gatekeeper rates the unsigned bundle once it
+          # carries the quarantine flag a browser download would add.
+          cp -R app/CreateCode.app "$RUNNER_TEMP/Quarantined.app"
+          xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$RUNNER_TEMP/Quarantined.app"
+          spctl --assess --type execute -vv "$RUNNER_TEMP/Quarantined.app" 2>&1 | tee "$SHOTS/gatekeeper.txt" || true
+          HOME="$SMOKE_HOME" nohup app/CreateCode.app/Contents/MacOS/CreateCode > "$SHOTS/app.log" 2>&1 &
+          app_pid=$!
+          echo "$app_pid" > "$RUNNER_TEMP/app.pid"
+          sleep 25
+          if ! kill -0 "$app_pid" 2>/dev/null; then
+            echo "the desktop app exited during startup" >&2
+            cat "$SHOTS/app.log" >&2
+            exit 1
+          fi
+          screencapture -x "$SHOTS/$NAME.png"
+          size="$(stat -f %z "$SHOTS/$NAME.png")"
+          echo "screenshot size: $size bytes"
+          if [ "$size" -lt 50000 ]; then
+            echo "the screenshot is too small to contain the app window" >&2
+            exit 1
+          fi
+
+      - name: Stop the app and the server
+        if: always()
+        shell: bash
+        run: |
+          for f in app.pid serve.pid xvfb.pid; do
+            if [ -f "$RUNNER_TEMP/$f" ]; then
+              kill "$(cat "$RUNNER_TEMP/$f")" 2>/dev/null || true
+            fi
+          done
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-${{ matrix.name }}
+          path: smoke-shots
+          if-no-files-found: warn
+          retention-days: 7
+
   publish:
     name: Attach desktop artifacts to the draft release
     needs: build

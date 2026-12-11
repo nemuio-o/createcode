@@ -1,0 +1,215 @@
+# GoReleaser (OSS v2) configuration for the CreateCode CLI and local server.
+# Validated by the `release-config` job in .github/workflows/ci.yml via
+# `goreleaser check`. The desktop GUI has its own workflow
+# (.github/workflows/release-desktop.yml) and attaches to the same draft release.
+version: 2
+
+project_name: createcode
+
+before:
+  hooks:
+    - go mod download
+    # The web UI (desktop/frontend/dist) is built before GoReleaser runs: in CI
+    # by the `web` job of release.yml (no secrets, read-only token), locally by
+    # `npm --prefix desktop/frontend ci && npm --prefix desktop/frontend run build`.
+    # Fail instead of shipping archives without the UI.
+    - sh -c "test -f desktop/frontend/dist/index.html && test -f desktop/frontend/dist/sw.js && test -f desktop/frontend/dist/manifest.webmanifest"
+
+builds:
+  - id: createcode
+    main: ./cmd/createcode
+    binary: createcode
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    ldflags:
+      - -s -w
+      - -X main.buildVersion={{ .Version }}
+      - -X main.buildCommit={{ .ShortCommit }}
+      - -X main.buildDate={{ .Date }}
+      - -X github.com/nemuio-o/createcode/internal/buildinfo.Version={{ .Version }}
+
+  - id: createcode-server
+    main: ./cmd/createcode-server
+    binary: createcode-server
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    ldflags:
+      - -s -w
+      - -X github.com/nemuio-o/createcode/internal/buildinfo.Version={{ .Version }}
+
+archives:
+  # One archive per os/arch holding both binaries plus the web UI.
+  - id: default
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # Keep the binaries at the archive root next to `web/`: the server resolves
+    # `<executable dir>/web` (see internal/webui.Resolve).
+    wrap_in_directory: false
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      # Copy the built web UI into a top-level `web/` directory. `*` matches the
+      # top-level files (index.html, sw.js, manifest.webmanifest) and, because
+      # GoReleaser's fileglob expands a matched directory, each of icons/ and
+      # assets/ as well. archivefiles.Eval strips the static prefix
+      # (`desktop/frontend/dist`), so the result is `web/index.html`,
+      # `web/sw.js`, `web/manifest.webmanifest`, `web/icons/...`, `web/assets/...`.
+      # Do NOT set strip_parent: true here: it keeps only the basename and would
+      # flatten `icons/` and `assets/` into `web/`. Do NOT use `**/*`: it skips
+      # the top-level files because `**/` requires an extra path separator.
+      - src: desktop/frontend/dist/*
+        dst: web
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  github:
+    owner: nemuio-o
+    name: createcode
+  # The maintainer publishes the draft by hand after the desktop workflow has
+  # attached its GUI artifacts to the same draft. `keep-existing` keeps the CLI
+  # and desktop runs from clobbering each other's release metadata.
+  draft: true
+  prerelease: auto
+  mode: keep-existing
+
+nfpms:
+  - id: packages
+    ids:
+      - createcode
+      - createcode-server
+    formats:
+      - deb
+      - rpm
+    package_name: createcode
+    file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    vendor: CreateCode contributors
+    maintainer: CreateCode contributors
+    homepage: https://github.com/nemuio-o/createcode
+    license: AGPL-3.0-only
+    description: |-
+      CreateCode is an open-source coding agent that works in your local folders.
+      It reads and edits files, runs commands, and asks for approval before risky
+      actions. This package installs the CLI and the local HTTP server together
+      with the shared web UI.
+    # The server resolves `<executable dir>/web`. Installing the binaries under
+    # /usr/lib/createcode lets `web/` sit next to them; the /usr/bin entries are
+    # symlinks and the target is resolved before the web lookup.
+    bindir: /usr/lib/createcode
+    contents:
+      - src: desktop/frontend/dist
+        dst: /usr/lib/createcode/web
+        type: tree
+      - src: /usr/lib/createcode/createcode
+        dst: /usr/bin/createcode
+        type: symlink
+      - src: /usr/lib/createcode/createcode-server
+        dst: /usr/bin/createcode-server
+        type: symlink
+      # nFPM per-format overrides replace the whole `contents` slice, so keep a
+      # single list and install the license in both conventional locations.
+      - src: LICENSE
+        dst: /usr/share/licenses/createcode/LICENSE
+      - src: LICENSE
+        dst: /usr/share/doc/createcode/copyright
+
+# Package indexes are opt-in (repository variable PUBLISH_PACKAGE_INDEXES=true
+# plus the token). They reference release download URLs, which only resolve
+# after the draft release is published, and winget opens a pull request on
+# microsoft/winget-pkgs, so nothing is pushed outside this repository by default.
+homebrew_casks:
+  - name: createcode
+    repository:
+      owner: nemuio-o
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/nemuio-o/createcode
+    description: Local-first coding agent for your terminal and desktop
+    # Homebrew casks accept this field but ignore it; kept for documentation.
+    license: AGPL-3.0-only
+    binaries:
+      - createcode
+      - createcode-server
+    # The binaries are unsigned and notarization is out of scope for 0.x.
+    # Explain the Gatekeeper first-run flow instead of stripping the quarantine
+    # attribute in a post-install hook (which would bypass macOS security).
+    caveats: |
+      CreateCode is not code-signed or notarized yet.
+      On first launch macOS blocks it: open System Settings > Privacy & Security,
+      click "Open Anyway" next to the CreateCode message, then launch it again.
+      For the CLI binaries, the same applies; you can also remove the quarantine
+      attribute yourself with:
+        xattr -d com.apple.quarantine /path/to/createcode
+    skip_upload: '{{ if or (not (index .Env "HOMEBREW_TAP_GITHUB_TOKEN")) (ne (index .Env "PUBLISH_PACKAGE_INDEXES") "true") }}true{{ end }}'
+
+scoops:
+  - name: createcode
+    repository:
+      owner: nemuio-o
+      name: scoop-bucket
+      token: "{{ .Env.SCOOP_BUCKET_GITHUB_TOKEN }}"
+    homepage: https://github.com/nemuio-o/createcode
+    description: Local-first coding agent for your terminal and desktop
+    license: AGPL-3.0-only
+    skip_upload: '{{ if or (not (index .Env "SCOOP_BUCKET_GITHUB_TOKEN")) (ne (index .Env "PUBLISH_PACKAGE_INDEXES") "true") }}true{{ end }}'
+
+winget:
+  - name: CreateCode
+    publisher: nemuio-o
+    package_identifier: nemuio-o.CreateCode
+    license: AGPL-3.0-only
+    short_description: Local-first coding agent for your terminal and desktop
+    homepage: https://github.com/nemuio-o/createcode
+    repository:
+      # Push to the maintainer's fork, then open a PR against upstream.
+      owner: nemuio-o
+      name: winget-pkgs
+      token: "{{ .Env.WINGET_GITHUB_TOKEN }}"
+      pull_request:
+        enabled: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
+    skip_upload: '{{ if or (not (index .Env "WINGET_GITHUB_TOKEN")) (ne (index .Env "PUBLISH_PACKAGE_INDEXES") "true") }}true{{ end }}'

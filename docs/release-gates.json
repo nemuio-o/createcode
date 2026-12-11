@@ -1,0 +1,629 @@
+{
+  "schemaVersion": 1,
+  "updatedAtUtc": "2026-12-06T00:00:00Z",
+  "releaseVerdict": "not_releasable",
+  "sourcePlan": "docs/archive/createcode-release-readiness-plan-2026-10.md",
+  "runbook": "docs/archive/createcode-release-loop-2026-10.md",
+  "pr": "https://github.com/nemuio-o/createcode/pull/60",
+  "iterations": [
+    {
+      "iteration": 1,
+      "gate": "ERR-EFF-03",
+      "result": "fixed",
+      "evidence": [
+        "codex-cli 0.147.0: -c windows.sandbox=\"mxc\" -> Error: unknown variant `mxc`, expected `elevated` or `unelevated` (exit 1)",
+        "codex -c windows.sandbox=\"unelevated\" sandbox --include-managed-config --permission-profile :workspace -- cmd.exe /d /c echo SANDBOX_OK -> SANDBOX_OK, exit 0",
+        "pwsh -NoProfile -File scripts/autonomy/director.test.ps1 -> Director harness: PASS, exit 0 (OPENAI_API_KEY cleared for the process)"
+      ],
+      "notes": [
+        "scripts/autonomy/codex-cycle.ps1 の2箇所と director.test.ps1 の fake CLI / assert を unelevated に統一。",
+        "PowerShell 7 が無かったため user scope に 7.6.7 を導入。WindowsApps の pwsh.exe をフルパスで使用。",
+        "OPENAI_API_KEY が設定されていると Director は account_managed を確認できず開始を拒否する。テスト時のみプロセス環境から外した。"
+      ]
+    },
+    {
+      "iteration": 2,
+      "gate": "G-P0-D",
+      "result": "fixed",
+      "evidence": [
+        "修正前: ブラウザのラベルが 'API connected; events connecting' のまま約15秒継続し、17秒後に 'Server connected' へ変化（上流keepalive到着までヘッダ未達）。",
+        "desktop/bridge.go events(): WriteHeader直後に http.Flusher.Flush() が無く、直接curlが5秒0バイトでタイムアウト。修正後は同curlが即200+text/event-stream。",
+        "回帰テスト TestEventStreamSendsHeadersBeforeFirstEvent は修正前2秒でFAIL、修正後 ok。desktop module go test ./... ok。",
+        "Vite dev proxy は上流の最初のbodyバイトまでヘッダを保留するため、API /api/v1/events に ': connected' を追加。curl http://127.0.0.1:5173/desktop-api/events が3秒以内に200+ヘッダ+': connected' を返す。",
+        "実ブラウザ: リロード直後から 'Server connected; connection settings'（connecting表示なし）。bridge kill→'Server unavailable'、bridge再起動後にリロードなしで 'Server connected' へ復帰（onopenでrefreshRunState/reloadConversationを再実行）。",
+        "go test ./cmd/createcode -> ok (142.9s)。frontend connection-status/api-failures 9テスト pass。"
+      ],
+      "notes": [
+        "原因は2層: bridgeがヘッダをFlushしていなかったこと、Viteのhttp-proxy-3が最初のbodyバイトまでレスポンスヘッダを保留すること。",
+        "Vite側のパッチはせず、SSEの初回コメント行でプロキシを起床させる標準的な方法をAPI側で採用した。",
+        "browser-devでは /desktop-api/drafts と /new-sections が403（DPAPI draft store無効）で、これはG-P0-Bの未解決事項として残る。"
+      ]
+    },
+    {
+      "iteration": 3,
+      "gate": "G-P0-F",
+      "result": "fixed",
+      "evidence": [
+        "隔離 API 127.0.0.1:8090 + 主体 alice/bob/reader（api_tokens 直接投入）+ admin で 26 ケースを実行。",
+        "401 はトークン有無/形式を区別せず、403 は insufficient_scope と workspace access denied を分離。",
+        "他主体 temp への到達は 404（読取）と 403（prompt）で拒否し、一覧にも出ない。",
+        "temp workspace の cwd/sessionID 逸脱は 409、skip した cwd 補完後も 403。",
+        "build mode は設定トークン以外を 403（workspace 認可通過後）。"
+      ],
+      "notes": [
+        "workspace 認可は idempotency ミドルウェア内でも実行されるため、他主体 temp への prompt はハンドラの build 判定より先に 403 となる（順序は意図どおり）。",
+        "観察: admin は他主体 temp を越境できない。単一ユーザー向けの安全側だが、運用要件が決まれば別計画で変更する。",
+        "観察: mux 正規化段階の 404 は text/plain。Authorization 重複は先頭採用（Go 標準）。どちらも ERR-API-01 側で扱う。",
+        "本結果は隔離 API の実測であり、実 Wails / 実ブラウザの製品受け入れとは別証拠。"
+      ]
+    },
+    {
+      "iteration": 4,
+      "gate": "ERR-API-01",
+      "result": "fixed",
+      "evidence": [
+        "go test -count=1 ./cmd/createcode -> ok (120s). serve_problem_test.go adds 5xx redaction, untrusted 4xx redaction with instance retention, 4xx validation passthrough, and writeProblemCode code retention.",
+        "GET /api/v1/git/status?cwd=C:\\Windows (isolated API, admin token) -> 400 problem+json detail=\"the operation failed\", instance=errprobe-1; no repo path or git stderr in the body.",
+        "POST /api/v1/prompt with mode=bogus -> 400 with the original validation detail (unknown mode ...), unchanged.",
+        "POST /api/v1/screenshot without CREATECODE_SCREENSHOT_CMD -> 501 problem+json detail=\"the request could not be completed\", instance=errprobe-501, title preserved.",
+        "server.err.log contains api fault status=501 ... requestId=errprobe-501 detail=\"set CREATECODE_SCREENSHOT_CMD\", so diagnostics stay server-side keyed by the request id."
+      ],
+      "notes": [
+        "writeProblem / writeProblemCode replace detail for status >= 500 and log the raw text (quoted) with the X-Request-Id.",
+        "untrustedDetail hides external command/store output for git status/history/show/branches, git action failures, workspace resolution and prompt locks, and isolate assignment failures.",
+        "Trade-off: 5xx details such as 'set CREATECODE_SCREENSHOT_CMD' are hidden too; title and instance remain.",
+        "Mux-level 404 stays text/plain; it carries no secrets and is left unchanged."
+      ]
+    },
+    {
+      "iteration": 5,
+      "gate": "ERR-EFF-01/02",
+      "result": "fixed",
+      "evidence": [
+        "実ブラウザ: Auto/Low/Medium/High の送信 body が \"\"/low/medium/high。各1回のみ、mode=plan、async=true、空欄時 Send disabled。",
+        "go test ./cmd/createcode ./internal/agent ./internal/provider -count=1 -> ok (123s)。frontend tsc --noEmit exit 0、141/141 tests pass。",
+        "director.test.ps1 -> PASS。-ReasoningEffort xhigh が fake CLI と report に反映、bogus は非0終了し有効値を提示。",
+        "docs/autonomy/effort-contract-2026-10.md を作成し、製品4値とハーネス6値の差、非永続化を明記。"
+      ],
+      "notes": [
+        "製品コードの挙動は変更せず、テストと契約文書のみ追加。",
+        "effort 付与は exec 限定。login/preflight に -c を前置すると fake CLI と実CLIの引数解釈が変わるため。",
+        "minimal/xhigh は Codex CLI 固有で製品 API には流さない。"
+      ]
+    },
+    {
+      "iteration": 6,
+      "gate": "G-P0-E",
+      "result": "fixed",
+      "evidence": [
+        "稼働中 Run（run_b60b43bdc544fd6d、provider 遅延60秒）で会話タブ切替→右ペイン非表示/再表示→通知全件既読を実行。既読は開始30.4秒時点、直後の status は running。",
+        "Run は created 1792575961262 → ended 1792576021286（60.0秒）で completed、Response は SLOW_PROVIDER_OK。",
+        "run_stop 0行 / approvals 0行 / errors 0行。events は prompt accepted → notice completed のみ。",
+        "Run 1（遅延25秒）もタブ切替・通知センター往復中に completed（25.0秒）。",
+        "docs/autonomy/gate-G-P0-E-2026-10-21.md に手順・時刻・IDを記録。"
+      ],
+      "notes": [
+        "フロントに停止/キャンセル API の呼び出しは無く、AbortController は GET 系のみ。セッション切替 effect は messages/events/error だけをリセットし runs は保持する。",
+        "停止・承認の不在は bridge envelope のため URL 一覧では判別できず、サーバ状態（run_stop/approvals/events）とコード経路で確認した。",
+        "製品 UI に Run 停止ボタンは無い（ゲート外の観察事項）。追加する場合は認可と状態遷移を別計画にする。",
+        "実 Wails パッケージでの受け入れは G-P0-A/B と同様に別途必要。"
+      ]
+    },
+    {
+      "iteration": 7,
+      "gate": "G-P0-C",
+      "result": "fixed",
+      "evidence": [
+        "修正前 abort スイープ: delay 2〜12ms で idempotency が pending のまま残り、/operations は in-progress、再送は 409。delay 8〜12ms では temporary session が作成済みなのに ID を取得できなかった。",
+        "修正: claim / completion を context.WithoutCancel（10秒上限）で実行。claim 後・handler 前に切断を検知したら自分の claim を DELETE し、完了は接続が消えていても 2xx/3xx のみ保存する。5xx、切断後の 4xx、無言 return は削除する。",
+        "修正後の create-session スイープ（0〜22ms）: pending 0 件。最終実行は 0〜4ms が unknown + 再送 1 件作成、6ms 以降が response-stored + replay で同一 ID。session は常に 1 件。",
+        "修正後 prompt スイープ（0〜11ms）: 全件 unknown、再送 202 で run 0→1。pending と 409 は 0 件。",
+        "応答破棄 + API 再起動: create-session 201 / prompt 202 とも response-stored、再送は ses_1a07ba5726ca88ae / run_f724d0e80758fc0f を replay。sessions / runs / user messages = 1 / 1 / 1。",
+        "TestIdempotencyCompletesAfterClientAbort / TestIdempotencyDeletesClaimWhenHandlerWritesNothing / TestIdempotencyDoesNotStoreCanceledFailure を追加。go test ./cmd/createcode -count=1 ok（120.5s）、go build / go vet / tsc --noEmit clean、frontend 34 tests pass。"
+      ],
+      "notes": [
+        "欠陥は2つ: 完了処理がリクエスト ctx に結合して pending を残す、claim 自体も同 ctx で INSERT 後にエラーを返し 503 と pending を同時に起こす。",
+        "残: 同期 prompt（async なし）の enqueue 後切断と、claim commit 後・完了前のプロセス断。後者は pending が TTL まで残る（応答喪失では起きない）。AdmitRunWithAgent が idemScope/key/hash を受けるため、claim と run 作成の同一トランザクション化が次の道（別計画）。",
+        "隔離 DB の修正前 pending 行は旧バイナリの検証成果物で、24時間で期限切れになる。",
+        "同期 prompt（async なし）は EnqueueJob 後の切断で再送が二重になり得る。New section は常に async のため対象外だが、別計画で admission を冪等化する。"
+      ]
+    },
+    {
+      "iteration": 8,
+      "gate": "G-P0-A",
+      "result": "fixed",
+      "evidence": [
+        "実 Wails / WebView2（一時コピーに WindowsOptions.AdditionalBrowserArgs の --remote-debugging-port=9333 を追加しただけ）を CDP で操作。API は TestDesktopBrowserHarness（18092、隔離 DB、local-ui-validation-only）。",
+        "drop arm 後の echo gc-probe-one 送信で入力欄 disabled・「Input delivery to this shell is unknown and may have executed.」通知。trace は key da041eb3-6625-4394-abca-cccd94f76b33 / clientResponseDropped true / idempotencyStatus 200 / idempotentReplay false の 1 件のみ。",
+        "同一プロファイルで再起動 → 通知・入力ロック・trace 1 件を保持（自動再送なし）。alert に server record: response-stored (200)、確認ボタン「I checked terminal output; resume input」を表示。",
+        "確認後に再開。2 回目は再 arm のため再度 unknown（key 6bcc3343-b4cc-4f8b-9b5f-cc7b7527bec6）、3 回目 echo gc-probe-three は正常送信（key 6099a8f2-8ada-4e57-a20f-7207b55c3817、clientResponseDropped false、status 200）。trace 3 件、各コマンドは 1 回だけ出力。",
+        "ハーネスは POST /__smoke/complete で終了し TestDesktopBrowserHarness PASS（274.5s）。docs/autonomy/gate-G-P0-A-2026-10-21.md に記録。"
+      ],
+      "notes": [
+        "コード修正なし。",
+        "G-P0-B の bridge 修正（GET Origin 免除）が無いと New section が送信不能で、初回は session を作れなかった。",
+        "検証ビルドの差分は CDP 引数のみで、製品経路（Wails のネイティブストア・DPAPI）をそのまま使っている。"
+      ]
+    },
+    {
+      "iteration": 9,
+      "gate": "G-P0-B",
+      "result": "open",
+      "evidence": [
+        "同一ユーザーでの復旧は PASS。%LOCALAPPDATA%\\CreateCode\\Recovery の .draft（954 / 974 bytes）に base-content / draft-edit-1 の平文は含まれず、DPAPI 暗号文だった。保存で該当 .draft は削除された。",
+        "再起動後「Encrypted recovery drafts / Review / Discard」→ Review→「Recover and merge」で base-content + draft-edit-1 が復元され、状態「Recovered local draft · unsaved」。自動適用はされない。",
+        "復旧後に外部で note.txt を server-changed に変更して Save → 上書きせず「Conflicting edit 1 / Keep mine / Use server / Keep both」と <<<<<<< Your edit の三者マージ UI。Keep mine + Save でサーバは base-content + draft-edit-1 になった。",
+        "Discard で .draft が削除され、再編集で同じパス由来ハッシュの .draft が再作成された（削除・再作成）。",
+        "欠陥修正: desktop/bridge.go recoveryDrafts が GET にも Origin を要求し、WebView2 の同一オリジン GET で 403 → New section が「Sending is disabled because secure draft recovery is unavailable.」で送信不能だった。GET は Origin 無しを許可、POST/DELETE は必須のまま。bridge_test.go を TestRecoveryDraftBridgeScopesIdentityAndRequiresOriginForWrites に改名し GET 200 / POST 403 を assert。",
+        "desktop で go test ./... → ok（2.6s）。ルート go test ./... / go vet ./... → 全 ok、npx tsc --noEmit → exit 0。"
+      ],
+      "notes": [
+        "別 Windows ユーザー境界のみ未実測（2 つ目のローカルアカウントの資格情報が必要）。DPAPI のユーザースコープに依存する設計で、コードは CryptProtectData の既定（ユーザー）を使う。",
+        "検証ビルドは desktop モジュールの一時コピー＋CDP 引数のみ。browser-dev の 403 は証拠に使っていない。"
+      ]
+    },
+    {
+      "iteration": 10,
+      "gate": "G-P0-A",
+      "result": "fixed",
+      "evidence": [
+        "欠陥: 削除済み（一覧に無い）Shell の unknown 入力ロックは ShellDeliveryNotice がボタンを描画せず、localStorage に恒久残留。128 件上限では以後の送信が全て拒否される。",
+        "修正: unavailable 通知に Dismiss; this Shell no longer exists を追加し、acknowledge で記録だけ削除（再送は起き得ない）。文言も dismiss 用に変更。",
+        "実 Wails（harness TestDesktopBrowserHarness1570032685 / ses_18357cd872a11c90）: term_phantom00 の unknown 記録を注入 → 再読込で unavailable 通知＋Dismiss → クリックで alert 消滅、createcode.shell-delivery.v1 が null、再読込でも再表示なし。",
+        "shell-notice / shell-input-remount / safety の 18 件 pass、npm run build（tsc --noEmit + vite build）pass。commit 7b0fb3f。"
+      ],
+      "notes": [
+        "存在する Shell の unknown は従来どおり I checked terminal output; resume input で解除する。"
+      ]
+    },
+    {
+      "iteration": 11,
+      "gate": "G-P0-G",
+      "result": "fixed",
+      "evidence": [
+        "`cmd/ci` を実装（4 ジョブ・18 ステップ、--list/--jobs/--report/--logs/--keep-going、ジョブ別ログ、JSON レポート）。",
+        "clean tree（commit 286d7b1、dirty false、--require-clean）で全ジョブ passed（11分14秒、19 ステップ 全て exit 0）。初回の clean tree（3c98c91）は 9分43秒。",
+        "dirty tree（commit 7b0fb3f）でも全ジョブ passed（13分9秒）。",
+        "docs/autonomy/gate-G-P0-G-2026-10-22.md / docs/archive/custom-ci-plan-2026-10.md"
+      ],
+      "notes": [
+        "Vite dev サーバー稼働中は npm ci が EPERM になるため、コピーまたは dev サーバー停止で実行する。",
+        "go test -race は gcc 必須。無い環境では skipped → incomplete（green にしない）。",
+        "独立レビューの指摘で --keep-going の実装、ステップタイムアウト、--require-clean、frontend build ステップを追加。Shell の Dismiss は 2 段階確認にした。"
+      ]
+    },
+    {
+      "iteration": 12,
+      "date": "2026-10-22",
+      "summary": "独立レビューの指摘を cmd/ci と Shell 通知へ反映し、最終 clean tree CI を取得した。",
+      "evidence": [
+        "cmd/ci: --keep-going の実装、--timeout、--require-clean、frontend build、レポート cleanup（286d7b1）。",
+        "ShellDeliveryNotice: Dismiss を 2 段階確認に変更、shell-notice.test.ts 更新（18 件 pass）。",
+        "clean tree（286d7b1、dirty false、--require-clean）で result passed、19 ステップ、11 分 14 秒。"
+      ],
+      "notes": [
+        "ゲート証拠は docs/autonomy/gate-G-P0-G-2026-10-22.md の実行3。"
+      ]
+    },
+    {
+      "iteration": 13,
+      "date": "2026-10-22",
+      "summary": "G-P0-B をコード上の境界確認で fixed にし、別 Windows ユーザーの実機確認を最終リリース検証の手動項目へ移した。",
+      "evidence": [
+        "docs/autonomy/gate-G-P0-B-2026-10-21.md の追補",
+        "releaseVerdict は not_releasable のまま（最終リリース検証が未実施）"
+      ],
+      "notes": [
+        "ユーザー判断: 実測は最終リリース時でよい。コード上で境界が成立していれば blocker から外す。"
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "id": "G-P0-A",
+      "area": "shell",
+      "status": "fixed",
+      "blockingRelease": false,
+      "nextAction": "なし。unknown 時のロック・再起動保持・明示確認後の再開を維持する（docs/autonomy/gate-G-P0-A-2026-10-21.md）。",
+      "evidence": [
+        "実 Wails / WebView2: drop 後の Shell 入力は unknown でロックされ、trace は clientResponseDropped true / status 200 の 1 件、idempotentReplay false。",
+        "同一プロファイル再起動後も通知・ロック・trace 1 件を保持し、自動再送なし。確認ボタンで再開。",
+        "3 回の送信で各コマンドは 1 回だけ実行され、trace 3 件。TestDesktopBrowserHarness は明示完了で PASS。",
+        "docs/autonomy/gate-G-P0-A-2026-10-21.md",
+        "追補 (2026-10-22): 削除済み Shell の unknown 入力ロックに解除ボタンが無く恒久化する欠陷を修正。`Dismiss; this Shell no longer exists`（2段階確認）で記録のみ削除（実 Wails で alert 消滅と localStorage 空を確認、commit 7b0fb3f、テスト 18 件）。"
+      ],
+      "recheck": {
+        "date": "2026-12-05",
+        "baseline": "014b557",
+        "result": "automated_current_manual_stale",
+        "current": [
+          "TestDesktopBrowserHarness (internal/server) passed in GitHub Actions run 47358464508 (master 014b557): internal/server, desktop (CI-B), internal/provider and internal/gates passed; the run failed only on two timing-flaky tests unrelated to this gate (see G-P0-G)"
+        ],
+        "stale": "Real Wails / WebView2 evidence was taken at 9340831; desktop/bridge.go has 9 later commits and the server moved to internal/server (2303790).",
+        "next": "R5: redo the response-drop lock, restart retention and confirm-to-resume in the packaged Wails app."
+      }
+    },
+    {
+      "id": "G-P0-B",
+      "area": "draft-recovery",
+      "status": "fixed",
+      "blockingRelease": true,
+      "nextAction": "コード上の境界確認は完了（fixed）。別 Windows ユーザーでの実機確認は最終リリース検証時に実施する。",
+      "evidence": [
+        "実 Wails / WebView2 + DPAPI: .draft は平文を含まず、再起動後に Review → Recover and merge で復元。保存・Discard で削除、再編集で再作成。",
+        "外部変更後の保存は三者マージの競合 UI（Keep mine / Use server / Keep both）になり silent overwrite なし。",
+        "修正: bridge の GET に Origin 必須だったため WebView2 で draft 一覧が 403 になり New section が送信不能だった。GET を免除し、書き込みは Origin 必須を維持。テスト改名・assert 更新。",
+        "docs/autonomy/gate-G-P0-B-2026-10-21.md",
+        "追補 (2026-10-22): 別ユーザー境界をコードで確認。DPAPI はユーザースコープ（LOCAL_MACHINE 無し、draft_protector_windows.go:34/48）、保存先は %LOCALAPPDATA%（:55-65）、ディレクトリと既存 .draft に現在ユーザー SID のみの保護 DACL（:67-120）、復号失敗は fail-closed（draft_store.go:156-163）。実機の別ユーザー確認は最終リリース検証で行う。"
+      ],
+      "recheck": {
+        "date": "2026-12-05",
+        "baseline": "014b557",
+        "result": "automated_current_manual_stale",
+        "current": [
+          "desktop/draft_store_test.go and draft_protector_windows_test.go passed in CI-B Desktop Go (Windows), GitHub Actions run 47355608251 (PR #88 head d829e44, same tree as 014b557): 4/4 jobs passed"
+        ],
+        "stale": "Real Wails + DPAPI evidence was taken at 9340831; desktop/draft_store.go has 2 later commits. The second-Windows-user check was never done.",
+        "next": "R5: redo draft recovery in the packaged app, and run the second-Windows-user check."
+      }
+    },
+    {
+      "id": "G-P0-C",
+      "area": "new-section",
+      "status": "fixed",
+      "blockingRelease": false,
+      "nextAction": "なし。応答喪失・再起動後の照合を維持する。プロセス断の pending は別計画（docs/autonomy/gate-G-P0-C-2026-10-21.md）。",
+      "evidence": [
+        "docs/autonomy/gate-G-P0-C-2026-10-21.md: 応答破棄 + 再起動後の create 201 / prompt 202 を照合し、再送が同一 ID（ses_1a07ba5726ca88ae / run_f724d0e80758fc0f）を replay。件数 1/1/1。",
+        "切断スイープ: create 0〜22ms / prompt 0〜11ms で pending 0 件、二重作成なし。unknown は再送 1 件、stored は replay。",
+        "context.WithoutCancel（10秒上限）で claim / completion を切断から分離。claim 後の切断は自分の claim を削除して未実行終了。完了は 2xx/3xx のみ保存し、5xx・切断後 4xx・無言 return は削除。",
+        "TestIdempotencyCompletesAfterClientAbort / TestIdempotencyDeletesClaimWhenHandlerWritesNothing / TestIdempotencyDoesNotStoreCanceledFailure を追加。backend / frontend 回帰は全て pass。"
+      ],
+      "recheck": {
+        "date": "2026-12-05",
+        "baseline": "014b557",
+        "result": "automated_current_manual_stale",
+        "current": [
+          "TestIdempotencyCompletesAfterClientAbort, TestIdempotencyDeletesClaimWhenHandlerWritesNothing and TestIdempotencyDoesNotStoreCanceledFailure (internal/server/serve_idem_test.go) passed in GitHub Actions run 47358464508 (master 014b557): internal/server, desktop (CI-B), internal/provider and internal/gates passed; the run failed only on two timing-flaky tests unrelated to this gate (see G-P0-G)"
+        ],
+        "stale": "The live disconnect sweep was run at 265e94b, before the server moved to internal/server.",
+        "next": "R3: rerun the response-loss sweep for create and prompt against the isolated API."
+      }
+    },
+    {
+      "id": "G-P0-D",
+      "area": "sse-resync",
+      "status": "fixed",
+      "blockingRelease": false,
+      "nextAction": "なし。SSEヘッダ即時送出と再接続時resyncの回帰テストを維持する。",
+      "evidence": [
+        "bridge events(): Flush直後に初回 ': connected'、Vite proxy経由でも3秒以内に接続確立",
+        "切断→復旧→リロードなしの再同期を実ブラウザで確認（iteration 2参照）"
+      ],
+      "recheck": {
+        "date": "2026-12-05",
+        "baseline": "014b557",
+        "result": "automated_current_manual_stale",
+        "current": [
+          "TestEventStreamSendsHeadersBeforeFirstEvent (desktop/bridge_test.go) passed in CI-B, GitHub Actions run 47355608251 (PR #88 head d829e44, same tree as 014b557): 4/4 jobs passed"
+        ],
+        "stale": "Real-browser reconnect evidence was taken at 9340831; desktop/bridge.go has 9 later commits.",
+        "next": "R3: rerun API stop/restart and SSE-only interruption in the browser; R5 in Wails."
+      }
+    },
+    {
+      "id": "G-P0-E",
+      "area": "active-run-switch",
+      "status": "fixed",
+      "blockingRelease": true,
+      "nextAction": "なし。実行中切替・通知既読で Run が停止/承認/完了扱いにならないことを維持する（docs/autonomy/gate-G-P0-E-2026-10-21.md）。",
+      "evidence": [
+        "遅延 provider 60秒の実ブラウザ検証: 実行中に会話切替・右ペイン開閉・通知全件既読を行っても、Run は 60.0 秒後に completed / SLOW_PROVIDER_OK。",
+        "run_stop 0行、approvals 0行、events は accepted→completed のみ。既読後の status も running を維持。",
+        "停止系 API はフロント未使用、AbortController は GET 系のみ。"
+      ],
+      "recheck": {
+        "date": "2026-12-05",
+        "baseline": "014b557",
+        "result": "automated_current_manual_stale",
+        "current": [
+          "Frontend unit tests passed in GitHub Actions run 47355608251 (PR #88 head d829e44, same tree as 014b557): 4/4 jobs passed"
+        ],
+        "stale": "The 60-second slow-provider browser check was taken at bd055df; the frontend has changed widely since (Home, conversation, workspace).",
+        "next": "R3: rerun conversation switch, pane toggle and notification read during a slow run."
+      }
+    },
+    {
+      "id": "G-P0-F",
+      "area": "authorization",
+      "status": "fixed",
+      "blockingRelease": true,
+      "nextAction": "Operator cross-access (R0 decision 2026-12-05) is implemented on branch r2/operator-cross-access; record the matrix again once it is merged.",
+      "evidence": [
+        "docs/autonomy/authorization-matrix-2026-10-21.md: 26ケースの status/Content-Type/detail を保存（26/26 PASS）。",
+        "認証なし・不正 Bearer・Basic・クエリ token はいずれも 401 problem+json + WWW-Authenticate、detail は同一。",
+        "reader の write / bob の admin は 403 insufficient_scope。Origin 不一致は 403、loopback Origin は認証へ進む。",
+        "パス逸脱 %2F は 404 problem+json、%2e%2e は mux の 404 text/plain（形状差は ERR-API-01）。",
+        "alice の temp session は bob から 404（GET/changes）・一覧非表示・prompt 403。cwd/sessionID 不一致は 409。",
+        "admin も alice の temp session は 404 / prompt 403（厳格分離。越境可否は製品判断）。",
+        "bob 自身の temp への build prompt は 403 build mode requires Authorization: Bearer $CREATECODE_TOKEN。"
+      ],
+      "recheck": {
+        "date": "2026-12-06",
+        "baseline": "9d14e19 + r2/operator-cross-access",
+        "result": "current_pending_merge",
+        "current": [
+          "scripts/authz-matrix.py on an isolated server with a loopback fake provider: 33/33 PASS (docs/autonomy/authorization-matrix-2026-12-06.md).",
+          "internal/server/serve_operator_access_test.go and the updated isolate/workflow authorization tests pass."
+        ],
+        "stale": "",
+        "next": "Merge the R2 operator change; the matrix is already taken on that tree."
+      }
+    },
+    {
+      "id": "G-P0-G",
+      "area": "ci",
+      "status": "fixed",
+      "blockingRelease": false,
+      "nextAction": "なし。以後の CI 証拠は `go run ./cmd/ci` のレポート（result: passed / dirty: false / 対象HEADの commit）で示す。Actions は参考情報（billing 未解決）。",
+      "evidence": [
+        "GitHub Actions run 39617554017（HEAD 9340831）は billing annotation で 4 ジョブとも step 0 failure。課金設定は変更不可のため、CI を独自ランナー `cmd/ci` へ移した。",
+        "clean tree 実行（レビュー反映後）: commit 286d7b1562c8f0a3fcc15f198129764813903cb2 / dirty false / `--require-clean` / result passed（2026-10-22T03:47:48Z〜03:59:02Z、11分14秒）。go 510.22s / desktop 44.21s / frontend 67.75s / safety 51.30s、19 ステップすべて exit 0。",
+        "初回 clean tree 実行（commit 3c98c91）も passed（9分43秒）18 ステップ。dirty tree（commit 7b0fb3f）も passed（13分9秒）。",
+        "`go run ./cmd/ci --list` は 4 ジョブ 19 ステップを表示。gofmt / `go vet ./cmd/ci` はクリーン。",
+        "docs/autonomy/gate-G-P0-G-2026-10-22.md / docs/archive/custom-ci-plan-2026-10.md"
+      ],
+      "localCiReport": {
+        "command": "go run ./cmd/ci --require-clean",
+        "report": "ci-report.json",
+        "commit": "286d7b1562c8f0a3fcc15f198129764813903cb2",
+        "dirty": false,
+        "result": "passed",
+        "startedAtUtc": "2026-10-22T03:47:48Z",
+        "finishedAtUtc": "2026-10-22T03:59:02Z",
+        "jobs": [
+          "go",
+          "desktop",
+          "frontend",
+          "safety"
+        ],
+        "steps": 19,
+        "evidence": "docs/autonomy/gate-G-P0-G-2026-10-22.md"
+      },
+      "recheck": {
+        "date": "2026-12-06",
+        "baseline": "9d14e19",
+        "result": "current",
+        "current": [
+          "GitHub Actions run 47537328327 (master 9d14e19, merge of PR #89): 4/4 jobs passed after the two timing-dependent tests were made deterministic."
+        ],
+        "stale": "",
+        "next": "None."
+      }
+    },
+    {
+      "id": "ERR-API-01",
+      "area": "api-errors",
+      "status": "fixed",
+      "blockingRelease": true,
+      "nextAction": "次は ERR-EFF-01/02。5xx/外部コマンド由来 detail の秘匿は完了。",
+      "evidence": [
+        "5xx detail は汎用文言、生エラーは requestId 付きでローカルログへ（serve.go serverFaultDetail）。",
+        "git 系 4xx・git action 失敗・workspace 解決/lock・isolate 失敗は untrustedDetail 経由で detail を汎用化。",
+        "隔離API実測: 400 git=汎用 / 400 validation=従来detail / 501=汎用 + instance=requestId。",
+        "cmd/createcode/serve_problem_test.go で 5xx 秘匿・untrusted 4xx 秘匿・4xx 維持・code 維持を回帰テスト化。"
+      ],
+      "recheck": {
+        "date": "2026-12-05",
+        "baseline": "014b557",
+        "result": "automated_current_manual_stale",
+        "current": [
+          "internal/server/serve_problem_test.go passed in GitHub Actions run 47358464508 (master 014b557): internal/server, desktop (CI-B), internal/provider and internal/gates passed; the run failed only on two timing-flaky tests unrelated to this gate (see G-P0-G)"
+        ],
+        "stale": "The isolated API measurements were taken at 137aa53, before the server moved to internal/server.",
+        "next": "R3: rerun the three isolated probes (git 400, validation 400, screenshot 501) and check server.err.log."
+      }
+    },
+    {
+      "id": "ERR-EFF-01",
+      "area": "effort",
+      "status": "fixed",
+      "blockingRelease": true,
+      "nextAction": "effort は UI→API（request body）まで実ブラウザで確認済み。Agent→provider は go test とコード経路で確認済み。",
+      "evidence": [
+        "実ブラウザ（隔離 API 8090 / bridge 9147 / Vite 5173、session ses_687513e877f7d16e）: Auto/Low/Medium/High を順に送信し、/api/v1/prompt が各1回、body の effort は \"\"/low/medium/high、mode=plan、async=true。",
+        "プロンプトが空のとき Send message が disabled（Auto effort では送信可能）。",
+        "go test ./cmd/createcode ./internal/agent ./internal/provider -count=1 -> all ok。effort 系 4 本（async high / sync medium / auto empty / invalid 400）pass。",
+        "internal/provider/openai.go:143 は空 effort を reasoning_effort ごと省略し provider 既定へフォールバックする。"
+      ],
+      "recheck": {
+        "date": "2026-12-05",
+        "baseline": "014b557",
+        "result": "automated_current_manual_stale",
+        "current": [
+          "internal/provider and internal/agent passed in GitHub Actions run 47358464508 (master 014b557): internal/server, desktop (CI-B), internal/provider and internal/gates passed; the run failed only on two timing-flaky tests unrelated to this gate (see G-P0-G)"
+        ],
+        "stale": "The real-browser effort body check was taken at 68a51d4; the composer has changed since.",
+        "next": "R3: resend Auto/Low/Medium/High and check the request body."
+      }
+    },
+    {
+      "id": "ERR-EFF-02",
+      "area": "effort-contract",
+      "status": "fixed",
+      "blockingRelease": true,
+      "nextAction": "製品4値とハーネス6値の差は docs/autonomy/effort-contract-2026-10.md に明記済み。",
+      "evidence": [
+        "docs/autonomy/effort-contract-2026-10.md: 製品（空/low/medium/high、Auto=空、async 送信）とハーネス（空/minimal/low/medium/high/xhigh、exec のみ）の差分、run metadata 非永続化の根拠を記録。",
+        "codex-cycle.ps1: effort は exec 実行時のみ -c model_reasoning_effort=... で付与し、report に reasoningEffort を記録。",
+        "director.test.ps1: fake CLI が model_reasoning_effort を記録し、xhigh 指定で全 exec 呼び出しと report が xhigh。login / sandbox preflight の引数には effort が入らないことも assert。bogus は有効値一覧を含むエラーで非0終了。",
+        "pwsh -NoProfile -File scripts/autonomy/director.test.ps1 -> Director harness: PASS（OPENAI_API_KEY/OPENAI_BASE_URL はテストプロセスのみ除去）。"
+      ],
+      "recheck": {
+        "date": "2026-12-05",
+        "baseline": "014b557",
+        "result": "current",
+        "current": [
+          "pwsh scripts/autonomy/director.test.ps1 -> Director harness: PASS, exit 0 (2026-12-05, 014b557, OPENAI_API_KEY cleared for the process)"
+        ],
+        "stale": "",
+        "next": "None."
+      }
+    },
+    {
+      "id": "ERR-EFF-03",
+      "area": "codex-harness",
+      "status": "fixed",
+      "blockingRelease": false,
+      "nextAction": "なし。Codex CLI の sandbox 値変更を検出できるよう preflight の実値テストを維持する。",
+      "evidence": [
+        "codex-cli 0.147.0 rejects windows.sandbox=\"mxc\" (exit 1, unknown variant)",
+        "unelevated + :workspace preflight -> SANDBOX_OK, exit 0",
+        "director.test.ps1 -> PASS, exit 0"
+      ],
+      "recheck": {
+        "date": "2026-12-05",
+        "baseline": "014b557",
+        "result": "automated_current_manual_stale",
+        "current": [
+          "pwsh scripts/autonomy/director.test.ps1 -> PASS (2026-12-05, 014b557)"
+        ],
+        "stale": "The real codex-cli sandbox preflight was not rerun. Harness-only, not release-blocking.",
+        "next": "Rerun the preflight when the Codex CLI version changes."
+      }
+    },
+    {
+      "id": "G-PB-01",
+      "area": "web-fetch",
+      "title": "Web 取得ツール（RV-01）",
+      "phase": "RM-P1B",
+      "requirement": "PB-A1 / RV-01",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "2026-12-06、6afbf9f で自動テストと画面の確認を記録済み（docs/gates/G-PB-01.json、画面は docs/archive/createcode-r2-plan-2026-12.md 6 章）。記録はその HEAD に結び付くため、R7 でリリース候補の HEAD に取り直す。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-02",
+      "area": "web-search",
+      "title": "Web 検索ツール（RV-02）",
+      "phase": "RM-P1B",
+      "requirement": "PB-A2 / RV-02",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "2026-12-06、6afbf9f で自動テストを記録済み（docs/gates/G-PB-02.json、画面は docs/archive/createcode-r2-plan-2026-12.md 6 章）。記録はその HEAD に結び付くため、R7 でリリース候補の HEAD に取り直す。 実際の検索は検索サービスの鍵がないため未確認。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-03",
+      "area": "plan-tool",
+      "title": "TODO / 計画ツール（RV-03）",
+      "phase": "RM-P1B",
+      "requirement": "PB-A3 / RV-03",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "画面に計画の手順が出ない（2026-12-06 確認）。R2 の 3 番目の作業で、09 の Plan の承認と合わせて画面を作ってから記録する。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-04",
+      "area": "compact",
+      "title": "手動コンパクト（RV-04）",
+      "phase": "RM-P1B",
+      "requirement": "PB-A4 / RV-04",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "画面から手動コンパクトを呼ぶ場所がない。R2 で画面を作ってから記録する（2026-12-06 の決定：作る）。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-05",
+      "area": "mention-file-tree",
+      "title": "@ メンション + ファイルツリー UI（RV-06）",
+      "phase": "RM-P1B",
+      "requirement": "PB-A5 / RV-06",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "2026-12-06、6afbf9f で自動テストと画面の確認を記録済み（docs/gates/G-PB-05.json、画面は docs/archive/createcode-r2-plan-2026-12.md 6 章）。記録はその HEAD に結び付くため、R7 でリリース候補の HEAD に取り直す。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-06",
+      "area": "os-notification",
+      "title": "OS 通知 / トレイ（RV-07）",
+      "phase": "RM-P1B",
+      "requirement": "PB-A6 / RV-07",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "通知はある。トレイは R2 で作り（閉じたときの動きは設定、既定は終了）、Wails の実アプリで R5 に確かめてから記録する。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-07",
+      "area": "headless-json",
+      "title": "headless JSON 出力（RV-10）",
+      "phase": "RM-P1B",
+      "requirement": "PB-A7 / RV-10",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "2026-12-06、6afbf9f で自動テスト（画面は不要）を記録済み（docs/gates/G-PB-07.json、画面は docs/archive/createcode-r2-plan-2026-12.md 6 章）。記録はその HEAD に結び付くため、R7 でリリース候補の HEAD に取り直す。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-08",
+      "area": "external-directory",
+      "title": "作業ディレクトリ外の許可（RV-11）",
+      "phase": "RM-P1B",
+      "requirement": "PB-A8 / RV-11",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "設定に作業フォルダの外の許可の画面がない。R2 で画面を作ってから記録する（2026-12-06 の決定：作る）。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-09",
+      "area": "plan-approval",
+      "title": "Plan 承認ゲート（RV-05）",
+      "phase": "RM-P1B",
+      "requirement": "PB-B1 / RV-05",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "画面が承認の API を呼んでいない。R2 の 3 番目の作業で画面を作ってから記録する（2026-12-06 の決定：作る）。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-10",
+      "area": "mcp-oauth",
+      "title": "MCP OAuth（RV-08）",
+      "phase": "RM-P1B",
+      "requirement": "PB-B2 / RV-08",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "MCP の OAuth のログインの画面がない。R2 で画面を作り、ローカルのテスト用の認可サーバーで確かめてから記録する（2026-12-06 の決定：作る）。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-11",
+      "area": "native-provider",
+      "title": "ネイティブ provider + 認証保存（RV-09）",
+      "phase": "RM-P1B",
+      "requirement": "PB-B3 / RV-09",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "2026-12-06、6afbf9f で自動テストと画面の確認を記録済み（docs/gates/G-PB-11.json、画面は docs/archive/createcode-r2-plan-2026-12.md 6 章）。記録はその HEAD に結び付くため、R7 でリリース候補の HEAD に取り直す。 保存した鍵で実プロバイダを使えるかは R3 の実プロバイダでの 1 回で確かめる。",
+      "evidence": []
+    },
+    {
+      "id": "G-PB-12",
+      "area": "image-input",
+      "title": "画像入力（RV-12）",
+      "phase": "RM-P1B",
+      "requirement": "PB-B4 / RV-12",
+      "status": "unverified",
+      "blockingRelease": true,
+      "nextAction": "2026-12-06、6afbf9f で自動テストと画面の確認を記録済み（docs/gates/G-PB-12.json、画面は docs/archive/createcode-r2-plan-2026-12.md 6 章）。記録はその HEAD に結び付くため、R7 でリリース候補の HEAD に取り直す。",
+      "evidence": []
+    }
+  ],
+  "releaseVerdictNote": "2026-12-05 R1 recheck on master 014b557 (docs/archive/createcode-release-roadmap-2026-12.md): the automated tests behind the 11 fixed gates pass on this tree, but 9 gates' manual browser/Wails evidence predates 388 commits and the server move, so it must be redone (R2/R3/R5). G-P0-G needs two flaky tests fixed. G-PB-01..12 remain unverified. Verdict stays not_releasable."
+}

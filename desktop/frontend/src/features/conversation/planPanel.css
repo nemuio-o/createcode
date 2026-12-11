@@ -1,0 +1,299 @@
+.plan-steps-card,
+.plan-approval-card {
+  display: grid;
+  gap: var(--cc-space-8);
+  margin-bottom: var(--cc-space-8);
+  padding: var(--cc-pad-card);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+}
+
+.plan-steps-card {
+  max-height: 150px;
+  overflow: auto;
+}
+
+.plan-steps-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--cc-space-8);
+  width: 100%;
+  padding: var(--cc-space-4) 0;
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+  text-align: left;
+}
+
+.plan-steps-heading strong {
+  flex: 1;
+}
+
+.plan-steps-list {
+  display: grid;
+  gap: var(--cc-space-4);
+  margin: 0;
+  /* Rows inside a card add no inline padding (DESIGN 3): the step marks sit in
+     the same column as the heading icon. */
+  padding-left: 0;
+  list-style: none;
+}
+
+.plan-step {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cc-space-8);
+  font-size: var(--cc-type-md);
+  line-height: 1.4;
+}
+
+.plan-step-icon {
+  flex: 0 0 auto;
+  color: var(--cc-muted);
+}
+
+.plan-step-completed .plan-step-icon {
+  color: var(--cc-success);
+}
+
+.plan-step-running {
+  font-weight: var(--cc-weight-strong);
+  color: var(--cc-text);
+}
+
+.plan-step-running .plan-step-icon {
+  color: var(--cc-state-running);
+}
+
+/* DESIGN 7: a step the ended run left behind. Outcome unknown is amber with
+   its word; stopped stays muted. */
+.plan-step-unknown .plan-step-icon,
+.plan-step-unknown .plan-step-word {
+  color: var(--cc-state-needs);
+}
+
+.plan-step-stopped .plan-step-icon,
+.plan-step-stopped .plan-step-word {
+  color: var(--cc-muted);
+}
+
+.plan-step-word {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--cc-type-sm);
+}
+
+.plan-step-text {
+  overflow-wrap: anywhere;
+}
+
+.plan-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.plan-approval-card {
+  font-size: var(--cc-type-md);
+}
+
+/* Only the details scroll, so the decision buttons always stay in view. */
+.plan-body {
+  display: grid;
+  gap: var(--cc-space-8);
+  max-height: 168px;
+  overflow: auto;
+  padding-right: var(--cc-space-4);
+}
+
+.plan-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cc-space-8);
+}
+
+.plan-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  font-weight: var(--cc-weight-strong);
+}
+
+.plan-status {
+  padding: var(--cc-space-2) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  font-size: var(--cc-type-xs);
+  font-weight: var(--cc-weight-strong);
+}
+
+.plan-status-awaiting_approval {
+  color: var(--cc-warn);
+  background: var(--cc-warn-bg);
+  border-color: var(--cc-warn);
+}
+
+.plan-status-approved {
+  color: var(--cc-success);
+  background: var(--cc-success-bg);
+  border-color: var(--cc-success);
+}
+
+.plan-status-rejected {
+  color: var(--cc-error);
+  background: var(--cc-error-bg);
+  border-color: var(--cc-error);
+}
+
+.plan-status-draft {
+  color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+  border-color: var(--cc-accent);
+}
+
+.plan-summary {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.plan-section {
+  display: grid;
+  gap: var(--cc-space-4);
+}
+
+.plan-section h3 {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+}
+
+.plan-list {
+  display: grid;
+  gap: var(--cc-space-2);
+  margin: 0;
+  padding-left: var(--cc-space-16);
+  line-height: 1.4;
+}
+
+.plan-list-mono {
+  font-family: var(--cc-font-code);
+  font-size: var(--cc-type-sm);
+}
+
+.plan-show-all {
+  justify-self: start;
+  min-height: 24px;
+  padding: var(--cc-space-2) var(--cc-space-4);
+  color: var(--cc-accent);
+  font-size: var(--cc-type-sm);
+}
+
+.plan-show-all:hover {
+  background: var(--cc-hover);
+}
+
+.plan-decision {
+  display: grid;
+  gap: var(--cc-space-8);
+}
+
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--cc-space-8);
+}
+
+.plan-change {
+  display: grid;
+  gap: var(--cc-space-4);
+}
+
+.plan-change label {
+  font-weight: var(--cc-weight-strong);
+}
+
+.plan-change textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  resize: vertical;
+}
+
+.plan-reject {
+  display: grid;
+  gap: var(--cc-space-8);
+}
+
+.plan-reject p {
+  margin: 0;
+}
+
+.plan-reject-confirm {
+  border: 1px solid var(--cc-danger);
+  background: var(--cc-danger);
+  color: var(--cc-on-danger);
+}
+
+.plan-outcome > button {
+  justify-self: start;
+}
+
+.plan-outcome {
+  display: grid;
+  gap: var(--cc-space-8);
+}
+
+.plan-outcome p {
+  margin: 0;
+}
+
+.plan-comment {
+  margin: 0;
+  padding: var(--cc-space-8);
+  border-left: 3px solid var(--cc-border);
+  background: var(--cc-overlay);
+  color: var(--cc-muted);
+}
+
+.plan-error {
+  margin: 0;
+  color: var(--cc-error);
+}
+
+.plan-saving {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  text-align: right;
+}
+
+.plan-body:focus-visible,
+.plan-steps-heading:focus-visible,
+.plan-approval-card button:focus-visible,
+.plan-change textarea:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+/* The contract line: what an approved plan limits. Quieter than the summary. */
+.plan-scope {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.5;
+}

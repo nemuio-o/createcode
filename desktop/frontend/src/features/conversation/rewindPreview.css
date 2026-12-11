@@ -1,0 +1,347 @@
+/* Inline rewind preview and compact subagent list in the conversation. */
+
+.rewind-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-4);
+  max-width: 100%;
+  margin-top: var(--cc-space-4);
+  padding: var(--cc-space-8) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-regular);
+}
+
+.message-actions .rewind-preview {
+  flex: 1 1 100%;
+  margin-left: 0;
+}
+
+.rewind-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.rewind-preview-count {
+  margin: 0;
+  font-size: var(--cc-type-md);
+}
+
+.rewind-preview-label {
+  font-size: var(--cc-type-xs);
+  color: var(--cc-muted);
+}
+
+.rewind-preview-files {
+  display: grid;
+  gap: var(--cc-space-2);
+  margin: 0;
+  padding: 0;
+  max-height: 160px;
+  overflow: auto;
+  list-style: none;
+}
+
+.rewind-file {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-width: 0;
+  padding: var(--cc-space-2) 0;
+}
+
+.rewind-file > svg {
+  flex-shrink: 0;
+  color: var(--cc-muted);
+}
+
+.rewind-file.is-deleted > svg {
+  color: var(--cc-error);
+}
+
+.rewind-file.is-restored > svg {
+  color: var(--cc-success);
+}
+
+.rewind-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cc-font-code);
+  font-size: var(--cc-type-xs);
+}
+
+.rewind-file small {
+  flex-shrink: 0;
+  font-size: var(--cc-type-xs);
+  color: var(--cc-muted);
+}
+
+.rewind-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-8);
+}
+
+.rewind-preview-actions .primary,
+.rewind-preview-actions .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-height: 24px;
+  padding: var(--cc-space-4) var(--cc-space-8);
+  font-size: var(--cc-type-sm);
+}
+
+.rewind-preview-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cc-space-4);
+}
+
+.rewind-preview-error p {
+  margin: 0;
+  color: var(--cc-error);
+  overflow-wrap: anywhere;
+}
+
+.rewind-preview-warning,
+.rewind-preview-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cc-space-4);
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  line-height: 1.4;
+}
+
+.rewind-preview-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-4);
+}
+
+.rewind-preview-result strong {
+  font-size: var(--cc-type-md);
+}
+
+.rewind-preview button:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+/* Subagents: compact child-run list under the current run. */
+.subagents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-4);
+  margin-top: var(--cc-space-4);
+  padding: var(--cc-space-4) 0 0;
+  border-top: 1px solid var(--cc-border);
+  font-size: var(--cc-type-sm);
+}
+
+.subagents-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+}
+
+.subagents-list {
+  display: grid;
+  gap: var(--cc-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.subagent-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-width: 0;
+  padding: var(--cc-space-2) 0;
+}
+
+.subagent-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subagent-status {
+  flex-shrink: 0;
+  font-size: var(--cc-type-xs);
+  color: var(--cc-muted);
+}
+
+.subagent-duration {
+  flex-shrink: 0;
+  font-size: var(--cc-type-xs);
+  color: var(--cc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.subagent-error {
+  color: var(--cc-error);
+}
+
+.subagent-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-4);
+  margin: var(--cc-space-2) 0 var(--cc-space-4) var(--cc-space-16);
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border-left: 2px solid var(--cc-border);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+}
+
+.subagent-detail dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-4) var(--cc-space-8);
+  margin: 0;
+}
+
+.subagent-detail dl div {
+  display: flex;
+  gap: var(--cc-space-4);
+}
+
+.subagent-detail dt {
+  color: var(--cc-muted);
+}
+
+.subagent-detail dd {
+  margin: 0;
+}
+
+.subagent-detail pre {
+  margin: 0;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
+.subagents button:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+/*
+ * The shared .subtle rule uses --cc-faint, which is 4.44:1 on white and misses
+ * the 4.5:1 floor. Use --cc-muted (5.77:1 light, 8.02:1 dark) for secondary
+ * text in the rewind preview and the subagent list. Scoped so the original
+ * screens keep their own rules.
+ */
+.rewind-preview .subtle,
+.subagents .subtle {
+  color: var(--cc-muted);
+}
+
+/* Rewind picker (Esc twice or /rewind) above the composer. */
+.rewind-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-8);
+  margin-bottom: var(--cc-space-8);
+  padding: var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+}
+
+.rewind-picker-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+}
+
+.rewind-picker-head strong { flex: 1 1 auto; font-weight: var(--cc-weight-strong); }
+
+.rewind-picker .rewind-preview { margin-top: 0; }
+
+.rewind-picker-list {
+  display: grid;
+  gap: var(--cc-space-2);
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.rewind-picker-item {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: var(--cc-space-4) var(--cc-space-8);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rewind-picker-item:hover,
+.rewind-picker-item:focus-visible { background: var(--cc-accent-soft); }
+
+/* Instructions a running run accepted but has not read yet: greyed until read. */
+.queued-instructions { display: grid; gap: var(--cc-space-4); }
+.message.user.is-queued { color: var(--cc-muted); opacity: 0.72; }
+.message.user.is-queued .queued-instruction-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.queued-instructions-note {
+  margin: 0 max(0px, calc((100% - var(--cc-conversation-column)) / 2)) 0 auto;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  text-align: right;
+}
+
+/* First-message attachment hint in an empty New task composer. */
+.first-attach-hint {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: var(--cc-space-8);
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+}
+
+.first-attach-hint button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-height: 24px;
+  padding: 0 var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  cursor: pointer;
+}

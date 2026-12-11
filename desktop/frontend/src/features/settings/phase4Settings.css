@@ -1,0 +1,419 @@
+/*
+ * Phase-4 settings screens: web search, editor, handover, memory, folder
+ * modes, and desktop control. Imported once from main.tsx, like
+ * conversationExtras.css, so the tsx test runner does not trip over a CSS
+ * import inside a component.
+ */
+
+.settings-dialog .settings-content .settings-phase4 {
+  display: grid;
+  gap: var(--cc-space-4);
+  padding: var(--cc-space-8) 0 var(--cc-space-24);
+  border: 0;
+}
+
+.settings-phase4 h3 {
+  margin: 0 0 var(--cc-space-8);
+  font-size: var(--cc-type-lg);
+  font-weight: var(--cc-weight-strong);
+}
+
+.settings-phase4 h4 {
+  margin: var(--cc-space-16) 0 var(--cc-space-4);
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-strong);
+}
+
+.settings-phase4 p,
+.settings-phase4 li {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.6;
+}
+
+.settings-phase4 .phase4-note {
+  margin: 0 0 var(--cc-space-12);
+}
+
+.settings-phase4 .phase4-status {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  overflow-wrap: anywhere;
+}
+
+.settings-phase4 .phase4-status.trust-state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cc-space-8);
+  color: var(--cc-text);
+}
+
+.settings-phase4 .trust-state svg {
+  flex: 0 0 auto;
+  margin-top: var(--cc-space-2);
+  color: var(--cc-warning);
+}
+
+.settings-phase4 .trust-state[data-trusted="true"] svg {
+  color: var(--cc-success);
+}
+
+.settings-phase4 .phase4-status.is-ok {
+  color: var(--cc-success);
+}
+
+.settings-phase4 .phase4-warning {
+  margin: 0 0 var(--cc-space-12);
+  padding: var(--cc-space-8) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-left: 3px solid var(--cc-warn);
+  border-radius: var(--cc-radius-lg);
+  background: color-mix(in srgb, var(--cc-warn) 8%, var(--cc-bg));
+  color: var(--cc-text);
+}
+
+.settings-phase4 .phase4-warning p {
+  margin: 0;
+  color: var(--cc-text);
+}
+
+.settings-phase4 .phase4-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cc-space-8);
+  margin: var(--cc-space-12) 0 var(--cc-space-4);
+}
+
+/*
+ * Buttons in these screens that carry no .primary/.secondary/.phase4-* class
+ * (such as "Discard changes") would otherwise inherit the bare global button
+ * style and shrink below the 24px target size. Give every plain button here a
+ * bordered, tappable box; the patterned classes above still win on specificity.
+ */
+.settings-phase4 .phase4-actions > button:not([class]) {
+  min-height: 32px;
+  padding: var(--cc-space-4) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+}
+
+.settings-phase4 .phase4-actions > button:not([class]):hover:not(:disabled) {
+  background: var(--cc-hover);
+}
+
+.settings-phase4 .phase4-rows {
+  display: grid;
+  gap: var(--cc-space-8);
+  margin: var(--cc-space-8) 0;
+}
+
+.settings-phase4 .phase4-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: var(--cc-space-8);
+}
+
+.settings-phase4 .phase4-row-two {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 24px;
+}
+
+.settings-phase4 .phase4-row input,
+.settings-phase4 .phase4-row select {
+  min-width: 0;
+}
+
+.settings-phase4 .phase4-remove {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.settings-phase4 .phase4-remove:hover {
+  color: var(--cc-error);
+  background: var(--cc-delete-bg);
+}
+
+.settings-phase4 .phase4-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-height: 28px;
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+}
+
+.settings-phase4 .phase4-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--cc-space-8) 0;
+}
+
+.settings-phase4 .phase4-table caption {
+  padding: 0 0 var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  text-align: left;
+}
+
+.settings-phase4 .phase4-table th,
+.settings-phase4 .phase4-table td {
+  padding: var(--cc-space-4);
+  border-bottom: 1px solid var(--cc-border);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.settings-phase4 .phase4-table th {
+  color: var(--cc-muted);
+  font-weight: var(--cc-weight-strong);
+}
+
+.settings-phase4 .phase4-table td:last-child,
+.settings-phase4 .phase4-table th:last-child {
+  width: 32px;
+  text-align: right;
+}
+
+.settings-phase4 .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.settings-phase4 .phase4-table input,
+.settings-phase4 .phase4-table select {
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-phase4 .phase4-entry-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-8);
+  margin: var(--cc-space-8) 0;
+}
+
+.settings-phase4 .phase4-entry-tabs button {
+  min-height: 26px;
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+}
+
+.settings-phase4 .phase4-entry-tabs button.is-active {
+  border-color: var(--cc-accent);
+  background: color-mix(in srgb, var(--cc-accent) 12%, var(--cc-bg));
+  color: var(--cc-text);
+}
+
+.settings-phase4 .phase4-textarea {
+  width: 100%;
+  min-height: 180px;
+  padding: var(--cc-space-8) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font: 11px/1.55 var(--cc-font-code);
+  resize: vertical;
+}
+
+.settings-phase4 .phase4-code {
+  padding: var(--cc-space-2) var(--cc-space-4);
+  border-radius: var(--cc-radius-sm);
+  background: color-mix(in srgb, var(--cc-hover) 70%, var(--cc-bg));
+  color: var(--cc-text);
+  font: 11px var(--cc-font-code);
+  overflow-wrap: anywhere;
+}
+
+.settings-phase4 .phase4-examples {
+  margin: var(--cc-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--cc-space-4);
+}
+
+.settings-phase4 .phase4-examples li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-4);
+  align-items: baseline;
+}
+
+.settings-phase4 .phase4-list {
+  margin: var(--cc-space-8) 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--cc-space-8);
+}
+
+.settings-phase4 .phase4-list > li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cc-space-8);
+  padding: var(--cc-space-8) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+}
+
+.settings-phase4 .phase4-list > li p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--cc-text);
+}
+
+.settings-phase4 .phase4-list-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--cc-space-8);
+}
+
+.settings-phase4 .phase4-list-actions button {
+  min-height: 26px;
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+}
+
+.settings-phase4 .phase4-list-actions button.is-primary {
+  border-color: var(--cc-accent);
+  background: color-mix(in srgb, var(--cc-accent) 12%, var(--cc-bg));
+}
+
+.settings-phase4 .phase4-memory-preview {
+  max-height: 180px;
+  margin: var(--cc-space-8) 0 0;
+  padding: var(--cc-space-8) var(--cc-space-8);
+  overflow: auto;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: color-mix(in srgb, var(--cc-hover) 40%, var(--cc-bg));
+  color: var(--cc-text);
+  font: 11px/1.55 var(--cc-font-code);
+  white-space: pre-wrap;
+}
+
+/* Interaction targets stay at least 24x24 inside the phase-4 screens. */
+.settings-dialog .settings-content .settings-phase4 .check-label input[type="checkbox"],
+.settings-dialog .settings-content .settings-phase4 .check-label input[type="radio"],
+.settings-dialog .settings-content .settings-phase4 input[type="checkbox"],
+.settings-dialog .settings-content .settings-phase4 input[type="radio"] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--cc-accent);
+}
+
+.settings-dialog .settings-content .settings-phase4 .check-label {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  min-height: 24px;
+  margin: var(--cc-space-8) 0;
+}
+
+.settings-phase4 summary {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.settings-phase4 :is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+@container settings-main (max-width: 480px) {
+  .settings-phase4 .phase4-row-two {
+    grid-template-columns: minmax(0, 1fr) 24px;
+  }
+
+  .settings-phase4 .phase4-row-two select {
+    grid-column: 1;
+  }
+
+  .settings-phase4 .phase4-row-two .phase4-remove {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .settings-phase4 .phase4-list > li {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-phase4 *,
+  .settings-phase4 *::before,
+  .settings-phase4 *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Sandbox summary: one fact per row, icon aligned with the first text line. */
+.settings-phase4 .sandbox-facts {
+  display: grid;
+  gap: var(--cc-space-8);
+  padding: 0;
+  list-style: none;
+  color: var(--cc-text);
+}
+
+.settings-phase4 .sandbox-facts li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cc-space-8);
+}
+
+.settings-phase4 .sandbox-facts svg {
+  flex: 0 0 auto;
+  margin-top: var(--cc-space-2);
+  color: var(--cc-muted);
+}
+
+.settings-phase4 .sandbox-facts code {
+  overflow-wrap: anywhere;
+}

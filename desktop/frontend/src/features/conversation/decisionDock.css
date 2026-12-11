@@ -1,0 +1,383 @@
+.decision-dock {
+  display: flex;
+  flex-direction: column;
+  max-height: min(46vh, 420px);
+  margin-bottom: var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-left: 3px solid var(--cc-state-needs);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+}
+
+.decision-dock-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--cc-space-8);
+  padding: var(--cc-space-8) var(--cc-space-12);
+  border-bottom: 1px solid var(--cc-border);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+/* The kind never wraps ("Command / approval"); the rest of the head gives way
+   with an ellipsis instead. */
+.decision-dock-kind {
+  flex: none;
+  color: var(--cc-state-needs);
+  font-weight: var(--cc-weight-strong);
+  white-space: nowrap;
+}
+
+.decision-dock-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "0 of 2 answered": amber while questions are left. */
+.decision-dock-progress[data-left] {
+  color: var(--cc-state-needs);
+  font-weight: var(--cc-weight-medium);
+}
+
+.decision-dock-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+}
+
+.decision-dock-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  margin-left: auto;
+}
+
+.decision-dock-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  background: transparent;
+  color: var(--cc-muted);
+}
+
+.decision-dock-arrow:disabled {
+  color: var(--cc-faint);
+}
+
+.decision-dock-arrow:focus-visible {
+  outline: 2px solid var(--cc-accent);
+}
+
+/* One scroll inside the box: the plan text or the command arguments. The
+   heading and the decision buttons stay put, and the box gives up height
+   before the message box does. In a low conversation its floor drops to 30%
+   of the area under the heading (44px), so the message box below it is never
+   pushed out. */
+.composer-area > .decision-dock {
+  flex: 0 1 auto;
+  min-height: min(176px, calc((100cqh - 44px) * 0.3));
+}
+
+/* Progress cards above the box give up height too, so the message box is
+   never pushed out of the conversation. */
+.composer-area > .plan-steps-card,
+.composer-area > .todo-card,
+.composer-area > .plan-approval-card {
+  flex: 0 20 auto;
+  min-height: 40px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* The run history keeps at least its heading row whole; its runs scroll. */
+.composer-area > .todo-card {
+  min-height: calc(var(--cc-row-h) + 2 * var(--cc-space-8));
+}
+
+.composer-area:has(> .decision-dock.is-expanded) {
+  max-height: calc(100% - 168px);
+}
+
+.decision-dock.is-expanded {
+  max-height: none;
+}
+
+.decision-dock-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.decision-dock .plan-approval-card.is-embedded,
+.decision-dock .approval-dock.is-embedded,
+.decision-dock .approval-dock-item {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.decision-dock .plan-approval-card.is-embedded > *,
+.decision-dock .approval-dock-item > * {
+  flex: none;
+}
+
+.decision-dock .plan-approval-card.is-embedded > .plan-body,
+.decision-dock .approval-dock-item > pre {
+  flex: 0 1 auto;
+  min-height: 3.2em;
+  max-height: none;
+  overflow: auto;
+}
+
+.decision-dock-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  background: transparent;
+  color: var(--cc-muted);
+}
+
+.decision-dock-expand:hover {
+  color: var(--cc-text);
+}
+
+.decision-dock-expand:focus-visible {
+  outline: 2px solid var(--cc-accent);
+}
+
+/* Phone width: the head's buttons are full touch targets; the head loses its
+   vertical padding so it grows by only a few pixels. */
+:where(:root[data-narrow]) .decision-dock-head {
+  padding-block: 0;
+}
+
+:where(:root[data-narrow]) .decision-dock-arrow,
+:where(:root[data-narrow]) .decision-dock-expand {
+  min-width: var(--cc-control-h-lg);
+  min-height: var(--cc-control-h-lg);
+}
+
+.decision-dock .plan-approval-card.is-embedded,
+.decision-dock .approval-dock.is-embedded {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decision-dock * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* C2: a question from the agent. Each question is a group of option buttons
+   (pressed = chosen), an optional own answer, then one send row. */
+.question-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-12);
+  padding: var(--cc-space-8) var(--cc-space-12) var(--cc-space-12);
+}
+
+.question-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-8);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Header, question and hint share one line when they fit, so the options
+   show even when the box is at its lowest height. */
+.question-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--cc-space-8);
+  row-gap: var(--cc-space-2);
+}
+
+.question-text small {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.question-text strong {
+  font-weight: var(--cc-weight-strong);
+}
+
+.question-hint {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.question-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--cc-space-8);
+}
+
+/* Narrow or low windows: two options share a row so more of them show. */
+:where(:root[data-narrow], :root[data-short]) .question-options {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+.question-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cc-space-2);
+  justify-content: center;
+  min-height: 44px;
+  padding: var(--cc-space-4) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  text-align: left;
+}
+
+.question-option small {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.question-option:hover:not(:disabled) {
+  border-color: var(--cc-accent);
+}
+
+.question-option[aria-pressed="true"] {
+  border-color: var(--cc-accent);
+  box-shadow: inset 0 0 0 1px var(--cc-accent);
+}
+
+.question-option[aria-pressed="true"] strong::before {
+  content: "\2713\00a0";
+  color: var(--cc-accent);
+}
+
+.question-option:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.question-custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+/* The send row stays in view while the questions scroll, like the plan's decision buttons. */
+.question-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--cc-space-12);
+  margin: 0 calc(-1 * var(--cc-space-12)) calc(-1 * var(--cc-space-12));
+  padding: var(--cc-space-8) var(--cc-space-12);
+  border-top: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+}
+
+.question-left {
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Two minutes or less: the countdown turns amber, the user must act now. */
+.question-left[data-soon] {
+  color: var(--cc-state-needs);
+  font-weight: var(--cc-weight-medium);
+}
+
+.question-left[data-expired] {
+  color: var(--cc-state-failed);
+}
+
+/* Why Send is still off, right beside it. */
+.question-why {
+  min-width: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.question-error {
+  margin: 0;
+  color: var(--cc-state-failed);
+  font-size: var(--cc-type-sm);
+}
+
+/* The goal of the latest run: one line, never cut through the middle of the
+   text. The whole goal is in the title. */
+.goal-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-gap-inline);
+  min-width: 0;
+  min-height: var(--cc-row-h);
+  margin-bottom: var(--cc-space-8);
+  padding: 0 var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+}
+
+.goal-summary > strong {
+  flex: none;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+}
+
+.goal-summary > p {
+  display: -webkit-box;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow-wrap: anywhere;
+}
+
+/* While a decision waits, the run history is one summary row (with the goal
+   in it) and does not shrink, so it is never cut either. */
+.composer-area > .todo-card.is-compact {
+  flex: none;
+  min-height: 0;
+}
+
+.todo-card.is-compact .todo-heading {
+  justify-content: flex-start;
+  gap: var(--cc-gap-inline);
+  min-height: var(--cc-row-h);
+  padding-block: 0;
+}
+
+.todo-heading .todo-goal {
+  min-width: 0;
+  font-weight: var(--cc-weight-regular);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

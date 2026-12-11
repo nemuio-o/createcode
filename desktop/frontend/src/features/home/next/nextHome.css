@@ -1,0 +1,497 @@
+/* The new Home (Home rebuild plan 4-2 and 5). Fills the tab; never scrolls. */
+.nh-home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-gap-group);
+  height: 100%;
+  min-height: 0;
+  padding: var(--cc-page-margin);
+  box-sizing: border-box;
+}
+.nh-board {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--nh-columns), minmax(0, 1fr));
+  /* Rows that hold only light widgets take a smaller share (gridLayout rowTracks). */
+  grid-template-rows: var(--nh-row-tracks, minmax(0, 1fr));
+  gap: var(--cc-space-12);
+  overflow: hidden;
+}
+.nh-cell { min-width: 0; min-height: 0; }
+
+.nh-widget {
+  container: nh-widget / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-8);
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: var(--cc-pad-surface);
+  overflow: hidden;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+}
+.nh-widget-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cc-space-8);
+  row-gap: var(--cc-space-4);
+  min-width: 0;
+  min-height: 24px;
+}
+.nh-widget-head h2 {
+  flex: none;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--cc-type-base);
+  font-weight: var(--cc-weight-strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A copy narrowed to one project names it after the widget's name; the name stays, the project shortens. */
+/* The project name gives way before the answer does. */
+.nh-widget-head h2:has(.nh-widget-detail) { display: flex; flex: 0 20 auto; align-items: baseline; gap: var(--cc-space-4); min-width: 0; }
+.nh-widget-detail { min-width: 0; overflow: hidden; color: var(--cc-muted); font-size: var(--cc-type-md); font-weight: var(--cc-weight-regular); white-space: nowrap; text-overflow: ellipsis; }
+.nh-widget-answer {
+  /* In a narrow tile the header's own button moves to a second line rather than cutting the answer short. */
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--cc-text);
+  font-size: var(--cc-type-base);
+  font-variant-numeric: tabular-nums;
+}
+/* A small tile's answer is its headline, one step under the dialog size; 20px stays for the screen heading (DESIGN 6). */
+.nh-widget[data-size="small"] .nh-widget-answer { font-size: var(--cc-type-xl); font-weight: var(--cc-weight-strong); }
+/* Colour only where it means something (DESIGN 7): waiting on you, a failure, a word that is not a value. */
+.nh-widget-answer[data-tone="needs"] { color: var(--cc-state-needs); }
+.nh-widget-answer[data-tone="error"] { color: var(--cc-error); }
+.nh-widget-answer[data-tone="muted"] { color: var(--cc-muted); }
+.nh-widget[data-size="small"] .nh-widget-answer:is([data-tone="muted"], [data-tone="error"]) { font-size: var(--cc-type-base); font-weight: var(--cc-weight-regular); }
+.nh-widget-answer-note { flex: none; color: var(--cc-muted); font-size: var(--cc-type-sm); white-space: nowrap; }
+/* A small tile has room for the project chooser or its sentence, not both; the chooser says enough. */
+.nh-widget[data-size="small"] .nh-setup p { display: none; }
+/* A small tile on a phone keeps its answer on one line: one step smaller first, then cut with the full text in the title. */
+@container nh-widget (max-width: 200px) {
+  .nh-widget[data-size="small"] .nh-widget-answer {
+    display: -webkit-box;
+    flex-basis: 100%;
+    font-size: var(--cc-type-lg);
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  /* A list has no room under a two-line answer; a short message, a setup prompt or a compact chart still shows. */
+  .nh-widget[data-size="small"]:not([data-bare]) .nh-widget-body:not(:has(.nh-setup, .nh-widget-message, figure)) { display: none; }
+  /* The message keeps one line and says it was shortened; the medium size shows it whole. */
+  .nh-widget[data-size="small"] :is(.nh-widget-message, .nh-setup p) { display: block; justify-self: stretch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .nh-widget[data-size="small"] :is(.nh-widget-message, .nh-setup) > :not(:first-child) { display: none; }
+  /* The Home title gets its own line; the live mark and refresh go under it. */
+  .nh-widget[data-size="small"] .nh-title { flex-wrap: wrap; align-content: center; row-gap: var(--cc-space-4); }
+  .nh-widget[data-size="small"] .nh-title-text { flex-basis: 100%; }
+}
+/* What does not fit in a small tile fades out at the bottom instead of stopping mid-line. */
+/* A control is never faded: a body holding a chooser keeps its bottom edge sharp. */
+.nh-widget[data-size="small"] .nh-widget-body:not(:has(.nh-setup, .nh-chooser)) { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cc-space-12)), transparent); }
+.nh-widget[data-state="unavailable"] .nh-widget-answer { color: var(--cc-muted); }
+.nh-widget-partial {
+  flex: none;
+  padding: 0 var(--cc-space-4);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-sm);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+/* A text action: no side padding, so its words sit on the content line whether it ends the
+   header row or wraps under it (DESIGN 2); its height is the small control's, 40 at phone width (DESIGN 4). */
+.nh-widget-action {
+  flex: none;
+  min-height: var(--cc-control-h-sm);
+  margin-left: auto;
+  padding: 0;
+  font-size: var(--cc-type-md);
+}
+.nh-widget-action:hover { background: none; text-decoration: underline; }
+.nh-widget-body { flex: 1; min-height: 0; overflow: hidden; }
+.nh-widget-message {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-md);
+}
+/* A failure's message keeps two lines; the whole text is in its title. */
+.nh-widget[data-state="failed"] .nh-widget-message {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.nh-rows { display: grid; gap: var(--cc-space-2); margin: 0; padding: 0; list-style: none; }
+.nh-rows > li { min-width: 0; }
+.nh-row-with-action { display: flex; align-items: center; gap: var(--cc-space-4); }
+.nh-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--cc-row-h);
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-text);
+  text-align: left;
+}
+.nh-row:hover { background: var(--cc-hover); }
+.nh-row-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.nh-row-main strong, .nh-row-main small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nh-row-main strong { font-size: var(--cc-type-md); font-weight: var(--cc-weight-medium); }
+.nh-row-main small { color: var(--cc-muted); font-size: var(--cc-type-sm); }
+.nh-row-meta { flex: none; color: var(--cc-muted); font-size: var(--cc-type-sm); font-variant-numeric: tabular-nums; }
+/* State words take their state colours (DESIGN 7); queued and stopped stay muted. */
+.nh-row[data-result="failed"] .nh-row-main small { color: var(--cc-error); }
+.nh-row[data-result="done"] .nh-row-main small { color: var(--cc-success); }
+.nh-row[data-state="running"] .nh-row-main small { color: var(--cc-state-running); }
+/* What waits on the user is marked before its title, not by colour alone: the row also says what it is. */
+.nh-needs-mark { flex: none; width: 8px; height: 8px; border-radius: 999px; background: var(--cc-state-needs); }
+
+/* A list that shows only whole rows (FitList); the "more" line sits right under the last one. */
+.nh-fit { position: relative; height: 100%; min-height: 0; overflow: hidden; }
+.nh-chart-stack > .nh-fit { flex: 1; height: auto; }
+.nh-fit > .nh-rows > li[data-cut] { visibility: hidden; }
+.nh-fit-more { position: absolute; left: 0; padding: 0 var(--cc-space-8); }
+.nh-fit-more:empty { display: none; }
+.nh-row-action { flex: none; padding: var(--cc-space-2) var(--cc-space-8); font-size: var(--cc-type-md); }
+
+.nh-skeleton { display: grid; gap: var(--cc-space-8); }
+.nh-skeleton i { display: block; height: 12px; border-radius: var(--cc-radius-xs); background: var(--cc-hover); }
+.nh-skeleton i:nth-child(2) { width: 80%; }
+.nh-skeleton i:nth-child(3) { width: 60%; }
+
+/* The one-line "more" row: name and answer of widgets that did not fit. Never hidden. */
+.nh-more { position: relative; flex: 1; min-width: 0; }
+.nh-more ul { display: flex; gap: var(--cc-space-8); margin: 0; padding: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; list-style: none; }
+.nh-more li { flex-shrink: 0; }
+.nh-more button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  min-height: var(--cc-row-h);
+  padding: 0 var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+}
+.nh-more button strong { font-weight: var(--cc-weight-strong); font-variant-numeric: tabular-nums; }
+.nh-more-panel {
+  position: absolute;
+  bottom: calc(100% + var(--cc-space-8));
+  left: 0;
+  z-index: 10;
+  width: min(480px, 100%);
+  height: 260px;
+  box-shadow: 0 8px 22px var(--cc-shadow);
+}
+
+/* H4: resume groups, project table, changed files */
+.nh-note { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); }
+.nh-flag {
+  flex: none;
+  padding: 0 var(--cc-space-4);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-state-needs-bg);
+  color: var(--cc-state-needs);
+  font-size: var(--cc-type-sm);
+}
+.nh-groups { display: grid; gap: var(--cc-space-8); }
+.nh-groups h3 { margin: 0; padding: 0 var(--cc-space-8); color: var(--cc-muted); font-size: var(--cc-type-sm); font-weight: var(--cc-weight-strong); }
+.nh-table { width: 100%; border-collapse: collapse; font-size: var(--cc-type-md); font-variant-numeric: tabular-nums; }
+.nh-table th, .nh-table td { padding: var(--cc-space-4) var(--cc-space-8); border-bottom: 1px solid var(--cc-border); text-align: left; white-space: nowrap; }
+.nh-table thead th { color: var(--cc-muted); font-size: var(--cc-type-sm); font-weight: var(--cc-weight-strong); }
+.nh-table tbody th { font-weight: var(--cc-weight-medium); }
+.nh-table .nh-flag { margin-left: var(--cc-space-8); }
+.nh-link { display: inline-block; max-width: 16em; overflow: hidden; vertical-align: middle; white-space: nowrap; padding: 0; border: 0; background: transparent; color: var(--cc-text); font: inherit; text-align: left; text-overflow: ellipsis; }
+.nh-link:hover { text-decoration: underline; }
+.nh-setup .nh-chooser { margin-bottom: 0; }
+.nh-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-8); justify-items: start; }
+.nh-setup p { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); }
+.nh-chooser { display: flex; align-items: center; gap: var(--cc-space-8); max-width: 100%; min-width: 0; margin-bottom: var(--cc-space-4); font-size: var(--cc-type-md); }
+.nh-chooser span { color: var(--cc-muted); }
+.nh-chooser select { min-width: 0; max-width: 100%; }
+.nh-mark { flex: none; width: 1.5em; color: var(--cc-muted); font-family: var(--cc-font-code); font-size: var(--cc-type-sm); text-align: center; }
+
+/* H5: notifications, notes */
+.nh-row[data-unread] .nh-row-main strong { font-weight: var(--cc-weight-strong); }
+.nh-row:disabled { cursor: default; }
+.nh-notes { display: grid; gap: var(--cc-space-8); }
+/* On a wide tile the field stays a readable length instead of stretching across the board. */
+.nh-notes-add { display: flex; gap: var(--cc-space-8); max-width: 40em; }
+.nh-notes-add input { flex: 1; min-width: 0; }
+.nh-todos label { display: flex; align-items: center; gap: var(--cc-space-8); min-height: var(--cc-row-h); padding: 0 var(--cc-space-8); font-size: var(--cc-type-md); }
+.nh-todos label span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nh-todos li[data-done] label span { color: var(--cc-muted); text-decoration: line-through; }
+.nh-note-text { display: grid; gap: var(--cc-space-4); font-size: var(--cc-type-md); }
+.nh-note-text span { color: var(--cc-muted); }
+.nh-note-text textarea { min-height: 4lh; resize: none; }
+
+/* H6: editing. The foot row holds the more row, undo and the edit button; it is the only row below the board. */
+.nh-foot { position: relative; display: flex; flex: none; align-items: center; gap: var(--cc-space-8); min-height: var(--cc-row-h); }
+.nh-undo { display: flex; flex: none; align-items: center; gap: var(--cc-space-8); margin: 0 0 0 auto; font-size: var(--cc-type-md); }
+.nh-undo button { padding: var(--cc-space-2) var(--cc-space-8); font-size: var(--cc-type-md); }
+.nh-edit-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--cc-space-8); font-size: var(--cc-type-base); }
+.nh-edit-bar .nh-note { flex: 1 1 240px; min-width: 0; }
+/* One row; a narrow tile scrolls it sideways instead of pushing the body out. */
+.nh-edit-strip { display: flex; flex: none; flex-wrap: nowrap; align-items: center; gap: var(--cc-space-8); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.nh-edit-strip > * { flex-shrink: 0; }
+.nh-edit-strip button { padding: var(--cc-space-2) var(--cc-space-8); font-size: var(--cc-type-md); }
+/* Move, duplicate and remove are icons with names, so the strip stays one row on short tiles. */
+.nh-edit-strip .nh-edit-icon { min-width: 28px; min-height: 28px; padding: var(--cc-space-4); }
+.nh-edit-group { display: flex; gap: var(--cc-space-4); }
+.nh-segment { gap: 0; }
+.nh-segment button { border: 1px solid var(--cc-border-control); border-radius: 0; background: var(--cc-surface); color: var(--cc-text); }
+.nh-segment button + button { margin-left: -1px; }
+.nh-segment button:first-child { border-top-left-radius: var(--cc-radius-md); border-bottom-left-radius: var(--cc-radius-md); }
+.nh-segment button:last-child { border-top-right-radius: var(--cc-radius-md); border-bottom-right-radius: var(--cc-radius-md); }
+.nh-segment button[aria-pressed="true"] { position: relative; border-color: var(--cc-accent); background: var(--cc-accent-soft); }
+.nh-edit-remove { margin-left: auto; }
+.nh-edit-project { align-items: center; font-size: var(--cc-type-md); }
+.nh-edit-project span { color: var(--cc-muted); }
+.nh-edit-project select { min-width: 0; max-width: 16em; }
+.nh-edit-why { font-size: var(--cc-type-md); }
+.nh-home[data-editing] .nh-cell { cursor: grab; }
+.nh-home[data-editing] .nh-widget { border-style: dashed; }
+.nh-cell[data-dragging] { opacity: 0.5; }
+.nh-add-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--cc-space-8));
+  z-index: 10;
+  display: grid;
+  gap: var(--cc-space-8);
+  width: min(28rem, 100%);
+  max-height: 60vh;
+  box-sizing: border-box;
+  padding: var(--cc-pad-surface);
+  overflow: auto;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-elevated);
+  box-shadow: var(--cc-shadow);
+}
+.nh-add-panel header { display: flex; align-items: center; justify-content: space-between; gap: var(--cc-space-8); }
+.nh-add-panel h2 { margin: 0; font-size: var(--cc-type-base); }
+.nh-add-list { display: grid; gap: var(--cc-space-2); margin: 0; padding: 0; list-style: none; }
+.nh-add-list .nh-row-main strong { white-space: normal; }
+
+/* H7: small bar charts (activity, release gaps) */
+/* Chart parts (charts.tsx). Colours only from state tokens; shapes and text carry the meaning too. */
+.nh-bars { flex: 1; min-height: 0; margin: 0; }
+.nh-bars ol { display: flex; align-items: stretch; gap: var(--cc-space-4); height: 100%; min-height: 48px; margin: 0; padding: 0; list-style: none; }
+.nh-bars[data-compact] ol { gap: var(--cc-space-2); min-height: 24px; }
+.nh-bars li { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: var(--cc-space-2); min-width: 0; }
+.nh-bar-stack { display: flex; flex-direction: column-reverse; min-height: 2px; overflow: hidden; border-top-left-radius: var(--cc-radius-xs); border-top-right-radius: var(--cc-radius-xs); background: var(--cc-border); }
+.nh-bar { display: block; min-height: 2px; background: var(--cc-accent); }
+.nh-bar-missing .nh-bar-gap { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; overflow: hidden; border: 1px dashed var(--cc-border); border-bottom: 0; border-top-left-radius: var(--cc-radius-xs); border-top-right-radius: var(--cc-radius-xs); color: var(--cc-muted); font-size: var(--cc-type-xs); }
+.nh-bars .nh-bar-missing small { text-align: start; }
+.nh-bar-gap > span { overflow: hidden; padding: 0 var(--cc-space-2); white-space: nowrap; text-overflow: ellipsis; }
+.nh-bars small { overflow: hidden; color: var(--cc-muted); font-size: var(--cc-type-xs); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+/* The newest day's label is read the most; when its bar is narrower than the date, it reaches left over the gap instead of being cut. */
+.nh-bars li:last-child:not(.nh-bar-missing) small { align-self: flex-end; width: max-content; overflow: visible; }
+.nh-home [data-tone="done"] { --nh-tone: var(--cc-state-done); }
+.nh-home [data-tone="failed"], .nh-home [data-tone="deleted"] { --nh-tone: var(--cc-state-failed); }
+.nh-home [data-tone="running"] { --nh-tone: var(--cc-state-running); }
+.nh-home [data-tone="needs"] { --nh-tone: var(--cc-state-needs); }
+.nh-home [data-tone="added"] { --nh-tone: var(--cc-state-done); }
+.nh-home [data-tone="stopped"], .nh-home [data-tone="unknown"] { --nh-tone: var(--cc-muted); }
+.nh-home [data-tone="accent"] { --nh-tone: var(--cc-accent); }
+.nh-bar[data-tone], .nh-hbar-fill > [data-tone], .nh-share-band > [data-tone] { background: var(--nh-tone); }
+.nh-hbars { display: flex; flex-direction: column; gap: var(--cc-space-4); min-height: 0; margin: 0; overflow: hidden; }
+.nh-hbars ul { display: flex; flex-direction: column; gap: var(--cc-space-4); margin: 0; padding: 0; list-style: none; }
+.nh-hbar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 5.5em; align-items: center; gap: var(--cc-space-8); width: 100%; min-width: 0; padding: var(--cc-space-2) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.nh-hbar { cursor: pointer; }
+button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
+.nh-hbar-name { display: flex; flex-direction: column; min-width: 0; }
+.nh-hbar-name strong, .nh-hbar-name small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nh-hbar-name strong { font-weight: var(--cc-weight-medium); font-size: var(--cc-type-base); }
+.nh-hbar-name small { color: var(--cc-muted); font-size: var(--cc-type-sm); }
+.nh-hbar-track { position: relative; height: 8px; border-radius: var(--cc-radius-xs); background: var(--cc-border); }
+.nh-hbar-track > i { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--cc-muted); opacity: 0.5; }
+.nh-hbar-fill { position: absolute; inset: 0 auto 0 0; display: flex; min-width: 2px; overflow: hidden; border-radius: var(--cc-radius-xs); }
+.nh-hbar-unknown { position: absolute; inset: 0; border: 1px dashed var(--cc-muted); border-radius: var(--cc-radius-xs); background: var(--cc-surface); }
+.nh-hbar-value { color: var(--cc-muted); font-size: var(--cc-type-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nh-hbar-ticks { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 5.5em; gap: var(--cc-space-8); color: var(--cc-muted); font-size: var(--cc-type-xs); }
+.nh-hbar-ticks > div { position: relative; grid-column: 2; height: 14px; }
+.nh-hbar-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.nh-dots { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-4); margin: 0; padding: 0; list-style: none; }
+.nh-dots > li { position: relative; width: 10px; height: 10px; border-radius: 999px; background: var(--nh-tone); }
+.nh-dots > li[data-tone="running"] { background: linear-gradient(90deg, var(--nh-tone) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--nh-tone); }
+.nh-dots > li[data-tone="unknown"], .nh-dots > li[data-tone="stopped"] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--nh-tone); }
+.nh-dots > li[data-tone="failed"] { border-radius: 0; background: transparent; }
+.nh-dots > li[data-tone="failed"]::before, .nh-dots > li[data-tone="failed"]::after { content: ""; position: absolute; top: 4px; left: -1px; width: 12px; height: 2px; background: var(--nh-tone); transform: rotate(45deg); }
+.nh-dots > li[data-tone="failed"]::after { transform: rotate(-45deg); }
+.nh-share { display: flex; flex-direction: column; gap: var(--cc-space-4); margin: 0; }
+.nh-share-band { display: flex; gap: var(--cc-space-2); height: 8px; overflow: hidden; border-radius: var(--cc-radius-xs); }
+.nh-share-band > span { min-width: 2px; }
+.nh-share figcaption { display: flex; flex-wrap: wrap; gap: var(--cc-space-4) var(--cc-space-12); color: var(--cc-muted); font-size: var(--cc-type-sm); }
+.nh-share figcaption > span { display: inline-flex; align-items: center; gap: var(--cc-space-4); max-width: 100%; min-width: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* In a narrow tile the name shortens; the count never does. */
+.nh-share figcaption i { flex: none; }
+.nh-share-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nh-share figcaption i { width: 8px; height: 8px; border-radius: var(--cc-radius-xs); background: var(--nh-tone); }
+.nh-share figcaption [data-tone="failed"] i { border-radius: 0; clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%); }
+/* Home b: runs on a time axis, one row per project. Rows share one set of columns so the ticks and the now line run straight down. */
+.nh-timebands { display: flex; flex: 1; flex-direction: column; min-height: 0; margin: 0; overflow: hidden; container-type: inline-size; }
+.nh-timebands-grid { display: grid; flex: 1; grid-template-columns: minmax(0, 7em) minmax(0, 1fr) max-content; grid-template-rows: auto minmax(0, 1fr); column-gap: var(--cc-space-8); min-height: 0; }
+.nh-timeband-ticks { position: relative; grid-column: 2; height: 14px; color: var(--cc-muted); font-size: var(--cc-type-xs); font-variant-numeric: tabular-nums; }
+.nh-timeband-ticks > span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+/* Ends at the now line, so it never runs off the right edge. */
+.nh-timeband-ticks > .nh-timeband-now-label { padding-right: var(--cc-space-2); color: var(--cc-text); font-weight: var(--cc-weight-medium); transform: translateX(-100%); }
+/* Rows grow up to 32 when the tile has room. */
+.nh-timebands ul { display: grid; grid-template-columns: subgrid; grid-auto-rows: minmax(24px, 32px); grid-column: 1 / -1; align-content: start; margin: 0; padding: 0; list-style: none; }
+.nh-timebands li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+.nh-timeband-name { overflow: hidden; font-size: var(--cc-type-md); font-weight: var(--cc-weight-medium); white-space: nowrap; text-overflow: ellipsis; }
+.nh-timeband-track { position: relative; align-self: stretch; }
+.nh-timeband-track::before { content: ""; position: absolute; top: 50%; right: 0; left: 0; height: 1px; background: var(--cc-border); }
+.nh-timeband-track > i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--cc-border); }
+.nh-timeband { position: absolute; top: 50%; height: 10px; min-width: 3px; overflow: hidden; border-radius: var(--cc-radius-xs); background: var(--nh-tone); box-shadow: 0 0 0 1px var(--cc-surface); transform: translateY(-50%); }
+/* No update since this point: the band goes on hatched up to now. */
+.nh-timeband-quiet { position: absolute; top: 0; right: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--cc-surface) 0 2px, transparent 2px 4px); }
+/* A run that may be stuck ends in a mark, so the state is not told by colour alone. */
+.nh-timeband[data-stuck] { overflow: visible; }
+.nh-timeband[data-stuck]::after { content: ""; position: absolute; top: -5px; right: -2px; bottom: -5px; width: 3px; border-radius: var(--cc-radius-xs); background: var(--cc-state-needs); }
+.nh-timeband-now { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--cc-text); }
+.nh-timeband-note { justify-self: end; font-size: var(--cc-type-sm); }
+/* A narrow tile: the track takes the width, the note goes under its row, and only the first hour keeps its label. */
+@container (max-width: 360px) {
+  .nh-timebands-grid { grid-template-columns: minmax(0, 5.5em) minmax(0, 1fr); }
+  .nh-timebands ul { grid-auto-rows: minmax(24px, auto); }
+  .nh-timeband-track { min-height: 24px; }
+  .nh-timeband-note { grid-column: 2; }
+  .nh-timeband-note:empty { display: none; }
+  .nh-timeband-ticks > span:not(:first-child, .nh-timeband-now-label) { display: none; }
+}
+.nh-chart-stack { display: flex; flex-direction: column; gap: var(--cc-space-8); height: 100%; min-height: 0; }
+.nh-chart-line { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-sm); }
+.nh-chart-line strong { color: var(--cc-text); font-weight: var(--cc-weight-medium); }
+.nh-split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--cc-space-12); height: 100%; }
+.nh-todos small.nh-row-meta { margin-left: auto; }
+
+/* H8: the one-time notice about kinds that moved off Home */
+.nh-moved { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--cc-space-8); margin: 0; padding: var(--cc-space-8) var(--cc-space-12); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); background: var(--cc-surface); font-size: var(--cc-type-md); }
+.nh-moved button { margin-left: auto; padding: var(--cc-space-2) var(--cc-space-8); font-size: var(--cc-type-md); }
+
+/* The title row widget: the Home heading, what the screen is for, live updates and refresh. */
+.nh-widget[data-bare] { justify-content: center; }
+.nh-title {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-12);
+  min-width: 0;
+  height: 100%;
+}
+.nh-title-text { display: grid; flex: 1; gap: var(--cc-space-4); min-width: 0; }
+.nh-title-text h1 {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--cc-type-2xl);
+  font-weight: var(--cc-weight-strong);
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nh-title-text p {
+  margin: 0;
+  overflow: hidden;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-md);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nh-title-live {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cc-space-8);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-md);
+}
+.nh-title-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--cc-faint);
+}
+.nh-title-live[data-connected] .nh-title-dot { background: var(--cc-success); }
+.nh-title-refresh { flex: none; }
+/* The "…" menu in the top right corner of the Home, inside the page margin. */
+/* The ... button floats over the board's top-right corner, so the board keeps its full width. */
+.nh-home { --nh-menu-size: 34px; --nh-menu-inset: var(--cc-space-8); --nh-menu-room: calc(var(--nh-menu-size) + 2 * var(--nh-menu-inset)); }
+.nh-board { position: relative; }
+.nh-menu {
+  position: absolute;
+  top: var(--nh-menu-inset);
+  right: var(--nh-menu-inset);
+  z-index: 20;
+}
+/* The widget under the button leaves room on the right of its header row. */
+.nh-cell[data-under-menu] .nh-widget-head { margin-right: calc(var(--nh-menu-room) - var(--cc-pad-surface)); }
+.nh-cell[data-under-menu] .nh-widget[data-bare] { padding-right: var(--nh-menu-room); }
+/* A round button with a thin edge, like the tab row's + button. */
+.nh-menu .nh-menu-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: var(--nh-menu-size);
+  height: var(--nh-menu-size);
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+}
+.nh-menu .nh-menu-trigger:hover,
+.nh-menu .nh-menu-trigger[aria-expanded="true"] { border-color: var(--cc-accent); color: var(--cc-accent); }
+.nh-menu-list {
+  position: absolute;
+  top: calc(100% + var(--cc-space-4));
+  right: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 12rem;
+  padding: var(--cc-space-4);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  box-shadow: 0 8px 24px var(--cc-shadow);
+}
+.nh-menu-list > button {
+  justify-content: flex-start;
+  padding: var(--cc-space-8) var(--cc-space-12);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-text);
+  font-size: var(--cc-type-base);
+  text-align: left;
+}
+.nh-menu-list > button:hover,
+.nh-menu-list > button:focus-visible { background: var(--cc-hover); }
+/* The title row reads as the page heading, not a card: no frame outside editing,
+   and its text lines up with the cards' outer edge. */
+.nh-home:not([data-editing]) .nh-widget[data-bare] { border-color: transparent; background: transparent; padding-left: 0; }
+/* GitHub CI history: workflow name, its dots, the latest state. */
+.nh-signals > li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; align-items: center; gap: var(--cc-space-8); padding: var(--cc-space-4) 0; }
+.nh-signal-name { overflow: hidden; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: var(--cc-weight-medium); text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.nh-signal-name:hover:not(:disabled) { text-decoration: underline; }
+.nh-signal-name:disabled { cursor: default; }

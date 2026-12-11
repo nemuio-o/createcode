@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "gate": "G-PB-08",
+  "history": [
+    {
+      "gate": "G-PB-08",
+      "recordedAtUtc": "2026-10-24T23:38:41.2237055Z",
+      "head": {
+        "commit": "b5980449e7b5fcbb0da3aead697db935be5314cb",
+        "tree": "5cfd9a38c6748199b9ae913496575e4543d7947c",
+        "branch": "unit/final2",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "go test ./internal/tool -run TestResolveRelativePathsStayConfined -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:30.2204641Z",
+          "finishedAtUtc": "2026-10-24T23:38:32.6876056Z",
+          "seconds": 2.4671415
+        },
+        {
+          "command": "go test ./internal/tool -run TestResolveAbsoluteExtraRoots -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:32.6881133Z",
+          "finishedAtUtc": "2026-10-24T23:38:35.1270671Z",
+          "seconds": 2.4389538
+        },
+        {
+          "command": "go test ./internal/tool -run TestAddRoot -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:35.1275721Z",
+          "finishedAtUtc": "2026-10-24T23:38:37.5451705Z",
+          "seconds": 2.4175984
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestRunIncludeErrors -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:37.545676Z",
+          "finishedAtUtc": "2026-10-24T23:38:41.1869927Z",
+          "seconds": 3.6413167
+        },
+        {
+          "command": "findstr /C:--add-dir cmd\\createcode\\main.go",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:41.1874993Z",
+          "finishedAtUtc": "2026-10-24T23:38:41.2237055Z",
+          "seconds": 0.0362062
+        }
+      ],
+      "result": "pass",
+      "note": "Workspace AddRoot tests cover explicit extra roots, rejection outside all roots, dotdot escapes, and invalid roots; include errors cover external-file refusal; the CLI --add-dir wiring is source-checked. No real external files or network used."
+    },
+    {
+      "gate": "G-PB-08",
+      "recordedAtUtc": "2026-10-25T09:49:22.7461587Z",
+      "head": {
+        "commit": "533258f1e8d9d51a03b38d260319e084bcb5b749",
+        "tree": "56a7990e0ea3cbf890ccf239502208adb083e871",
+        "branch": "unit/finalverify",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "findstr /C:--add-dir cmd\\createcode\\main.go",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:09.6806164Z",
+          "finishedAtUtc": "2026-10-25T09:49:09.7175972Z",
+          "seconds": 0.0369808
+        },
+        {
+          "command": "go test ./internal/tool -run TestResolveRelativePathsStayConfined -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:09.7181037Z",
+          "finishedAtUtc": "2026-10-25T09:49:12.408038Z",
+          "seconds": 2.6899343
+        },
+        {
+          "command": "go test ./internal/tool -run TestResolveAbsoluteExtraRoots -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:12.4085464Z",
+          "finishedAtUtc": "2026-10-25T09:49:15.0347826Z",
+          "seconds": 2.6262362
+        },
+        {
+          "command": "go test ./internal/tool -run TestAddRoot -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:15.0358176Z",
+          "finishedAtUtc": "2026-10-25T09:49:17.5741963Z",
+          "seconds": 2.5383787
+        },
+        {
+          "command": "go test ./internal/tool -run TestAllowDirsEnv -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:17.5749577Z",
+          "finishedAtUtc": "2026-10-25T09:49:20.2914818Z",
+          "seconds": 2.7165241
+        },
+        {
+          "command": "go test ./internal/tool -run TestRunIncludeErrors -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:20.2919871Z",
+          "finishedAtUtc": "2026-10-25T09:49:22.7461587Z",
+          "seconds": 2.4541716
+        }
+      ],
+      "result": "pass",
+      "note": "Offline: internal/tool workspace-root confinement tests and --add-dir wiring check; no external directory exercised end-to-end."
+    }
+  ]
+}

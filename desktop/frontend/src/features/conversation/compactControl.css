@@ -1,0 +1,111 @@
+.compact-control {
+  display: grid;
+  gap: var(--cc-space-8);
+  margin-top: var(--cc-space-16);
+  padding-top: var(--cc-space-16);
+  border-top: 1px solid var(--cc-border);
+  color: var(--cc-text);
+}
+
+.compact-control-title {
+  margin: 0;
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-strong);
+}
+
+.compact-control-intro {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  line-height: 1.45;
+}
+
+.compact-control-focus {
+  display: grid;
+  gap: var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+}
+
+.compact-control-focus input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--cc-control-h-md);
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+}
+
+.compact-control-run {
+  justify-self: start;
+}
+
+.compact-control-status {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  line-height: 1.45;
+}
+
+.compact-control-result {
+  display: grid;
+  gap: var(--cc-space-8);
+}
+
+.compact-control-summary-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  justify-self: start;
+  min-height: var(--cc-control-h-sm);
+  padding: var(--cc-space-2) var(--cc-space-4);
+  border: 0;
+  border-radius: var(--cc-radius-sm);
+  background: transparent;
+  color: var(--cc-accent);
+  font-size: var(--cc-type-sm);
+  cursor: pointer;
+}
+
+.compact-control-summary-toggle:hover {
+  background: var(--cc-hover);
+}
+
+.compact-control-summary {
+  max-height: 160px;
+  overflow: auto;
+  padding: var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-overlay);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.compact-control-disabled {
+  margin: 0;
+  color: var(--cc-warn);
+  font-size: var(--cc-type-xs);
+  line-height: 1.45;
+}
+
+.compact-control-error {
+  margin: 0;
+  color: var(--cc-error);
+  font-size: var(--cc-type-xs);
+  line-height: 1.45;
+}
+
+.compact-control-run:focus-visible,
+.compact-control-focus input:focus-visible,
+.compact-control-summary-toggle:focus-visible,
+.compact-control-summary:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}

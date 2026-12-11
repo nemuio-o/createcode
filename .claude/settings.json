@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "claudeMdExcludes": [
+    "**/my project/CLAUDE.md",
+    "C:/my project/CLAUDE.md"
+  ],
+  "permissions": {
+    "deny": [
+      "Read(/docs/createcode-session-log-2026-10.md)",
+      "Edit(/docs/createcode-session-log-2026-10.md)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(/teapot.config.json)",
+      "Bash(git worktree remove *)",
+      "Bash(git branch -D *)",
+      "PowerShell(Remove-Item * -Recurse -Force *)"
+    ]
+  }
+}

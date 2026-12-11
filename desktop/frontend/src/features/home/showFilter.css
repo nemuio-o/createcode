@@ -1,0 +1,46 @@
+/* Show filter (sidebar and Home). Spacing and colour come only from tokens.css. */
+.show-filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-gap-inline-tight);
+  min-width: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-md);
+  white-space: nowrap;
+}
+.show-filter select {
+  height: var(--cc-control-h-md);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 var(--cc-space-8);
+  border: 1px solid var(--cc-border-control);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+/* A filter other than "All" is a mode the user must not forget: mark it with the accent edge, not colour alone. */
+.show-filter[data-active] select {
+  border-color: var(--cc-accent);
+  box-shadow: inset 2px 0 0 var(--cc-accent);
+}
+/* Compact: label stays in the accessibility tree, the select takes the remaining width of a narrow row. */
+.show-filter--compact { flex: 0 1 auto; max-width: 50%; }
+.show-filter--compact .show-filter-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.show-filter--compact select { height: var(--cc-control-h-sm); font-size: var(--cc-type-md); }
+:where(:root[data-narrow]) .show-filter--compact select { height: var(--cc-control-h-sm); }
+/* Sidebar SECTIONS heading row that holds the compact filter: one line. When it is
+   short of room the word truncates first; the count is always shown. */
+.section-label.section-label--with-filter { align-items: center; gap: var(--cc-gap-inline); min-width: 0; }
+.section-label--with-filter .section-label-text { display: flex; align-items: baseline; gap: var(--cc-gap-inline-tight); flex: 0 1 auto; min-width: 0; color: var(--cc-muted); white-space: nowrap; }
+.section-label--with-filter .section-label-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.section-label--with-filter .section-label-count { flex: none; font-variant-numeric: tabular-nums; }

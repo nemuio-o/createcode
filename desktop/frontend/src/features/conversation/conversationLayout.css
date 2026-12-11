@@ -1,0 +1,177 @@
+/* Conversation heights (screen-size plan 5-3). The thread always keeps at least
+   40% of the area under the heading; the plan steps, the decision box and the
+   message box share the other 60%. The heading row is 44px. */
+.conversation {
+  container-type: size;
+  container-name: conversation;
+}
+
+.conversation > .composer-area,
+.conversation > .composer-area:has(> .decision-dock.is-expanded) {
+  max-height: calc((100cqh - 44px) * 0.6);
+}
+
+/* The decision box gives up height before the message box (its floor is in
+   decisionDock.css); past the cap the plan text scrolls inside it and the
+   decision buttons stay at its foot. */
+.conversation > .composer-area > .decision-dock {
+  max-height: none;
+}
+
+/* A low or narrow (phone) window with a decision waiting: the decision and the
+   message box are never hidden (DESIGN 1-3), so they may take 70% of the area
+   instead of 60%. On a phone the stacked buttons, a status line and the
+   message box need more than 60% of an 812px screen. */
+:where(:root[data-short], :root[data-narrow]) .conversation > .composer-area:has(> .decision-dock),
+:where(:root[data-short], :root[data-narrow]) .conversation > .composer-area:has(> .decision-dock.is-expanded) {
+  max-height: calc((100cqh - 44px) * 0.7);
+}
+
+/* Status lines and warnings above the message box give up height first (a
+   phone with a decision waiting has little room): each keeps at least one
+   line and scrolls past it, so the decision buttons and the message box are
+   never pushed below the area, which clips its overflow. */
+.conversation > .composer-area > :is(.composer-connection, .field-error) {
+  flex: 0 100 auto;
+  /* Fallback for engines without the lh unit (older WebKitGTK). */
+  min-height: calc(var(--cc-type-md) * 1.7);
+  min-height: 1lh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.conversation > .composer-area > .field-error {
+  min-height: calc(var(--cc-type-md) * 1.7 + 2 * var(--cc-space-8));
+  min-height: calc(1lh + 2 * var(--cc-space-8));
+}
+
+.conversation > .composer-area > .field-error > p {
+  margin-block: 0;
+}
+
+/* Plan steps show as many rows as fit; a low window folds them to one line
+   (PlanStepsCard starts folded there). */
+.conversation > .composer-area > .plan-steps-card {
+  max-height: min(150px, calc((100cqh - 44px) * 0.18));
+}
+
+/* The message box grows up to a quarter of the area, then scrolls. */
+.conversation .composer-row > textarea {
+  max-height: min(240px, calc((100cqh - 44px) * 0.25));
+}
+
+/* Work pane over the conversation (every window but wide landscape ones). It
+   opens only when asked and closes with Escape, the scrim or the button. */
+.app.work-overlay {
+  position: relative;
+}
+
+.app.work-overlay-open .workspace {
+  display: flex;
+  position: absolute;
+  z-index: 20;
+  inset: 0 0 0 auto;
+  width: min(var(--workspace-width, 420px), calc(100% - 48px));
+  max-width: calc(100% - 48px);
+  border-left: 1px solid var(--cc-border);
+  /* A floating surface (DESIGN 5): --cc-elevated, lifted by a shadow in light
+     and by surface lightness alone in dark (--cc-shadow-pane is none there). */
+  background: var(--cc-elevated);
+  box-shadow: var(--cc-shadow-pane);
+}
+
+.work-overlay-scrim {
+  position: absolute;
+  z-index: 19;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--cc-scrim);
+  cursor: default;
+}
+
+/* In a low window the box is short: the summary and the plan text give up
+   height (each scrolls) so the decision buttons stay in view at its foot. */
+.conversation .decision-dock .plan-approval-card.is-embedded > .plan-summary {
+  flex: 0 1 auto;
+  min-height: 1.5em;
+  overflow: auto;
+}
+
+.conversation .decision-dock .plan-approval-card.is-embedded > .plan-body,
+.conversation .decision-dock .approval-dock-item > pre {
+  min-height: 0;
+}
+
+/* After a run is stopped: what it finished and what is left (roadmap S3).
+   Same column and card as the run state above it. */
+.stopped-run {
+  width: min(var(--cc-conversation-column), 100%);
+  margin: var(--cc-gap-group) auto;
+  padding: var(--cc-pad-card);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  font-size: var(--cc-type-md);
+}
+
+.stopped-run-heading {
+  margin: 0 0 var(--cc-space-8);
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-strong);
+}
+
+.stopped-run-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--cc-space-8) var(--cc-space-24);
+}
+
+.stopped-run-column h4 {
+  margin: 0 0 var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+}
+
+.stopped-run-column ul {
+  display: grid;
+  gap: var(--cc-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stopped-run-column li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cc-space-8);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.stopped-run-column li > svg {
+  flex: none;
+  align-self: center;
+  color: var(--cc-muted);
+}
+
+.stopped-run-column li > svg.stopped-run-done { color: var(--cc-state-done); }
+.stopped-run-column li > svg.stopped-run-failed { color: var(--cc-state-failed); }
+.stopped-run-column li > svg.stopped-run-unknown { color: var(--cc-warn); }
+
+.stopped-run-note {
+  margin: 0;
+  color: var(--cc-muted);
+}
+
+.stopped-run-retry {
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  font-size: var(--cc-type-sm);
+}

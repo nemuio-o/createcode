@@ -1,0 +1,227 @@
+/*
+ * Folder access: folders outside the session's working folder that the agent
+ * may use. Imported once from main.tsx next to phase4Settings.css so the tsx
+ * test runner does not trip over a CSS import inside a component.
+ */
+
+.settings-folder-access {
+  display: grid;
+  gap: var(--cc-space-8);
+  padding: var(--cc-space-8) 0 var(--cc-space-24);
+}
+
+.settings-folder-access h3 {
+  margin: 0;
+  font-size: var(--cc-type-lg);
+  font-weight: var(--cc-weight-strong);
+}
+
+.settings-folder-access h4 {
+  margin: var(--cc-space-16) 0 0;
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-strong);
+}
+
+.settings-folder-access .folder-access-intro,
+.settings-folder-access .folder-access-status,
+.settings-folder-access .folder-access-count {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.settings-folder-access .folder-access-status.is-ok {
+  color: var(--cc-success);
+}
+
+.settings-folder-access .folder-access-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+}
+
+.settings-folder-access .folder-access-skeleton {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 8px;
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-hover);
+}
+
+.settings-folder-access .folder-access-list {
+  display: grid;
+  gap: var(--cc-space-8);
+  margin: var(--cc-space-8) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-folder-access .folder-access-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--cc-space-8);
+  padding: var(--cc-space-8) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+}
+
+.settings-folder-access .folder-access-path {
+  min-width: 0;
+  color: var(--cc-text);
+  font: 11px/1.55 var(--cc-font-code);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.settings-folder-access .folder-access-warning {
+  grid-column: 1 / -1;
+  margin: var(--cc-space-4) 0 0;
+  color: var(--cc-warn);
+  font-size: var(--cc-type-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.settings-folder-access .folder-access-remove {
+  display: grid;
+  place-items: center;
+  width: var(--cc-control-h-sm);
+  height: var(--cc-control-h-sm);
+  min-width: var(--cc-control-h-sm);
+  min-height: var(--cc-control-h-sm);
+  padding: 0;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.settings-folder-access .folder-access-remove:hover:not(:disabled) {
+  color: var(--cc-error);
+  background: var(--cc-delete-bg);
+}
+
+.settings-folder-access .folder-access-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--cc-space-8);
+}
+
+/* The settings dialog gives every label a 16px vertical margin; inside this
+   row it pushed the Add button below the input. The :not() matches the
+   dialog rule's specificity so this one wins regardless of load order. */
+.settings-folder-access .folder-access-add > label.folder-access-field:not(.check-label) {
+  display: grid;
+  flex: 1 1 220px;
+  gap: var(--cc-gap-stack-label);
+  min-width: 0;
+  margin: 0;
+}
+
+.settings-folder-access .folder-access-add input,
+.settings-folder-access .folder-access-add button {
+  margin: 0;
+}
+
+.settings-folder-access .folder-access-add input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--cc-control-h-md);
+}
+
+.settings-folder-access .folder-access-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-4);
+  min-height: var(--cc-control-h-md);
+  padding: var(--cc-space-4) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+}
+
+.settings-folder-access .folder-access-add button:hover:not(:disabled) {
+  background: var(--cc-hover);
+}
+
+.settings-folder-access .folder-access-unsaved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cc-space-8);
+  margin: var(--cc-space-8) 0 0;
+  padding: var(--cc-space-8) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-left: 3px solid var(--cc-accent);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-accent-soft);
+}
+
+.settings-folder-access .folder-access-unsaved p {
+  margin: 0;
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+}
+
+.settings-folder-access .folder-access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-8);
+}
+
+.settings-folder-access .folder-access-actions button {
+  min-height: var(--cc-control-h-sm);
+  padding: var(--cc-space-4) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-size: var(--cc-type-sm);
+}
+
+.settings-folder-access .folder-access-actions button.primary {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent);
+  color: var(--cc-on-accent);
+}
+
+.settings-folder-access .folder-access-readonly > li {
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--cc-sidebar);
+}
+
+.settings-folder-access :is(button, input):focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+@container settings-main (max-width: 440px) {
+  .settings-folder-access .folder-access-add {
+    align-items: stretch;
+  }
+
+  .settings-folder-access .folder-access-add > label.folder-access-field:not(.check-label),
+  .settings-folder-access .folder-access-add button {
+    flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-folder-access *,
+  .settings-folder-access *::before,
+  .settings-folder-access *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

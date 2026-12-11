@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "gate": "G-PB-11",
+  "history": [
+    {
+      "gate": "G-PB-11",
+      "recordedAtUtc": "2026-12-05T16:31:29.1425634Z",
+      "head": {
+        "commit": "6afbf9f467e0ff87e42e1ee160f6e677603617b3",
+        "tree": "f5ace7aa1ea8d216866ca3a61c1e74fdd6634d2c",
+        "branch": "r2/gate-evidence",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "go test ./internal/provider -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-12-05T16:31:24.3799994Z",
+          "finishedAtUtc": "2026-12-05T16:31:26.9866296Z",
+          "seconds": 2.6066302
+        },
+        {
+          "command": "go test ./internal/config -run Secret -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-12-05T16:31:26.9902917Z",
+          "finishedAtUtc": "2026-12-05T16:31:29.1425634Z",
+          "seconds": 2.1522717
+        }
+      ],
+      "result": "pass",
+      "note": "Browser check: docs/archive/createcode-r2-plan-2026-12.md chapter 6 (2026-12-06, isolated env, loopback fake provider). Test key saved from Settings \u003e Models, stored only as DPAPI, recognised after restart. Real-provider use deferred to the single capped R3 run."
+    }
+  ]
+}

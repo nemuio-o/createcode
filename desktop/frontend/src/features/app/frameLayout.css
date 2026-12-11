@@ -1,0 +1,48 @@
+/* The window frame: sidebar | conversation | work pane. One place, keyed on the
+   window shape that App measures (data-nav on .app-shell), not on CSS widths.
+   - full: text sidebar (220) or the collapsed rail (56).
+   - rail: the rail, or the sidebar expanded over a narrower window (200).
+   - overlay: the sidebar opens over the content; the rail stays 50
+     (none at all on a phone: tall and narrow).
+   The work pane only sits beside the conversation when App says so
+   (no .no-workspace), which happens on landscape or wide windows of 1528+. */
+.app,
+.app.no-workspace {
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+
+.app.rail,
+.app.rail.no-workspace {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.app:not(.no-workspace) {
+  grid-template-columns: 220px minmax(320px, 1fr) minmax(280px, min(var(--workspace-width, 420px), calc(100vw - 580px)));
+}
+
+.app.rail:not(.no-workspace) {
+  grid-template-columns: 56px minmax(320px, 1fr) minmax(280px, min(var(--workspace-width, 420px), calc(100vw - 416px)));
+}
+
+.app-shell[data-nav="rail"] .app:not(.rail) {
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+
+.app-shell[data-nav="overlay"] .app:not(.rail) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell[data-nav="overlay"] .app.rail {
+  grid-template-columns: 50px minmax(0, 1fr);
+}
+
+/* A phone (tall and narrow): no icon rail beside the conversation. The menu button
+   in the title bar opens the sidebar over the content, and the connection mark
+   moves to the title bar (App renders it there for this shape). */
+.app-shell[data-nav="overlay"][data-narrow][data-shape="tall"] .app.rail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell[data-nav="overlay"][data-narrow][data-shape="tall"] .app.rail > .sidebar {
+  display: none;
+}

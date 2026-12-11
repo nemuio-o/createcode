@@ -1,0 +1,180 @@
+
+
+.model-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh var(--cc-space-16) var(--cc-space-16);
+  background: var(--cc-backdrop);
+}
+
+.model-picker {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: 72vh;
+  overflow: hidden;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  box-shadow: 0 18px 60px var(--cc-shadow);
+}
+
+.model-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--cc-space-12) var(--cc-space-16);
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.model-picker-head strong {
+  font-size: var(--cc-type-base);
+}
+
+.model-picker-head button {
+  padding: var(--cc-space-4);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.model-picker-head button:hover {
+  background: var(--cc-hover);
+  color: var(--cc-text);
+}
+
+.model-picker-search {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  margin: var(--cc-space-8) var(--cc-space-16);
+  padding: var(--cc-space-8) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-bg);
+  color: var(--cc-muted);
+}
+
+/* The input drops its own ring, so the box draws it (like .app-switcher-search). */
+.model-picker-search:focus-within {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -1px;
+}
+
+.model-picker-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--cc-text);
+  font: var(--cc-type-md) var(--cc-font-ui);
+}
+
+.model-picker-list {
+  overflow: auto;
+  padding: 0 var(--cc-space-8) var(--cc-space-8);
+}
+
+.model-picker-group {
+  padding-top: var(--cc-space-4);
+}
+
+.model-picker-group-title {
+  padding: var(--cc-space-4) var(--cc-space-8) var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+  font-weight: var(--cc-weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.model-picker-item {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: var(--cc-space-8);
+  align-items: center;
+  width: 100%;
+  padding: var(--cc-space-8) var(--cc-space-8);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  background: transparent;
+  color: var(--cc-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.model-picker-item:hover,
+.model-picker-item.is-active {
+  background: var(--cc-hover);
+}
+
+.model-picker-item.is-current {
+  background: var(--cc-accent-soft);
+}
+
+.model-picker-mark {
+  color: var(--cc-accent);
+  font-size: var(--cc-type-xs);
+  text-align: center;
+}
+
+.model-picker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-strong);
+}
+
+.model-picker-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cc-muted);
+  font: 10px var(--cc-font-code);
+}
+
+.model-picker-tags {
+  display: flex;
+  gap: var(--cc-space-4);
+}
+
+.model-picker-tag {
+  padding: var(--cc-space-2) var(--cc-space-4);
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+}
+
+.model-picker-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cc-space-12);
+  padding: var(--cc-space-8) var(--cc-space-16);
+  border-top: 1px solid var(--cc-border);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-xs);
+}
+
+.model-picker-empty {
+  padding: var(--cc-space-16);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-md);
+  text-align: center;
+}
+
+:where(:root[data-narrow]) .model-picker-item {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+}
+:where(:root[data-narrow]) .model-picker-detail {
+  display: none;
+}

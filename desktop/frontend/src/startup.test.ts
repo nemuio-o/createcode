@@ -12,7 +12,7 @@ test("Wails runtime load failure leaves an actionable startup error instead of a
 
   const started = await bootstrap({
     root,
-    host: "wails.localhost",
+    native: true,
     loadRuntime: async () => { throw new TypeError("runtime unavailable"); },
     render: () => { rendered = true; },
     reload: () => { reloadRequested = true; },
@@ -41,7 +41,7 @@ test("successful Wails runtime load completes before the app mounts", async () =
 
   const started = await bootstrap({
     root,
-    host: "wails.localhost",
+    native: true,
     loadRuntime: async () => { calls.push("runtime"); return runtimeModules; },
     render: () => {
       calls.push("render");
@@ -67,7 +67,7 @@ test("browser development mode mounts without attempting the Wails runtime", asy
 
   const started = await bootstrap({
     root,
-    host: "localhost",
+    native: false,
     loadRuntime: async () => { throw new Error("must not be requested"); },
     render: () => { rendered = true; },
     reload: () => {},

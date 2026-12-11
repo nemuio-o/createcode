@@ -7,6 +7,7 @@ import {
   detectPlatform,
   inputPlatformFor,
   isModKey,
+  isNativeWindowLocation,
   resolvePlatformInfo,
   shortcutLabel,
 } from "./platform.ts";
@@ -49,6 +50,23 @@ test("shortcutLabel follows each platform's notation", () => {
   assert.equal(shortcutLabel("Mod+,", "mac"), "⌘,");
   assert.equal(shortcutLabel("Mod+Shift+F", "mac"), "⇧⌘F");
   assert.equal(shortcutLabel("Mod+Shift+F", "windows"), "Ctrl+Shift+F");
+});
+
+test("isNativeWindowLocation accepts the Wails origins of all three desktop OSes", () => {
+  assert.equal(isNativeWindowLocation({ protocol: "http:", hostname: "wails.localhost" }), true, "Windows (WebView2)");
+  assert.equal(isNativeWindowLocation({ protocol: "wails:", hostname: "localhost" }), true, "macOS and Linux");
+  assert.equal(isNativeWindowLocation({ protocol: "http:", hostname: "localhost" }), false, "browser on loopback");
+  assert.equal(isNativeWindowLocation({ protocol: "https:", hostname: "createcode.example.ts.net" }), false, "tailnet browser");
+  assert.equal(isNativeWindowLocation(undefined), false);
+});
+
+test("resolvePlatformInfo gives the mac shell to the macOS window served from wails://localhost", () => {
+  const mac = resolvePlatformInfo({ location: { protocol: "wails:", hostname: "localhost", search: "" }, navigator: { platform: "MacIntel", userAgent: "Macintosh" } });
+  assert.deepEqual(mac, { platform: "mac", chrome: "mac", input: "mac" });
+  const linux = resolvePlatformInfo({ location: { protocol: "wails:", hostname: "localhost", search: "" }, navigator: { platform: "Linux x86_64" } });
+  assert.equal(linux.chrome, "linux");
+  const browser = resolvePlatformInfo({ location: { protocol: "http:", hostname: "localhost", search: "" }, navigator: { platform: "MacIntel", userAgent: "Macintosh" } });
+  assert.equal(browser.chrome, "web");
 });
 
 test("resolvePlatformInfo and applyPlatformAttributes", () => {

@@ -292,6 +292,8 @@ jobs:
           sudo apt-get update
           # The AppImage is thin and uses the host's GTK3 / WebKitGTK 4.1.
           sudo apt-get install -y xvfb openbox imagemagick x11-utils dbus-x11 libwebkit2gtk-4.1-0
+          # TEMPORARY experiment: does WebKit's sandbox need unprivileged user namespaces?
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Start createcode serve
         shell: bash
@@ -344,10 +346,20 @@ jobs:
           DISPLAY=:99 xwininfo -root -tree > "$SHOTS/windows.txt" 2>&1 || true
           sysctl kernel.apparmor_restrict_unprivileged_userns > "$SHOTS/userns.txt" 2>&1 || true
           DISPLAY=:99 import -window root "$SHOTS/linux-x86_64.png"
-          spread="$(convert "$SHOTS/linux-x86_64.png" -colorspace Gray -format '%[fx:standard_deviation]' info:)"
-          echo "screenshot grey-level spread: $spread"
+          # Judge the web content, not the GTK frame and menu: crop the app
+          # window below its menu bar and require visible variation there.
+          win="$(DISPLAY=:99 xwininfo -root -tree | awk '/"CreateCode": \("AppRun"/ {print $1; exit}')"
+          if [ -z "$win" ]; then
+            echo "no CreateCode window was mapped" >&2
+            cat "$SHOTS/app.log" >&2
+            exit 1
+          fi
+          DISPLAY=:99 import -window "$win" "$RUNNER_TEMP/window.png"
+          spread="$(convert "$RUNNER_TEMP/window.png" -gravity south -crop 100%x85%+0+0 +repage \
+            -colorspace Gray -format '%[fx:standard_deviation]' info:)"
+          echo "web content grey-level spread: $spread"
           if awk -v s="$spread" 'BEGIN { exit !(s < 0.02) }'; then
-            echo "the screenshot is blank; the window did not render" >&2
+            echo "the web content is blank; the page did not render" >&2
             cat "$SHOTS/app.log" >&2
             exit 1
           fi

@@ -291,7 +291,7 @@ jobs:
         run: |
           sudo apt-get update
           # The AppImage is thin and uses the host's GTK3 / WebKitGTK 4.1.
-          sudo apt-get install -y xvfb imagemagick x11-utils dbus-x11 libwebkit2gtk-4.1-0
+          sudo apt-get install -y xvfb openbox imagemagick x11-utils dbus-x11 libwebkit2gtk-4.1-0
 
       - name: Start createcode serve
         shell: bash
@@ -318,19 +318,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          Xvfb :99 -screen 0 1440x900x24 > "$SHOTS/xvfb.log" 2>&1 &
+          Xvfb :99 -screen 0 1920x1200x24 > "$SHOTS/xvfb.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/xvfb.pid"
           sleep 2
+          # A real desktop has a window manager that places and decorates the
+          # window; without one GTK puts it partly off screen.
+          DISPLAY=:99 openbox > "$SHOTS/wm.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/wm.pid"
+          sleep 1
           appimage="$(find artifact -maxdepth 1 -name 'CreateCode_*.AppImage' | head -n 1)"
           chmod +x "$appimage"
           # A desktop session always has a D-Bus session bus; the tray icon
           # and GTK portals need one, so give the app its own.
           DISPLAY=:99 HOME="$SMOKE_HOME" APPIMAGE_EXTRACT_AND_RUN=1 \
-            CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+            CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
             nohup dbus-run-session -- "$appimage" > "$SHOTS/app.log" 2>&1 &
           app_pid=$!
           echo "$app_pid" > "$RUNNER_TEMP/app.pid"
-          sleep 25
+          sleep 40
           if ! kill -0 "$app_pid" 2>/dev/null; then
             echo "the desktop app exited during startup" >&2
             cat "$SHOTS/app.log" >&2
@@ -383,7 +388,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          for f in app.pid serve.pid xvfb.pid; do
+          for f in app.pid serve.pid wm.pid xvfb.pid; do
             if [ -f "$RUNNER_TEMP/$f" ]; then
               kill "$(cat "$RUNNER_TEMP/$f")" 2>/dev/null || true
             fi

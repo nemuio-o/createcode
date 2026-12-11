@@ -292,8 +292,6 @@ jobs:
           sudo apt-get update
           # The AppImage is thin and uses the host's GTK3 / WebKitGTK 4.1.
           sudo apt-get install -y xvfb openbox imagemagick x11-utils dbus-x11 libwebkit2gtk-4.1-0
-          # TEMPORARY experiment: does WebKit's sandbox need unprivileged user namespaces?
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Start createcode serve
         shell: bash
@@ -333,7 +331,7 @@ jobs:
           # A desktop session always has a D-Bus session bus; the tray icon
           # and GTK portals need one, so give the app its own.
           DISPLAY=:99 HOME="$SMOKE_HOME" APPIMAGE_EXTRACT_AND_RUN=1 \
-            CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
+            CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
             nohup dbus-run-session -- "$appimage" > "$SHOTS/app.log" 2>&1 &
           app_pid=$!
           echo "$app_pid" > "$RUNNER_TEMP/app.pid"

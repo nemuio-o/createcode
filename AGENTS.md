@@ -8,10 +8,10 @@ rules from `.claude/rules/` automatically when editing matching files.
 
 | Document | Purpose |
 | --- | --- |
-| `docs/createcode-v0.10.0-roadmap.md` | Canonical roadmap to `v0.10.0` (Windows/macOS/Linux/Android/iOS) |
+| `docs/createcode-v0.10.0-roadmap.md` | Canonical roadmap to `v0.10.0` (Windows/macOS/Linux desktop; Android/iOS experimental, `v0.11.0+`) |
 | `docs/createcode-handoff-2026-12.md` | Current branch state, verified flows, active next steps |
 | `PRODUCT.md` | Who uses each surface, what they decide, and realistic test data |
-| `DESIGN.md` | Visual tokens, layout, 5-OS adaptations, and UI verification bar |
+| `DESIGN.md` | Visual tokens, layout, 3-OS desktop adaptations (plus experimental mobile), and UI verification bar |
 | `PROJECT-MAP.md` | Module boundaries, entrypoints, and trust/data contracts |
 | `KNOWN-ISSUES.md` | `v0.10.0` blockers, known defects, and operational constraints |
 
@@ -75,6 +75,9 @@ npm run build
   or remove branches unless explicitly instructed.
 - **Separate implementation from product acceptance.** A green build/unit test proves
   code compiles; real acceptance requires real-machine evidence (Wails WebView, OS
-  keychain/DPAPI/SecretService, SSE reconnect, mobile viewport/push).
+  keychain/DPAPI/SecretService, SSE reconnect). For `v0.10.0`, Windows is accepted on a
+  real machine and macOS/Linux through the automated launch-and-screenshot smoke job on
+  GitHub Actions runners. Mobile viewport/push is experimental in `v0.10.0`; its
+  real-device acceptance moves to `v0.11.0+`.
 - **Use `gh workflow run ci.yml --ref <branch>` after committing** when running CI on
   branches outside the `push` trigger list (CI runs the committed ref).

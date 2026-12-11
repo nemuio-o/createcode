@@ -6,7 +6,7 @@
 
 | ファイル | 内容 | 鮮度 |
 | --- | --- | --- |
-| [createcode-v0.10.0-roadmap.md](createcode-v0.10.0-roadmap.md) | **現行ロードマップ**。5 OS（Win/Mac/Linux/Android/iOS）＆ OSS `v0.10.0` 工程 | 2026-12-09 |
+| [createcode-v0.10.0-roadmap.md](createcode-v0.10.0-roadmap.md) | **現行ロードマップ**。3 OS（Win/Mac/Linux）＆ OSS `v0.10.0` 工程（Android/iOS は `v0.11.0+`・実験的） | 2026-12-09 |
 | [createcode-handoff-2026-12.md](createcode-handoff-2026-12.md) | **最新引き継ぎ書**。現状・罠・直近タスク（旧 2026-11 版を置換） | 2026-12-09 |
 | [createcode-design-overhaul-roadmap-2026-12.md](createcode-design-overhaul-roadmap-2026-12.md) | デザイン全面改修の進捗台帳（残り F2/F3） | 2026-12-09 |
 | [createcode-startup-help-2026-11.md](createcode-startup-help-2026-11.md) | 起動→接続→会話の仕様と実測結果 | 2026-11-19 |

@@ -1,5 +1,12 @@
 # CreateCode Web & Remote Access (Phase 3)
 
+> **Scope notice (2026-12-11):** `v0.10.0` supports the web UI in a desktop
+> browser (Windows / macOS / Linux) only. Phone access — pairing, Tailscale
+> `tsnet`, the installable PWA, and Web Push — is experimental in `v0.10.0`:
+> not supported, not release-tested, and outside the `v0.10.0` acceptance gates.
+> Official mobile support is planned for `v0.11.0+`. The specification below
+> still describes the code that ships.
+
 This document is the trust-boundary specification for `createcode serve --web`
 and the embedded Tailscale (`tsnet`) listener. Code must follow it exactly; any
 deviation needs a design review.
@@ -272,3 +279,7 @@ startup, shown on the pairing page, and repeated here.
 Real tailnet login, Let's Encrypt issuance, iPhone/Android pairing by QR, and
 cookie behaviour in Safari/Chrome PWAs are accepted on real devices. Unit tests
 use an in-memory `tailnet` fake and never touch the network.
+
+These phone/tailnet real-device checks are not part of the `v0.10.0` acceptance
+gates; they move to `v0.11.0+`. For `v0.10.0`, only the web UI in a desktop
+browser is in scope.

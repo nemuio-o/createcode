@@ -3,7 +3,7 @@
 基準ブランチ：`design/f2-review`（`c80c1aa`）。
 構成は [`PROJECT-MAP.md`](PROJECT-MAP.md)、引き継ぎは [`docs/createcode-handoff-2026-12.md`](docs/createcode-handoff-2026-12.md)、解消計画は [`docs/createcode-v0.10.0-roadmap.md`](docs/createcode-v0.10.0-roadmap.md)。
 
-## 1. `v0.10.0`（5 OS・OSS リリース）ブロッカー
+## 1. `v0.10.0`（3 OS・OSS リリース）ブロッカー
 
 | 領域 | 項目 | 現状と必要な対処 | 予定フェーズ |
 |---|---|---|---|
@@ -11,9 +11,9 @@
 | **信頼境界（重要）** | リポジトリ内 `.createcode/permissions` の事前 allow | clone した外部リポジトリの設定で bash が事前承認されうる。VS Code 型 Workspace Trust（Restricted Mode 起動＋明示的信頼ダイアログ）を実装 | Phase 1 |
 | **MCP 認証** | CIMD の公開 URL 既定値が未定 | OAuth 2.1 + PKCE `S256` + RFC 8707 + RFC 7591 動的登録、CIMD（`CREATECODE_MCP_CLIENT_METADATA_URL` 設定時に動的登録より優先）、ローカル MCP 起動前のコマンド全文同意ダイアログは実装済み。OSS 配布用のメタデータ文書の公開先が未定 | Phase 1 |
 | **実行可視性・UX** | macOS/Linux の OS サンドボックス未実装。実行制御の実画面確認が未了 | 費用/トークン合計は `/api/v1/usage`、wall-clock timeout・失敗ステップからの再試行・実行中キュー・`Esc` 中断・`Esc×2`/`/rewind` 粒度別復元・初回添付導線は Phase 1 Part 4 で実装。OS サンドボックスは Windows のみ OS 強制（macOS/Linux はコマンドを毎回確認するフォールバック）。`Esc` 中断・キュー・再試行・時間上限の実機確認が残り | Phase 2 |
-| **マルチ OS Desktop** | 3 OS 実機受け入れ | KEK 32B 方式と `go-pty` は Phase 2 Part 1、3 OS の外殻（Windows 32px＋Mica、macOS トラフィックライト＋メニューバー、Linux GTK4 Header Bar＋`InvokeSync`＋GPU ポリシー切替）は Part 2 で実装済み。Windows 11 は隔離ウィンドウの撮影のみ、macOS・Linux（Wayland / X11・Nvidia）は実機未確認。下書き保護は Windows DPAPI のみ（macOS 公証・Win 署名は `v0.11.0+` へ分離済み） | Phase 2 |
+| **マルチ OS Desktop** | 3 OS 受け入れ（Windows は実機、macOS/Linux は CI の起動・描画スモーク） | KEK 32B 方式と `go-pty` は Phase 2 Part 1、3 OS の外殻（Windows 32px＋Mica、macOS トラフィックライト＋メニューバー、Linux GTK4 Header Bar＋`InvokeSync`＋GPU ポリシー切替）は Part 2 で実装済み。Windows 11 は実機、macOS・Linux（Wayland / X11・Nvidia）は GitHub Actions ランナーでの起動・スクリーンショットスモークで確認する（未署名 macOS の Gatekeeper 初回起動フローはこのジョブの対象外）。下書き保護は Windows DPAPI のみ（macOS 公証・Win 署名は `v0.11.0+` へ分離済み） | Phase 2 |
 | **CLI 体験** | 実端末での通し確認 | トークン単位ストリーミング（OpenAI 互換のみ、Anthropic / Gemini ネイティブは一括）、対話 `/rewind` `/tree` `/fork` `/retry` `/timeout`、`ask_user` のピッカー統一は Phase 2 Part 2 で実装済み。実プロバイダー・各 OS の端末での確認が残り | Phase 2 |
-| **Web & モバイル** | `serve --web`・Tailscale `tsnet`・PWA（iOS/Android） | `desktop -browser-dev` が `127.0.0.1` 限定。統合配信、`tsnet` HTTPS/WhoIs/QR、Declarative Web Push、SSE 再接続が未着手（Capacitor v9 は `v0.11.0+` へ分離済み） | Phase 3 |
+| **Web & モバイル** | `serve --web`（デスクトップブラウザは `v0.10.0` 対象）。Tailscale `tsnet`・PWA（iOS/Android）は実験的 | `desktop -browser-dev` が `127.0.0.1` 限定。統合配信は対象。`tsnet` HTTPS/WhoIs/QR、Declarative Web Push、SSE 再接続は `v0.10.0` では実験的位置づけで、未対応・リリース検証なし（Capacitor v9 は `v0.11.0+` へ分離済み） | Phase 3 |
 | **OSS 公開衛生** | git 履歴に私的ファイルが残る。初回 Release 未公開 | Phase 4 Part 1 で `LICENSE` の `AGPL-3.0-only` 化、追跡ファイルのサニタイズ、`README.md`/`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md` 整備、E2E の一時プロファイル強制は完了。残り：`docs/createcode-session-log-2026-10.md` と旧 `work/` スクショが git 履歴（`5b25e9b`・`486dec6` ほか）に残るため公開前に利用者が履歴を整理、二段構成リリース CI（未署名＋SHA-256＋GitHub Attestations）での `v0.10.0` 初回公開（現状 `createcode update` は失敗） | Phase 4 |
 
 ## 2. 既知の不具合・残リスク（受容済みを含む）

@@ -59,7 +59,9 @@ contains:
     `CreateCode_0.10.0_windows_amd64.zip` (portable);
   - macOS: `CreateCode_0.10.0_darwin_arm64.zip` and
     `CreateCode_0.10.0_darwin_amd64.zip` (each contains `CreateCode.app`);
-  - Linux: `CreateCode_0.10.0_linux_x86_64.AppImage`;
+  - Linux: `CreateCode_0.10.0_linux_amd64.deb` (Debian, Ubuntu),
+    `CreateCode_0.10.0_linux_amd64.rpm` (Fedora, openSUSE), and
+    `CreateCode_0.10.0_linux_x86_64.AppImage`;
 - Linux packages `createcode_0.10.0_linux_amd64.deb` and
   `createcode_0.10.0_linux_amd64.rpm`;
 - `checksums.txt` (CLI archives and Linux packages) and
@@ -153,14 +155,30 @@ Windows 11).
 
 ### Linux
 
+The desktop app uses your system's GTK3 and WebKitGTK 4.1. Prefer the package
+for your distribution: the package manager installs WebKitGTK for you, and the
+app starts as `createcode-desktop` or from the application menu.
+
+```sh
+# Debian, Ubuntu 22.04 or later
+sudo apt install ./CreateCode_0.10.0_linux_amd64.deb
+
+# Fedora, openSUSE
+sudo dnf install ./CreateCode_0.10.0_linux_amd64.rpm
+```
+
+The AppImage bundles no libraries, so install WebKitGTK 4.1 first
+(`libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora). It
+also needs FUSE 2 (`libfuse2`, or `libfuse2t64` on Ubuntu 24.04) to run
+directly; without it, run it with `--appimage-extract-and-run`.
+
 ```sh
 chmod +x CreateCode_0.10.0_linux_x86_64.AppImage
 ./CreateCode_0.10.0_linux_x86_64.AppImage
 ```
 
-The release AppImage is built on Ubuntu 22.04 against GTK3 and WebKit2GTK 4.1
-(`libwebkit2gtk-4.1-0`), which most current distributions provide; a source
-build without `-tags gtk3` uses GTK4 and WebKitGTK 6.0. Credentials use the Secret
+The release build is made on Ubuntu 22.04 against GTK3 and WebKitGTK 4.1; a
+source build without `-tags gtk3` uses GTK4 and WebKitGTK 6.0. Credentials use the Secret
 Service (GNOME Keyring, KWallet) when available and an encrypted file
 otherwise.
 

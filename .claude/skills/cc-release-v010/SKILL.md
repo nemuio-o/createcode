@@ -27,7 +27,7 @@ Use this checklist before cutting the `v0.10.0` SemVer tag (3-OS desktop release
 4. Security: Run built-in `/security-review` and `/code-review` on the release diff.
 
 ## 4. Packaging & Release CI (GoReleaser OSS + Native Runners)
-- **Linux**: AppImage / `.deb` + server CLI tarball.
+- **Linux**: desktop `.deb` / `.rpm` (`createcode-desktop`, depends on the system WebKitGTK 4.1) and a thin AppImage (no bundled libraries), plus the CLI `.deb` / `.rpm` / tarball. The `release-desktop.yml` smoke job must show rendered content for both the AppImage and the installed `.deb`.
 - **Windows**: NSIS installer / portable zip + server CLI zip.
 - **macOS**: Universal `.app` / `.dmg` + server CLI tarball (document Gatekeeper first-run instructions in release notes since binaries are unsigned in `v0.10.0`).
 - **Verification**: Confirm `checksums.txt` (SHA-256) and GitHub Attestations (`actions/attest@v4`) are attached to the GitHub Release for every artifact.

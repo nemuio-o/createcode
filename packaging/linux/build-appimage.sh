@@ -10,10 +10,13 @@
 #   VERSION             release version used in the output file name (required)
 #   LINUXDEPLOY_SHA256  SHA-256 of the pinned linuxdeploy AppImage (required)
 #
-# The AppImage is intentionally thin: linuxdeploy collects the GTK3/WebKitGTK
-# libraries it can resolve on the build host, and the AppImage falls back to the
-# host's matching libraries at run time. Set APPIMAGE_EXTRACT_AND_RUN=1 so the
-# tool itself runs on CI hosts that have no FUSE.
+# The AppImage is thin on purpose: it bundles no shared libraries and uses the
+# host's GTK3 and WebKitGTK 4.1 (libwebkit2gtk-4.1-0). WebKitGTK always starts
+# its WebKitWebProcess / WebKitNetworkProcess helpers from the host's install
+# path, so bundling libwebkit2gtk from the build host makes the UI process and
+# the helpers different WebKit versions, and the window stays blank. The build
+# fails if linuxdeploy copies any library into the AppDir. Set
+# APPIMAGE_EXTRACT_AND_RUN=1 so the tool itself runs on CI hosts without FUSE.
 set -euo pipefail
 
 repo_root="${1:-$(pwd)}"
@@ -62,7 +65,15 @@ export APPIMAGE_EXTRACT_AND_RUN=1
   --desktop-file "${appdir}/usr/share/applications/createcode.desktop" \
   --icon-file "${appdir}/usr/share/icons/hicolor/512x512/apps/createcode.png" \
   --executable "${appdir}/usr/bin/CreateCode" \
+  --exclude-library '*' \
   --output appimage
+
+bundled="$(find "${appdir}/usr/lib" -name '*.so*' 2>/dev/null || true)"
+if [[ -n "${bundled}" ]]; then
+  echo "linuxdeploy bundled shared libraries; the AppImage must use the host's:" >&2
+  echo "${bundled}" >&2
+  exit 1
+fi
 
 # linuxdeploy writes to the current directory; normalize the asset name.
 mv CreateCode-*.AppImage "CreateCode_${version}_linux_x86_64.AppImage"

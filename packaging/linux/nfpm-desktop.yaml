@@ -1,0 +1,58 @@
+# nFPM config for the CreateCode desktop app (.deb and .rpm).
+#
+# Used by .github/workflows/release-desktop.yml:
+#   VERSION=<version> nfpm package -f packaging/linux/nfpm-desktop.yaml -p deb|rpm
+# Paths are relative to the repository root. The binary is built with
+# `go build -tags gtk3` into desktop/dist/CreateCode before packaging.
+#
+# Like the AppImage, the packages use the system's GTK3 and WebKitGTK 4.1, and
+# declare them as dependencies so the package manager installs them.
+name: createcode-desktop
+arch: amd64
+platform: linux
+version: ${VERSION}
+version_schema: semver
+section: devel
+priority: optional
+maintainer: CreateCode contributors
+vendor: CreateCode contributors
+homepage: https://github.com/nemuio-o/createcode
+license: AGPL-3.0-only
+description: |-
+  CreateCode desktop app.
+  CreateCode is an open-source coding agent that works in your local folders.
+  It reads and edits files, runs commands, and asks for approval before risky
+  actions. This package installs the desktop window; it connects to the local
+  server from the createcode package (`createcode serve`).
+
+overrides:
+  deb:
+    depends:
+      - libwebkit2gtk-4.1-0
+  rpm:
+    depends:
+      # The shared-library dependency resolves on Fedora (webkit2gtk4.1) and
+      # openSUSE (libwebkit2gtk-4_1-0) alike.
+      - libwebkit2gtk-4.1.so.0()(64bit)
+
+contents:
+  - src: desktop/dist/CreateCode
+    dst: /usr/bin/createcode-desktop
+    file_info:
+      mode: 0755
+  - src: packaging/linux/createcode-desktop.desktop
+    dst: /usr/share/applications/createcode-desktop.desktop
+    file_info:
+      mode: 0644
+  - src: desktop/frontend/public/icons/icon-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/createcode.png
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/licenses/createcode-desktop/LICENSE
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/createcode-desktop/copyright
+    file_info:
+      mode: 0644

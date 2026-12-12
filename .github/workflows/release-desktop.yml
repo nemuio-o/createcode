@@ -219,7 +219,25 @@ jobs:
         run: |
           set -euo pipefail
           bash packaging/linux/build-appimage.sh "$PWD"
-          sha256sum "CreateCode_${VERSION}_linux_x86_64.AppImage" \
+
+      - name: Build deb and rpm packages (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Pinned nFPM, verified through the Go checksum database.
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1
+          nfpm="$(go env GOPATH)/bin/nfpm"
+          "$nfpm" package -f packaging/linux/nfpm-desktop.yaml -p deb \
+            -t "CreateCode_${VERSION}_linux_amd64.deb"
+          "$nfpm" package -f packaging/linux/nfpm-desktop.yaml -p rpm \
+            -t "CreateCode_${VERSION}_linux_amd64.rpm"
+          sha256sum \
+            "CreateCode_${VERSION}_linux_x86_64.AppImage" \
+            "CreateCode_${VERSION}_linux_amd64.deb" \
+            "CreateCode_${VERSION}_linux_amd64.rpm" \
             > desktop-linux-x86_64.sha256
 
       - name: Upload desktop artifacts
@@ -290,7 +308,8 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          # The AppImage is thin and uses the host's GTK3 / WebKitGTK 4.1.
+          # The AppImage is thin and uses the host's GTK3 / WebKitGTK 4.1. The
+          # deb package installs the same dependency itself.
           sudo apt-get install -y xvfb openbox imagemagick x11-utils dbus-x11 libwebkit2gtk-4.1-0
 
       - name: Start createcode serve
@@ -313,7 +332,7 @@ jobs:
           cat "$RUNNER_TEMP/serve.log" >&2
           exit 1
 
-      - name: Launch the app and take a screenshot (Linux)
+      - name: Launch the AppImage and the deb package (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -326,41 +345,82 @@ jobs:
           DISPLAY=:99 openbox > "$SHOTS/wm.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/wm.pid"
           sleep 1
+
+          # Start one build of the app, wait, and judge the web content (not the
+          # GTK frame and menu) by cropping the window below its menu bar.
+          launch_and_check() {
+            local label="$1"; shift
+            # A desktop session always has a D-Bus session bus; the tray icon
+            # and GTK portals need one, so give the app its own.
+            DISPLAY=:99 HOME="$SMOKE_HOME" APPIMAGE_EXTRACT_AND_RUN=1 \
+              CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
+              nohup dbus-run-session -- "$@" > "$SHOTS/app-$label.log" 2>&1 &
+            local app_pid=$!
+            echo "$app_pid" > "$RUNNER_TEMP/app.pid"
+            sleep 40
+            if ! kill -0 "$app_pid" 2>/dev/null; then
+              echo "$label: the desktop app exited during startup" >&2
+              cat "$SHOTS/app-$label.log" >&2
+              return 1
+            fi
+            DISPLAY=:99 xwininfo -root -tree > "$SHOTS/windows-$label.txt" 2>&1 || true
+            DISPLAY=:99 import -window root "$SHOTS/linux-$label.png"
+            local win
+            win="$(awk '/"CreateCode": \(/ {print $1; exit}' "$SHOTS/windows-$label.txt")"
+            if [ -z "$win" ]; then
+              echo "$label: no CreateCode window was mapped" >&2
+              cat "$SHOTS/app-$label.log" >&2
+              return 1
+            fi
+            DISPLAY=:99 import -window "$win" "$RUNNER_TEMP/window.png"
+            local spread
+            spread="$(convert "$RUNNER_TEMP/window.png" -gravity south -crop 100%x85%+0+0 +repage \
+              -colorspace Gray -format '%[fx:standard_deviation]' info:)"
+            echo "$label: web content grey-level spread $spread"
+            kill "$app_pid" 2>/dev/null || true
+            pkill -f 'WebKit(Web|Network)Process' || true
+            sleep 3
+            if awk -v s="$spread" 'BEGIN { exit !(s < 0.02) }'; then
+              echo "$label: the web content is blank; the page did not render" >&2
+              cat "$SHOTS/app-$label.log" >&2
+              return 1
+            fi
+          }
+
           appimage="$(find artifact -maxdepth 1 -name 'CreateCode_*.AppImage' | head -n 1)"
           chmod +x "$appimage"
-          # A desktop session always has a D-Bus session bus; the tray icon
-          # and GTK portals need one, so give the app its own.
-          DISPLAY=:99 HOME="$SMOKE_HOME" APPIMAGE_EXTRACT_AND_RUN=1 \
-            CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
-            nohup dbus-run-session -- "$appimage" > "$SHOTS/app.log" 2>&1 &
-          app_pid=$!
-          echo "$app_pid" > "$RUNNER_TEMP/app.pid"
-          sleep 40
-          if ! kill -0 "$app_pid" 2>/dev/null; then
-            echo "the desktop app exited during startup" >&2
-            cat "$SHOTS/app.log" >&2
-            exit 1
-          fi
-          DISPLAY=:99 xwininfo -root -tree > "$SHOTS/windows.txt" 2>&1 || true
-          sysctl kernel.apparmor_restrict_unprivileged_userns > "$SHOTS/userns.txt" 2>&1 || true
-          DISPLAY=:99 import -window root "$SHOTS/linux-x86_64.png"
-          # Judge the web content, not the GTK frame and menu: crop the app
-          # window below its menu bar and require visible variation there.
-          win="$(DISPLAY=:99 xwininfo -root -tree | awk '/"CreateCode": \("AppRun"/ {print $1; exit}')"
-          if [ -z "$win" ]; then
-            echo "no CreateCode window was mapped" >&2
-            cat "$SHOTS/app.log" >&2
-            exit 1
-          fi
-          DISPLAY=:99 import -window "$win" "$RUNNER_TEMP/window.png"
-          spread="$(convert "$RUNNER_TEMP/window.png" -gravity south -crop 100%x85%+0+0 +repage \
-            -colorspace Gray -format '%[fx:standard_deviation]' info:)"
-          echo "web content grey-level spread: $spread"
-          if awk -v s="$spread" 'BEGIN { exit !(s < 0.02) }'; then
-            echo "the web content is blank; the page did not render" >&2
-            cat "$SHOTS/app.log" >&2
-            exit 1
-          fi
+          launch_and_check appimage "$appimage"
+
+          # The deb must pull in its own dependencies and start from PATH.
+          deb="$(realpath "$(find artifact -maxdepth 1 -name 'CreateCode_*_linux_amd64.deb' | head -n 1)")"
+          sudo apt-get install -y "$deb"
+          dpkg -L createcode-desktop > "$SHOTS/deb-files.txt"
+          launch_and_check deb createcode-desktop
+
+      # Install each package on clean distribution images: the package manager
+      # must resolve the WebKitGTK dependency itself, and the installed binary
+      # must link. (The rpm cannot be launched on this Ubuntu runner.)
+      - name: Install the packages on clean distributions (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb_file="$(find artifact -maxdepth 1 -name 'CreateCode_*_linux_amd64.deb' -printf '%f\n' | head -n 1)"
+          for image in ubuntu:24.04 ubuntu:22.04 debian:12; do
+            docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/artifact:/artifact:ro" "$image" bash -euo pipefail -c "
+              apt-get update > /dev/null
+              apt-get install -y /artifact/$deb_file > /tmp/apt.log 2>&1 || { cat /tmp/apt.log; exit 1; }
+              if ldd /usr/bin/createcode-desktop | grep 'not found'; then exit 1; fi
+              echo 'deb installs and links on $image'
+            " | tee -a "$SHOTS/packages.txt"
+          done
+          rpm_file="$(find artifact -maxdepth 1 -name 'CreateCode_*_linux_amd64.rpm' -printf '%f\n' | head -n 1)"
+          docker run --rm -v "$PWD/artifact:/artifact:ro" fedora:42 bash -euo pipefail -c "
+            dnf install -y /artifact/$rpm_file > /tmp/dnf.log 2>&1 || { cat /tmp/dnf.log; exit 1; }
+            rpm -ql createcode-desktop
+            if ldd /usr/bin/createcode-desktop | grep 'not found'; then exit 1; fi
+            echo 'rpm installs and links on Fedora'
+          " | tee -a "$SHOTS/packages.txt"
 
       - name: Launch the app and take a screenshot (macOS)
         if: runner.os == 'macOS'
@@ -393,52 +453,6 @@ jobs:
             echo "the screenshot is too small to contain the app window" >&2
             exit 1
           fi
-
-      # Diagnostic: does the AppImage's bundled WebKitGTK (from the build host)
-      # clash with the host's WebKit helper processes? Run the same binary once
-      # more with only the host libraries and record what each process maps.
-      - name: Compare bundled and host libraries (Linux)
-        if: always() && runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -uo pipefail
-          {
-            for p in $(pgrep -f 'WebKit(Web|Network)Process') $(pgrep -f 'appimage_extracted|AppRun'); do
-              echo "== $p $(tr '\0' ' ' < "/proc/$p/cmdline" | cut -c1-120)"
-              grep -oE '/[^ ]*(webkit2gtk|javascriptcoregtk|libgtk-3|libsoup-3|libicu)[^ ]*' "/proc/$p/maps" | sort -u
-            done
-          } > "$SHOTS/procs-appimage.txt" 2>&1
-          if [ -f "$RUNNER_TEMP/app.pid" ]; then kill "$(cat "$RUNNER_TEMP/app.pid")" 2>/dev/null || true; fi
-          pkill -f 'WebKit(Web|Network)Process' || true
-          sleep 3
-          appimage="$(realpath "$(find artifact -maxdepth 1 -name 'CreateCode_*.AppImage' | head -n 1)")"
-          (cd "$RUNNER_TEMP" && "$appimage" --appimage-extract > /dev/null)
-          sq="$RUNNER_TEMP/squashfs-root"
-          {
-            echo "== bundled usr/lib"; ls "$sq/usr/lib" 2>&1
-            echo "== runpath"; readelf -d "$sq/usr/bin/CreateCode" | grep -iE 'rpath|runpath'
-            echo "== host webkit"; dpkg -s libwebkit2gtk-4.1-0 | grep -E '^Version'
-          } > "$SHOTS/bundle.txt" 2>&1
-          mv "$sq/usr/lib" "$sq/usr/lib.off"
-          ldd "$sq/usr/bin/CreateCode" | grep 'not found' >> "$SHOTS/bundle.txt" || true
-          DISPLAY=:99 HOME="$SMOKE_HOME" CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
-            nohup dbus-run-session -- "$sq/usr/bin/CreateCode" > "$SHOTS/app-hostlibs.log" 2>&1 &
-          pid=$!
-          sleep 40
-          {
-            for p in $(pgrep -f 'WebKit(Web|Network)Process') $(pgrep -f 'squashfs-root/usr/bin/CreateCode'); do
-              echo "== $p $(tr '\0' ' ' < "/proc/$p/cmdline" | cut -c1-120)"
-              grep -oE '/[^ ]*(webkit2gtk|javascriptcoregtk|libgtk-3|libsoup-3|libicu)[^ ]*' "/proc/$p/maps" | sort -u
-            done
-          } > "$SHOTS/procs-hostlibs.txt" 2>&1
-          win="$(DISPLAY=:99 xwininfo -root -tree | awk '/"CreateCode": \(/ {print $1; exit}')"
-          spread=n/a
-          if [ -n "$win" ]; then
-            DISPLAY=:99 import -window "$win" "$SHOTS/linux-hostlibs.png"
-            spread="$(convert "$SHOTS/linux-hostlibs.png" -gravity south -crop 100%x85%+0+0 +repage -colorspace Gray -format '%[fx:standard_deviation]' info:)"
-          fi
-          echo "host libraries only: window=${win:-none} web content spread=$spread alive=$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)" | tee "$SHOTS/hostlibs-summary.txt"
-          kill "$pid" 2>/dev/null || true
 
       - name: Stop the app and the server
         if: always()

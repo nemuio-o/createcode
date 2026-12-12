@@ -520,7 +520,7 @@ jobs:
           set -euo pipefail
           # The CLI workflow creates the draft release. Wait up to 10 minutes
           # for it to appear before uploading.
-          for _ in $(seq 1 60); do
+          for i in $(seq 1 60); do
             if gh release view "$TAG" >/dev/null 2>&1; then
               break
             fi

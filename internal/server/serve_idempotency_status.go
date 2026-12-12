@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -41,6 +42,7 @@ func (s *server) handleIdempotencyStatus(w http.ResponseWriter, r *http.Request)
 	}
 	record, err := s.ledger.IdemGet(r.Context(), s.idempotencyScope(r, path), key, time.Now().UnixMilli())
 	if err != nil {
+		log.Printf("api fault status=%d title=%q requestId=%s detail=%q", http.StatusInternalServerError, "operation status unavailable", w.Header().Get("X-Request-Id"), err.Error())
 		writeProblem(w, http.StatusInternalServerError, "operation status unavailable", "operation status could not be read")
 		return
 	}

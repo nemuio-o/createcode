@@ -38,6 +38,18 @@ CreateCode is pre-1.0. Until `1.0.0`:
   flagged for a version check (GPL-2.0-only is incompatible).
 - Legacy plans, audit logs, and mockups moved to `docs/archive/`; current
   specifications, the roadmap, and the handoff stay in `docs/`.
+- The local database (`~/.createcode/createcode.db`) now uses SQLite WAL mode,
+  so `createcode.db-wal` and `createcode.db-shm` appear next to it while the
+  server runs. To copy the database, use `createcode backup` (a consistent
+  single-file copy) instead of copying `createcode.db` alone.
+
+### Fixed
+
+- Every 30 seconds the server opened a second handle on its database to run
+  due schedules, which locked the database and made API requests fail for a
+  moment (`503 idempotency state unavailable`, `500 events unavailable`). The
+  schedule check now uses the server's own connection, and busy timeout and
+  foreign-key enforcement apply to every database connection.
 
 ### Added
 

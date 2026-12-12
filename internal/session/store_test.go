@@ -571,6 +571,12 @@ func TestSearchDocumentsIndexesSourcesAndPaginates(t *testing.T) {
 	if err := st.AppendMessages(ctx, id, []provider.Message{{Role: provider.RoleUser, Content: "Error: needle needle 東京"}}); err != nil {
 		t.Fatal(err)
 	}
+	// "oldest" orders by updated_at in milliseconds, then by id. Both writes can
+	// land in the same millisecond on a fast disk, so let the clock move on to
+	// keep the message strictly older than the log.
+	for start := time.Now().UnixMilli(); time.Now().UnixMilli() == start; {
+		time.Sleep(time.Millisecond)
+	}
 	if _, err := st.AppendEvent(ctx, id, "tool", `{"output":"needle log 東京"}`); err != nil {
 		t.Fatal(err)
 	}

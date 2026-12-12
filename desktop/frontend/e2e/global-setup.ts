@@ -6,7 +6,7 @@
 //
 // CC_E2E_ENV=<env.json> reuses an environment that is already running instead.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -15,6 +15,21 @@ function assertInsideTemp(label: string, dir: string) {
   const rel = relative(resolve(tmpdir()), resolve(dir));
   const inside = rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel));
   if (!inside) throw new Error(`Refusing to start the E2E environment: ${label} (${dir}) is outside ${tmpdir()}. Tests must never use the real user profile.`);
+}
+
+/**
+ * Copies the environment's logs next to the test results, so CI keeps the server
+ * side of a failure (the "api fault ... requestId=" lines match the problem
+ * "instance" a trace shows). Bearer and token values are masked first.
+ */
+function keepLogs(out: string, dest: string) {
+  mkdirSync(dest, { recursive: true });
+  for (const name of ["server.log", "desktop.log", "provider.jsonl"]) {
+    const from = join(out, name);
+    if (!existsSync(from)) continue;
+    const text = readFileSync(from, "utf8").replace(/(bearer\s+|token["']?\s*[=:]\s*["']?)[^\s"'&]+/gi, "$1[masked]");
+    writeFileSync(join(dest, name), text);
+  }
 }
 
 export default async function globalSetup() {
@@ -52,5 +67,6 @@ export default async function globalSetup() {
   return async () => {
     writeFileSync(join(out, "stop"), "");
     for (let i = 0; i < 100 && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
+    keepLogs(out, resolve(frontend, "test-results", "env-logs"));
   };
 }

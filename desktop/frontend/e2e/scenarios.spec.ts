@@ -6,7 +6,7 @@
 import { expect, test } from "@playwright/test";
 import { cleanUp, Findings, messageBox, openApp, press, startTask } from "./helpers.ts";
 
-test.afterEach(async ({ page }) => { await cleanUp(page); });
+test.afterEach(async ({ page }, testInfo) => { await cleanUp(page, testInfo); });
 
 test("1 decision waiting: plan approval and command approval can be decided where they appear", async ({ page }, testInfo) => {
   const f = new Findings(page, testInfo, "1-decision");

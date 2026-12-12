@@ -95,7 +95,12 @@ func Open(path string) (*Store, error) {
 	// in the DSN, which the driver applies to every new connection; set only
 	// once by migrate, a replacement connection would fail at once with
 	// SQLITE_BUSY and silently skip ON DELETE CASCADE.
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
+	//
+	// WAL keeps a commit to an append to the -wal file instead of creating,
+	// syncing and deleting a rollback journal on every write; on slow disks the
+	// rollback journal held the one connection for seconds. synchronous stays
+	// at the default (FULL), so durability does not change.
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)")
 	if err != nil {
 		return nil, err
 	}

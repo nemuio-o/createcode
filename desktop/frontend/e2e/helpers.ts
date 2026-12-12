@@ -154,10 +154,17 @@ export async function startTask(page: Page, f: Findings, mode: "Ask" | "Plan" | 
   }
 }
 
-/** Leaves no run waiting or running for the next test. */
-export async function cleanUp(page: Page) {
+/**
+ * Leaves no run waiting or running for the next test. A click that does not
+ * finish within 5 s is recorded on the test instead of holding afterEach for
+ * the whole test timeout.
+ */
+export async function cleanUp(page: Page, testInfo?: TestInfo) {
   for (const name of ["Deny", "Reject", "Stop current run"]) {
     const button = page.getByRole("button", { name, exact: true }).first();
-    if (await button.isVisible().catch(() => false)) await button.click({ force: true }).catch(() => {});
+    if (!(await button.isVisible().catch(() => false))) continue;
+    await button.click({ force: true, timeout: 5_000 }).catch((error: unknown) => {
+      testInfo?.annotations.push({ type: "cleanup-click-failed", description: `${name}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}` });
+    });
   }
 }

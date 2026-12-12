@@ -50,8 +50,11 @@ In scope:
 - The `createcode` CLI and the `createcode-server` HTTP API (`internal/server`),
   including authentication (`CREATECODE_SERVE_TOKEN`, loopback serve tokens,
   browser sessions and CSRF), approvals, sandboxing, and Workspace Trust.
-- The desktop app (Wails) on Windows, macOS, and Linux, and the web / PWA UI
-  served by `createcode serve --web`, including `tsnet` pairing and Web Push.
+- The desktop app (Wails) on Windows, macOS, and Linux, and the web UI served
+  by `createcode serve --web` in a desktop browser. The mobile PWA, `tsnet`
+  pairing, and Web Push remain in scope as experimental features in `v0.10.0`
+  (not supported and not release-tested until `v0.11.0+`, but security reports
+  are still welcome).
 - The credential store (`~/.createcode/secrets.json` and the OS keychain,
   DPAPI, or Secret Service key it relies on).
 - MCP and plugin handling (OAuth, trust prompts, command consent).

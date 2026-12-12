@@ -1,6 +1,7 @@
 type BootstrapOptions = {
   root: HTMLElement;
-  host: string;
+  /** True inside the desktop app's window (isNativeWindowLocation). */
+  native: boolean;
   loadRuntime: () => Promise<unknown>;
   render: () => void;
   reload: () => void;
@@ -17,9 +18,9 @@ type WailsRuntimeModules = {
 
 type WailsWindow = Window & { wails?: WailsRuntimeModules };
 
-export async function bootstrap({ root, host, loadRuntime, render, reload }: BootstrapOptions): Promise<boolean> {
+export async function bootstrap({ root, native, loadRuntime, render, reload }: BootstrapOptions): Promise<boolean> {
   try {
-    if (host === "wails.localhost") {
+    if (native) {
       const modules = await loadRuntime() as WailsRuntimeModules;
       const target = root.ownerDocument.defaultView as WailsWindow | null;
       if (!target || !modules || typeof modules !== "object") throw new Error("Wails runtime modules were unavailable");

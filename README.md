@@ -2,8 +2,9 @@
 
 CreateCode is an open-source coding agent that works in your local folders.
 You give it a task; it reads and edits files, runs commands, and asks you
-before anything risky. Use it from a terminal (CLI), the desktop app on
-Windows, macOS, and Linux, or a phone through the installable web app.
+before anything risky. Use it from a terminal (CLI) or the desktop app on
+Windows, macOS, and Linux. Phone access through the web UI is available but
+experimental in `v0.10.0` (see below).
 
 > **Status:** pre-1.0. `v0.10.0` is the first public release. Minor releases
 > may contain breaking changes; see the [versioning policy](CHANGELOG.md#versioning-and-breaking-changes-in-0x).
@@ -27,9 +28,10 @@ Windows, macOS, and Linux, or a phone through the installable web app.
   Google Gemini, with key rotation and fallback models.
 - **Extensible.** MCP servers (OAuth 2.1 + PKCE), skills, hooks, custom
   commands, agent definitions, and plugins with explicit trust.
-- **Approve from your phone.** `createcode serve --web` serves the UI; pair a
-  phone by QR code, optionally over Tailscale (`tsnet`), install it as a PWA,
-  and get Web Push notifications for approvals.
+- **Web UI in a desktop browser.** `createcode serve --web` serves the UI from
+  the same binary. Phone access (QR pairing, optional Tailscale `tsnet`, PWA,
+  Web Push approvals) is experimental in `v0.10.0`: not supported and not
+  release-tested.
 
 ### Design principles
 
@@ -57,7 +59,9 @@ contains:
     `CreateCode_0.10.0_windows_amd64.zip` (portable);
   - macOS: `CreateCode_0.10.0_darwin_arm64.zip` and
     `CreateCode_0.10.0_darwin_amd64.zip` (each contains `CreateCode.app`);
-  - Linux: `CreateCode_0.10.0_linux_x86_64.AppImage`;
+  - Linux: `CreateCode_0.10.0_linux_amd64.deb` (Debian, Ubuntu),
+    `CreateCode_0.10.0_linux_amd64.rpm` (Fedora, openSUSE), and
+    `CreateCode_0.10.0_linux_x86_64.AppImage`;
 - Linux packages `createcode_0.10.0_linux_amd64.deb` and
   `createcode_0.10.0_linux_amd64.rpm`;
 - `checksums.txt` (CLI archives and Linux packages) and
@@ -151,14 +155,30 @@ Windows 11).
 
 ### Linux
 
+The desktop app uses your system's GTK3 and WebKitGTK 4.1. Prefer the package
+for your distribution: the package manager installs WebKitGTK for you, and the
+app starts as `createcode-desktop` or from the application menu.
+
+```sh
+# Debian, Ubuntu 22.04 or later
+sudo apt install ./CreateCode_0.10.0_linux_amd64.deb
+
+# Fedora, openSUSE
+sudo dnf install ./CreateCode_0.10.0_linux_amd64.rpm
+```
+
+The AppImage bundles no libraries, so install WebKitGTK 4.1 first
+(`libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora). It
+also needs FUSE 2 (`libfuse2`, or `libfuse2t64` on Ubuntu 24.04) to run
+directly; without it, run it with `--appimage-extract-and-run`.
+
 ```sh
 chmod +x CreateCode_0.10.0_linux_x86_64.AppImage
 ./CreateCode_0.10.0_linux_x86_64.AppImage
 ```
 
-The release AppImage is built on Ubuntu 22.04 against GTK3 and WebKit2GTK 4.1
-(`libwebkit2gtk-4.1-0`), which most current distributions provide; a source
-build without `-tags gtk3` uses GTK4 and WebKitGTK 6.0. Credentials use the Secret
+The release build is made on Ubuntu 22.04 against GTK3 and WebKitGTK 4.1; a
+source build without `-tags gtk3` uses GTK4 and WebKitGTK 6.0. Credentials use the Secret
 Service (GNOME Keyring, KWallet) when available and an encrypted file
 otherwise.
 
@@ -204,7 +224,11 @@ model can be changed with `createcode config set base_url <url>` and
 `createcode config set model <id>`, or `CREATECODE_BASE_URL` /
 `CREATECODE_MODEL`.
 
-### Use it from a phone
+### Use the web UI in a browser
+
+`v0.10.0` supports the web UI in a desktop browser. Phone access (the same
+pages opened on a phone, with QR pairing, `tsnet`, the installable PWA, and Web
+Push) is experimental: it is not supported or release-tested until `v0.11.0+`.
 
 ```sh
 createcode serve --web                 # serves the UI and the API on loopback
@@ -249,7 +273,7 @@ you to offer those users the corresponding source code of your version.
 
 ## 日本語の概要
 
-CreateCode は、ローカルのフォルダーで動くオープンソースのコーディングエージェントです。CLI、Windows / macOS / Linux のデスクトップアプリ、スマートフォンの PWA から同じローカル API を使い、危険な操作は承認を待ちます。
+CreateCode は、ローカルのフォルダーで動くオープンソースのコーディングエージェントです。CLI と Windows / macOS / Linux のデスクトップアプリから同じローカル API を使い、危険な操作は承認を待ちます。`v0.10.0` はこの 3 デスクトップ OS を対象とし、スマートフォン（PWA・`tsnet`）は実験的位置づけで、正式対応は `v0.11.0` 以降です。
 
 - インストール: [Releases](https://github.com/nemuio-o/createcode/releases) から取得し、上記の手順で SHA-256 と `gh attestation verify` を確認してから実行してください。`0.x` のバイナリはコード署名していないため、macOS は「プライバシーとセキュリティ」の「このまま開く」、Windows は SmartScreen の「詳細情報」→「実行」で初回起動します。
 - 初期設定: `createcode provider setup` でプロバイダーと API キーを登録し、`createcode` で起動します。

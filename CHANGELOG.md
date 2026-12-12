@@ -57,9 +57,11 @@ CreateCode is pre-1.0. Until `1.0.0`:
 
 ## [0.10.0] - Unreleased (release draft)
 
-First public open-source release, for Windows, macOS, Linux, and Android /
-iOS through the installable web app. Binaries are not code-signed; every
-artifact ships with a SHA-256 checksum and a GitHub Artifact Attestation.
+First public open-source release, for Windows, macOS, and Linux (the desktop
+app, the CLI, and the web UI in a desktop browser). Android and iPhone (iOS)
+are not supported in `v0.10.0`; the installable PWA and phone pairing remain
+experimental until `v0.11.0+`. Binaries are not code-signed; every artifact
+ships with a SHA-256 checksum and a GitHub Artifact Attestation.
 
 ### Breaking
 
@@ -89,24 +91,32 @@ artifact ships with a SHA-256 checksum and a GitHub Artifact Attestation.
   (RFC 8707) and dynamic client registration (RFC 7591); full-command consent
   before a local MCP server starts; plugin trust with cross-process locking.
 - **Native desktop on three operating systems**: Windows 11 title bar and
-  Mica, macOS menu bar and traffic-light layout, Linux GTK4 header bar with an
-  automatic GPU policy for the Nvidia proprietary driver; one PTY layer
-  (ConPTY / Unix PTY) for the terminal pane.
+  Mica, macOS menu bar and traffic-light layout, a Linux GTK3 window with the
+  app menu and an automatic GPU policy for the Nvidia proprietary driver; one
+  PTY layer (ConPTY / Unix PTY) for the terminal pane.
+- **Linux desktop packages**: `createcode-desktop` `.deb` and `.rpm` that
+  depend on the system WebKitGTK 4.1, and a thin AppImage that bundles no
+  libraries and uses the system WebKitGTK 4.1.
 - **CLI**: token-by-token streaming, `/rewind`, `/tree`, `/fork`, `/retry`,
   `/timeout`, and a shared picker for agent questions.
-- **Web and mobile**: `createcode serve --web` serves the UI from the same
-  binary; QR / link pairing with single-use tokens; optional Tailscale `tsnet`
-  listener with an identity allow-list; installable PWA; Declarative Web Push
-  for approvals; SSE resume with `Last-Event-ID`; idempotent approval replies;
-  thumb-zone approval layout with two-step confirmation for destructive
-  actions.
+- **Web (desktop browser) and experimental mobile**: `createcode serve --web`
+  serves the UI from the same binary for a desktop browser. Phone access is
+  experimental in `v0.10.0`: QR / link pairing with single-use tokens, optional
+  Tailscale `tsnet` listener with an identity allow-list, installable PWA, and
+  Declarative Web Push for approvals; SSE resume with `Last-Event-ID`;
+  idempotent approval replies; thumb-zone approval layout with two-step
+  confirmation for destructive actions.
 - `createcode update` verifies the release archive SHA-256 before replacing
   the CLI and server binaries.
+- `createcode serve --help` prints usage, and `createcode serve` rejects
+  unknown flags instead of ignoring them.
 
 ### Known limitations
 
 See [KNOWN-ISSUES.md](KNOWN-ISSUES.md). Release acceptance on clean machines
-for all five platforms is tracked in `docs/createcode-v0.10.0-roadmap.md`.
+for the three desktop platforms (Windows, macOS, Linux) is tracked in
+`docs/createcode-v0.10.0-roadmap.md`. Android and iPhone are out of scope for
+`v0.10.0`.
 
 ## History before 0.10.0
 

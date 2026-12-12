@@ -1854,6 +1854,28 @@ func newRequestID() string {
 
 // Serve starts a loopback HTTP API. Build-capable prompts require a bearer
 // token (CREATECODE_TOKEN); without it only read-only (plan) prompts run.
+// serveUsageOutput is where --help writes; tests replace it.
+var serveUsageOutput io.Writer = os.Stdout
+
+const serveUsage = `Usage: createcode serve [flags]
+
+Start the local CreateCode HTTP API (default 127.0.0.1:8090).
+
+Flags:
+  --addr <host:port>           listen address (default 127.0.0.1:8090)
+  --pipe <path>                serve on a Windows named pipe instead of TCP
+  --web                        also serve the web UI on --addr (loopback only)
+  --web-root <dir>             serve the web UI from this directory
+  --tailscale                  add a tailnet HTTPS listener (implies --web)
+  --tailscale-hostname <name>  tailnet host name (default createcode)
+  --tailscale-allow <list>     tailnet identities allowed to sign in
+  --tailscale-dir <dir>        tailnet state directory
+  --watch <dir>                watch a folder for triggers (repeatable)
+  --max <n>                    maximum concurrent runs
+  --lang <en|ja>               language for server messages
+  -h, --help                   show this help
+`
+
 func Serve(args []string) error {
 	addr := "127.0.0.1:8090"
 	pipePath := ""
@@ -1947,6 +1969,13 @@ func Serve(args []string) error {
 				return fmt.Errorf("--max requires a positive integer")
 			}
 			max = n
+		case args[i] == "-h" || args[i] == "-help" || args[i] == "--help":
+			fmt.Fprint(serveUsageOutput, serveUsage)
+			return nil
+		case strings.HasPrefix(args[i], "-"):
+			// Never start a server on a flag it does not understand: a typo or
+			// an unsupported option would otherwise open the real database.
+			return fmt.Errorf("unknown serve flag %q (run `createcode serve --help`)", args[i])
 		}
 	}
 	if tailOpts.enabled {

@@ -161,16 +161,16 @@
 4. `<button>` の代わりに `<div>` を使わない。入力欄にはラベル。見出しは順に（飛ばさない）。
 5. フォーカスは `:focus-visible`。`prefers-reduced-motion: reduce` で動きを止める。`window.confirm()` は使わない。
 
-### 8-1. 5 OS 固有の適応（`v0.10.0` 基準）
+### 8-1. 3 デスクトップ OS 固有の適応（`v0.10.0` 基準）
 
-業務ワークフローとトークンは 5 OS で揃え、OS 外殻と入力習慣だけを各 HIG に合わせる。
+業務ワークフローとトークンは 3 デスクトップ OS（Windows / macOS / Linux）で揃え、OS 外殻と入力習慣だけを各 HIG に合わせる。モバイル（iPhone / Android）は `v0.10.0` では実験的で、正式対応は `v0.11.0` 以降。
 
 | OS | 外殻・クローム・入力の決まり |
 |---|---|
 | **Windows 11** | 枠なしウィンドウ＋自前の 32px タイトルバー（`--cc-titlebar-windows`）。キャプションボタンは幅 46px、閉じるのホバーは `--cc-window-close-hover`。Mica はバーだけに透かす（ページ本体は不透明）。修飾キー表記は `Ctrl+F` |
 | **macOS** | システム標準トラフィックライト（偽造禁止）。透明タイトルバー＋統合コンパクトツールバーで、バーは 38px・左 78px を空ける。グローバルメニューバー（Edit メニュー必須：無いと WKWebView で ⌘C/⌘V が効かない）。修飾キーは Command、表記は HIG の記号順 `⇧⌘F` |
 | **Linux（GTK4）** | GTK4 Header Bar（`LinuxMenuStylePrimaryMenu`）がタイトル・窓ボタン・主メニューを持ち、アプリ内のバーは 40px のツールバー（アプリ名なし・ドラッグなし）。`F10` で主メニューを開くのは Wails beta.30 が `gtk_menu_button_set_primary` を設定しないため未対応（KNOWN-ISSUES）。修飾キー表記は `Ctrl+F` |
-| **iPhone / Android** | `viewport-fit=cover` と `env(safe-area-inset-*)` を全画面に適用。仮想キーボード展開時は `visualViewport`（または `@capacitor/keyboard`）で入力欄と判断の欄を隠さない。タッチ目標最小 44×44px、破壊操作は 2 段階/スワイプ確認 |
+| **iPhone / Android（`v0.11.0+`・`v0.10.0` では実験的）** | `viewport-fit=cover` と `env(safe-area-inset-*)` を全画面に適用。仮想キーボード展開時は `visualViewport`（または `@capacitor/keyboard`）で入力欄と判断の欄を隠さない。タッチ目標最小 44×44px、破壊操作は 2 段階/スワイプ確認。`v0.10.0` は未対応・リリース検証なし・実機受け入れなし |
 
 ## 9. 進め方と確かめ方
 
@@ -200,4 +200,4 @@
 ## 11. 決定済み更新と今後の追補
 
 - **Home**：H1〜H9（[H1 仕様書](docs/createcode-home-widget-spec-2026-12.md)）は `design/f2-review` 時点で実装済み。F3 整合で Home の確定トークン・棚詰め規則を本章または 2 章へ反映する。
-- **モバイルネイティブ（Capacitor v9）**：Phase 4 着手時に、通知アクション・触覚・キーボード追従の細則を 8-1 へ追記する。
+- **モバイルネイティブ（Capacitor v9）**：`v0.11.0+` 着手時に、通知アクション・触覚・キーボード追従の細則を 8-1 へ追記する。

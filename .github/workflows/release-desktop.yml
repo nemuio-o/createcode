@@ -219,7 +219,27 @@ jobs:
         run: |
           set -euo pipefail
           bash packaging/linux/build-appimage.sh "$PWD"
-          sha256sum "CreateCode_${VERSION}_linux_x86_64.AppImage" \
+
+      - name: Build deb and rpm packages (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Pinned nFPM, verified through the Go checksum database. nFPM needs a
+          # newer Go than desktop/go.mod pins, so fetch that toolchain for this
+          # one install (also checksum-verified).
+          GOTOOLCHAIN=go1.27.4 go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1
+          nfpm="$(go env GOPATH)/bin/nfpm"
+          "$nfpm" package -f packaging/linux/nfpm-desktop.yaml -p deb \
+            -t "CreateCode_${VERSION}_linux_amd64.deb"
+          "$nfpm" package -f packaging/linux/nfpm-desktop.yaml -p rpm \
+            -t "CreateCode_${VERSION}_linux_amd64.rpm"
+          sha256sum \
+            "CreateCode_${VERSION}_linux_x86_64.AppImage" \
+            "CreateCode_${VERSION}_linux_amd64.deb" \
+            "CreateCode_${VERSION}_linux_amd64.rpm" \
             > desktop-linux-x86_64.sha256
 
       - name: Upload desktop artifacts
@@ -230,6 +250,229 @@ jobs:
             CreateCode_*
             desktop-*.sha256
           if-no-files-found: error
+          retention-days: 7
+
+  # Launch the packaged app on clean macOS and Linux runners, next to a local
+  # `createcode serve`, and keep a screenshot of the first window. This is the
+  # automated launch check for the two desktop OSes the maintainers do not test
+  # on real hardware. It does not cover the Gatekeeper first-launch dialog; the
+  # quarantine assessment is printed for reference only. The publish job does
+  # not wait for it, so a runner display problem cannot block a release.
+  smoke:
+    name: Launch smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: darwin-arm64
+            os: macos-latest
+          - name: darwin-amd64
+            os: macos-15-intel
+          - name: linux-x86_64
+            os: ubuntu-24.04
+    env:
+      SMOKE_HOME: ${{ github.workspace }}/smoke-home
+      SHOTS: ${{ github.workspace }}/smoke-shots
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-${{ matrix.name }}
+          path: artifact
+
+      - name: Verify the artifact checksum
+        working-directory: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          for sums in ./*.sha256; do
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum -c "$sums"
+            else
+              shasum -a 256 -c "$sums"
+            fi
+          done
+
+      - name: Install display and runtime packages (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          # The AppImage is thin and uses the host's GTK3 / WebKitGTK 4.1. The
+          # deb package installs the same dependency itself.
+          sudo apt-get install -y xvfb openbox imagemagick x11-utils dbus-x11 libwebkit2gtk-4.1-0
+
+      - name: Start createcode serve
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$SMOKE_HOME" "$SHOTS"
+          go build -trimpath -o "$RUNNER_TEMP/createcode" ./cmd/createcode
+          HOME="$SMOKE_HOME" nohup "$RUNNER_TEMP/createcode" serve > "$RUNNER_TEMP/serve.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/serve.pid"
+          for _ in $(seq 1 60); do
+            if [ -s "$SMOKE_HOME/.createcode/serve-token" ] &&
+              curl -fsS -o /dev/null -H "Authorization: Bearer $(cat "$SMOKE_HOME/.createcode/serve-token")" http://127.0.0.1:8090/health; then
+              echo "server is ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "createcode serve did not become ready" >&2
+          cat "$RUNNER_TEMP/serve.log" >&2
+          exit 1
+
+      - name: Launch the AppImage and the deb package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          Xvfb :99 -screen 0 1920x1200x24 > "$SHOTS/xvfb.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/xvfb.pid"
+          sleep 2
+          # A real desktop has a window manager that places and decorates the
+          # window; without one GTK puts it partly off screen.
+          DISPLAY=:99 openbox > "$SHOTS/wm.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/wm.pid"
+          sleep 1
+
+          # Start one build of the app, wait, and judge the web content (not the
+          # GTK frame and menu) by cropping the window below its menu bar.
+          launch_and_check() {
+            local label="$1"; shift
+            # A desktop session always has a D-Bus session bus; the tray icon
+            # and GTK portals need one, so give the app its own.
+            DISPLAY=:99 HOME="$SMOKE_HOME" APPIMAGE_EXTRACT_AND_RUN=1 \
+              CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
+              nohup dbus-run-session -- "$@" > "$SHOTS/app-$label.log" 2>&1 &
+            local app_pid=$!
+            echo "$app_pid" > "$RUNNER_TEMP/app.pid"
+            sleep 40
+            if ! kill -0 "$app_pid" 2>/dev/null; then
+              echo "$label: the desktop app exited during startup" >&2
+              cat "$SHOTS/app-$label.log" >&2
+              return 1
+            fi
+            DISPLAY=:99 xwininfo -root -tree > "$SHOTS/windows-$label.txt" 2>&1 || true
+            DISPLAY=:99 import -window root "$SHOTS/linux-$label.png"
+            local win
+            win="$(awk '/"CreateCode": \(/ {print $1; exit}' "$SHOTS/windows-$label.txt")"
+            if [ -z "$win" ]; then
+              echo "$label: no CreateCode window was mapped" >&2
+              cat "$SHOTS/app-$label.log" >&2
+              return 1
+            fi
+            DISPLAY=:99 import -window "$win" "$RUNNER_TEMP/window.png"
+            local spread
+            spread="$(convert "$RUNNER_TEMP/window.png" -gravity south -crop 100%x85%+0+0 +repage \
+              -colorspace Gray -format '%[fx:standard_deviation]' info:)"
+            echo "$label: web content grey-level spread $spread"
+            kill "$app_pid" 2>/dev/null || true
+            pkill -f 'WebKit(Web|Network)Process' || true
+            sleep 3
+            if awk -v s="$spread" 'BEGIN { exit !(s < 0.02) }'; then
+              echo "$label: the web content is blank; the page did not render" >&2
+              cat "$SHOTS/app-$label.log" >&2
+              return 1
+            fi
+          }
+
+          appimage="$(find artifact -maxdepth 1 -name 'CreateCode_*.AppImage' | head -n 1)"
+          chmod +x "$appimage"
+          launch_and_check appimage "$appimage"
+
+          # The deb must pull in its own dependencies and start from PATH.
+          deb="$(realpath "$(find artifact -maxdepth 1 -name 'CreateCode_*_linux_amd64.deb' | head -n 1)")"
+          sudo apt-get install -y "$deb"
+          dpkg -L createcode-desktop > "$SHOTS/deb-files.txt"
+          launch_and_check deb createcode-desktop
+
+      # Install each package on clean distribution images: the package manager
+      # must resolve the WebKitGTK dependency itself, and the installed binary
+      # must link. (The rpm cannot be launched on this Ubuntu runner.)
+      - name: Install the packages on clean distributions (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb_file="$(find artifact -maxdepth 1 -name 'CreateCode_*_linux_amd64.deb' -printf '%f\n' | head -n 1)"
+          for image in ubuntu:24.04 ubuntu:22.04 debian:12; do
+            docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/artifact:/artifact:ro" "$image" bash -euo pipefail -c "
+              apt-get update > /dev/null
+              apt-get install -y /artifact/$deb_file > /tmp/apt.log 2>&1 || { cat /tmp/apt.log; exit 1; }
+              if ldd /usr/bin/createcode-desktop | grep 'not found'; then exit 1; fi
+              echo 'deb installs and links on $image'
+            " | tee -a "$SHOTS/packages.txt"
+          done
+          rpm_file="$(find artifact -maxdepth 1 -name 'CreateCode_*_linux_amd64.rpm' -printf '%f\n' | head -n 1)"
+          docker run --rm -v "$PWD/artifact:/artifact:ro" fedora:42 bash -euo pipefail -c "
+            dnf install -y /artifact/$rpm_file > /tmp/dnf.log 2>&1 || { cat /tmp/dnf.log; exit 1; }
+            rpm -ql createcode-desktop
+            if ldd /usr/bin/createcode-desktop | grep 'not found'; then exit 1; fi
+            echo 'rpm installs and links on Fedora'
+          " | tee -a "$SHOTS/packages.txt"
+
+      - name: Launch the app and take a screenshot (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          archive="$(find artifact -maxdepth 1 -name 'CreateCode_*.zip' | head -n 1)"
+          mkdir -p app
+          ditto -x -k "$archive" app
+          # Reference only: how Gatekeeper rates the unsigned bundle once it
+          # carries the quarantine flag a browser download would add.
+          cp -R app/CreateCode.app "$RUNNER_TEMP/Quarantined.app"
+          xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$RUNNER_TEMP/Quarantined.app"
+          spctl --assess --type execute -vv "$RUNNER_TEMP/Quarantined.app" 2>&1 | tee "$SHOTS/gatekeeper.txt" || true
+          HOME="$SMOKE_HOME" nohup app/CreateCode.app/Contents/MacOS/CreateCode > "$SHOTS/app.log" 2>&1 &
+          app_pid=$!
+          echo "$app_pid" > "$RUNNER_TEMP/app.pid"
+          sleep 25
+          if ! kill -0 "$app_pid" 2>/dev/null; then
+            echo "the desktop app exited during startup" >&2
+            cat "$SHOTS/app.log" >&2
+            exit 1
+          fi
+          screencapture -x "$SHOTS/$NAME.png"
+          size="$(stat -f %z "$SHOTS/$NAME.png")"
+          echo "screenshot size: $size bytes"
+          if [ "$size" -lt 50000 ]; then
+            echo "the screenshot is too small to contain the app window" >&2
+            exit 1
+          fi
+
+      - name: Stop the app and the server
+        if: always()
+        shell: bash
+        run: |
+          for f in app.pid serve.pid wm.pid xvfb.pid; do
+            if [ -f "$RUNNER_TEMP/$f" ]; then
+              kill "$(cat "$RUNNER_TEMP/$f")" 2>/dev/null || true
+            fi
+          done
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-${{ matrix.name }}
+          path: smoke-shots
+          if-no-files-found: warn
           retention-days: 7
 
   publish:

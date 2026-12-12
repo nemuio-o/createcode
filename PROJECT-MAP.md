@@ -36,11 +36,11 @@
 - **外部定義の互換読み込み**: `.mcp.json`（Claude project）、`.claude/{plugins,commands,hooks}`、`.opencode/*`、`.createcode/mcp.json`。
 - **Trust ストア**: `os.UserConfigDir()/createcode/trust/<sha256(canonicalRoot)[:16]>/` に `mcp-trust.json` / `plugin-trust.json` を配置。allowlist は**定義の digest に束縛**され、変更時は `PUT /api/v1/mcp` が `409`（`problem+json`）を返す。非 native source の `enabled` 変更は現在 `400`（`trusted` のみ変更可）。
 
-## 4. `v0.10.0` 5 OS 展開で新設・置換する境界
+## 4. `v0.10.0` 3 OS 展開で新設・置換する境界
 
 | 領域 | 現状 | `v0.10.0` ターゲット境界 |
 |---|---|---|
 | **資格情報ストア** | Windows DPAPI 固定 | `SecretStore` 抽象化（KEK 32B のみ OS ストア：macOS `keybase/go-keychain` / Windows DPAPI / Linux Secret Service＋暗号化フォールバック） |
 | **内蔵端末 PTY** | Windows 中心 | `aymanbagabas/go-pty` による Unix PTY + Windows ConPTY 統一 |
-| **Web / モバイル配信** | `desktop -browser-dev`（127.0.0.1 限定） | `internal/server` の `createcode serve --web` 統合配信 ＋ `tailscale.com/tsnet`（`ListenTLS` + `WhoIs` + QR ペアリング） |
-| **iOS / Android ネイティブ** | `v0.10.0` 対象外（PWA で提供） | `v0.11.0+` で `mobile/` に Capacitor v9 薄膜シェルを追加予定（`desktop/frontend/dist` を内包し UI 二重管理を禁止） |
+| **Web / モバイル配信** | `desktop -browser-dev`（127.0.0.1 限定） | `internal/server` の `createcode serve --web` 統合配信（デスクトップブラウザは `v0.10.0` 対象）。`tailscale.com/tsnet`（`ListenTLS` + `WhoIs` + QR ペアリング）は `v0.10.0` では実験的・未対応・リリース検証なし |
+| **iOS / Android ネイティブ** | `v0.10.0` 対象外 | `v0.10.0` では実験的（未対応・リリース検証なし）。`v0.11.0+` で `mobile/` に Capacitor v9 薄膜シェルを追加予定（`desktop/frontend/dist` を内包し UI 二重管理を禁止） |

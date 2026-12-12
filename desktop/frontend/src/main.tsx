@@ -2,7 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { bootstrap } from "./startup";
-import { applyPlatformAttributes, platformInfo } from "./features/app/platform";
+import { applyPlatformAttributes, isNativeWindowLocation, platformInfo } from "./features/app/platform";
 import { watchInstallPrompt } from "./features/app/pwa";
 import "./tokens.css";
 import "./styles.css";
@@ -34,7 +34,7 @@ watchInstallPrompt();
 
 void bootstrap({
   root: document.getElementById("root")!,
-  host: window.location.hostname,
+  native: isNativeWindowLocation(window.location),
   loadRuntime: () => import(/* @vite-ignore */ runtimeModule),
   reload: () => window.location.reload(),
   render: () => {

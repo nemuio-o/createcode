@@ -3,6 +3,8 @@
 Claude Code および他のコーディングエージェントが現在の作業を引き継ぐための最新ブリーフ。
 旧版 [`createcode-handoff-2026-11.md`](archive/createcode-handoff-2026-11.md)（`fix/createcode-recovery-safety` / `c58d722`）を置き換える正本。
 
+> **2026-12-11 決定（スコープ縮小）**: `v0.10.0` の対象を Android / iPhone（iOS）を含む 5 OS から **Windows / macOS / Linux の 3 デスクトップ OS** へ縮小した。対象はデスクトップアプリ（Wails）・CLI・`createcode serve --web` のデスクトップブラウザ UI。モバイル関連コード（`serve --web` ペアリング・Tailscale `tsnet`・PWA・Web Push）はコードベースに残すが、`v0.10.0` では**実験的**（未対応・リリース検証なし・実機受け入れなし）。正式なモバイル対応（PWA 堅牢化・Capacitor ネイティブシェル）は `v0.11.0` 以降。`v0.10.0` の実機受け入れは Windows を実機、macOS / Linux を GitHub Actions ランナーの起動・スクリーンショットスモークジョブで行う（未署名 macOS の Gatekeeper 初回起動フローはこのジョブの対象外）。これ以降の記述は決定時点の履歴として残す。
+
 - **対象ツリー**: `C:\src\createcode\.claude\worktrees\auto-skill-selection-02a954`
 - **ブランチ / コミット**: Phase 0（PR #143）・Phase 1 Part 1（PR #144、`phase1/workspace-trust`）は `master` へマージ済み。Phase 1 Part 2（PR #145、`phase1/sandbox-mcp-control`）も `master` へマージ済み。Phase 1 Part 3（PR #146）・Part 4（PR #147）も `master` へマージ済み（Phase 1 完了）。Phase 2 Part 1（資格情報ストア刷新＋PTY 統一、PR #148）も `master` へマージ済み。Phase 2 Part 2（PR #149、`phase2/desktop-3os-cli`）も `master` へマージ済み（Phase 2 完了）。Phase 3 Part 1（Web 統合配信＋`tsnet`＋QR ペアリング）は `phase3/web-serve-tsnet`（`origin/master` @ `3fbf29d` から分岐）で PR 作成、`master` へのマージは利用者の承認待ち。
 - **目標**: Linux / Windows / macOS / Android / iPhone の 5 OS で既製品レベル以上の UX を備えた OSS 初回リリース **`v0.10.0`**（詳細工程：[`docs/createcode-v0.10.0-roadmap.md`](createcode-v0.10.0-roadmap.md)）

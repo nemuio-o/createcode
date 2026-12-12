@@ -87,9 +87,20 @@ export function shortcutLabel(shortcut: string, platform: Platform): string {
 
 export type PlatformInfo = { platform: Platform; chrome: Chrome; input: Platform };
 
-export function resolvePlatformInfo(win: { location?: { hostname?: string; search?: string }; navigator?: NavigatorLike } | undefined): PlatformInfo {
+type LocationLike = { protocol?: string; hostname?: string; search?: string };
+
+/**
+ * True inside the desktop app's own window. Wails serves the page from
+ * http://wails.localhost on Windows and from wails://localhost on macOS and
+ * Linux, so both forms count.
+ */
+export function isNativeWindowLocation(location: LocationLike | undefined): boolean {
+  return location?.protocol === "wails:" || location?.hostname === "wails.localhost";
+}
+
+export function resolvePlatformInfo(win: { location?: LocationLike; navigator?: NavigatorLike } | undefined): PlatformInfo {
   const platform = detectPlatform(win?.navigator);
-  const native = win?.location?.hostname === "wails.localhost";
+  const native = isNativeWindowLocation(win?.location);
   let override: string | null = null;
   try {
     override = new URLSearchParams(win?.location?.search ?? "").get("chrome");

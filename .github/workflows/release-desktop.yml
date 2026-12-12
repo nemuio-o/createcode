@@ -322,7 +322,7 @@ jobs:
           go build -trimpath -o "$RUNNER_TEMP/createcode" ./cmd/createcode
           HOME="$SMOKE_HOME" nohup "$RUNNER_TEMP/createcode" serve > "$RUNNER_TEMP/serve.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/serve.pid"
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if [ -s "$SMOKE_HOME/.createcode/serve-token" ] &&
               curl -fsS -o /dev/null -H "Authorization: Bearer $(cat "$SMOKE_HOME/.createcode/serve-token")" http://127.0.0.1:8090/health; then
               echo "server is ready"
@@ -520,7 +520,7 @@ jobs:
           set -euo pipefail
           # The CLI workflow creates the draft release. Wait up to 10 minutes
           # for it to appear before uploading.
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if gh release view "$TAG" >/dev/null 2>&1; then
               break
             fi

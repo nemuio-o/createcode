@@ -227,8 +227,10 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          # Pinned nFPM, verified through the Go checksum database.
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1
+          # Pinned nFPM, verified through the Go checksum database. nFPM needs a
+          # newer Go than desktop/go.mod pins, so fetch that toolchain for this
+          # one install (also checksum-verified).
+          GOTOOLCHAIN=go1.27.4 go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1
           nfpm="$(go env GOPATH)/bin/nfpm"
           "$nfpm" package -f packaging/linux/nfpm-desktop.yaml -p deb \
             -t "CreateCode_${VERSION}_linux_amd64.deb"

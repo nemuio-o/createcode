@@ -206,6 +206,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
+          # TEMPORARY experiment: drop crossorigin from the entry HTML.
+          sed -i 's/ crossorigin//g' frontend/dist/index.html
+          grep -n "assets/" frontend/dist/index.html
           go build -tags gtk3 -trimpath -ldflags "-s -w" -o dist/CreateCode .
 
       - name: Build AppImage (Linux)

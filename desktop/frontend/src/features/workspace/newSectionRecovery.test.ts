@@ -493,3 +493,46 @@ test("failed and corrupt secure recovery reads reject instead of appearing as em
     await assert.rejects(listNewSectionRecovery("server-scope"), /identity is invalid/);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("a status lookup that hits a brief server fault is retried before the outcome is unknown", async () => {
+  const initial = section("s1", "pending:s1", "original");
+  let lookups = 0;
+  const waits: number[] = [];
+  const result = await submitNewSectionSafely(initial, {
+    render: async () => "original",
+    createSession: async () => { throw Object.assign(new Error("request failed"), { status: 500 }); },
+    sendPrompt: async () => {},
+    status: async () => {
+      lookups++;
+      if (lookups < 3) throw Object.assign(new Error("operation status unavailable"), { status: 500 });
+      return { state: "response-stored" as const, httpStatus: 201, id: "session-1", cwd: "/managed/s1" };
+    },
+    persist: async () => {},
+    remove: async () => {},
+    newKey: () => "create-key",
+    now: () => "2026-10-18T00:00:00.000Z",
+    sleep: async (ms) => { waits.push(ms); },
+  });
+  assert.equal(result.state, "submitted");
+  assert.equal(lookups, 3);
+  assert.deepEqual(waits, [500, 1500]);
+});
+
+test("a status lookup rejected with a client error is not retried", async () => {
+  const initial = section("s1", "pending:s1", "original");
+  let lookups = 0;
+  const result = await submitNewSectionSafely(initial, {
+    render: async () => "original",
+    createSession: async () => { throw new Error("response lost"); },
+    sendPrompt: async () => {},
+    status: async () => { lookups++; throw Object.assign(new Error("forbidden"), { status: 403 }); },
+    persist: async () => {},
+    remove: async () => {},
+    newKey: () => "create-key",
+    now: () => "2026-10-18T00:00:00.000Z",
+    sleep: async () => {},
+  });
+  assert.equal(result.state, "unknown");
+  assert.equal(result.record.phase, "needs-verification");
+  assert.equal(lookups, 1);
+});

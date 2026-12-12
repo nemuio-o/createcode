@@ -79,6 +79,7 @@ import NotificationsPopover from "./features/home/NotificationsPopover";
 import AwaySummary from "./features/app/AwaySummary";
 import QuickSwitcher from "./features/app/QuickSwitcherDialog";
 import ZoomIndicator from "./features/app/ZoomIndicator";
+import { createStreamReopener, retryTransient } from "./features/app/transientRetry";
 import { NotificationSettings, useDesktopNotifications, useNotificationsPrefs } from "./features/app/Notifications";
 import { applyZoom, loadZoom, saveZoom, snapZoom, ZOOM_DEFAULT, zoomIn, zoomOut } from "./features/app/zoom";
 import SidebarSessions from "./features/home/SidebarSessions";
@@ -1548,15 +1549,24 @@ export default function App() {
       const next = new EventSource(Object.keys(params).length ? `/desktop-api/events${query(params)}` : "/desktop-api/events");
       next.onopen = () => {
         eventReconnectAttempts.current = 0;
+        reopener.reset();
         synchronizeAfterConnect();
       };
       next.onerror = () => {
         if (epoch !== connectionEpoch.current) return;
         if (next.readyState !== EventSource.OPEN) setStream("reconnecting");
+        // An HTTP error answer (a 500 during a brief server fault) closes the
+        // stream for good: the browser retries natively only while it is
+        // CONNECTING. Reopen it ourselves, resuming from the last event id.
+        if (next.readyState === EventSource.CLOSED && next === source) reopener.schedule();
       };
       streamTypes.forEach((type) => next.addEventListener(type, track));
       return next;
     };
+    const reopener = createStreamReopener(() => {
+      if (epoch !== connectionEpoch.current || source.readyState !== EventSource.CLOSED) return;
+      source = open();
+    });
     let source = open();
     const onVisibility = () => {
       if (epoch !== connectionEpoch.current) return;
@@ -1570,6 +1580,7 @@ export default function App() {
       // is replaced; the pending-approval snapshot runs in parallel so a
       // decision waiting on the server is on screen before the replay lands.
       if (source.readyState !== EventSource.OPEN || away > 15_000) {
+        reopener.cancel();
         source.close();
         setStream("reconnecting");
         source = open();
@@ -1583,6 +1594,7 @@ export default function App() {
       clearTimeout(historyDebounce);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pageshow", onVisibility);
+      reopener.stop();
       source.close();
     };
   }, [conn.connected, conn.baseURL, connectionVersion, activeSessionId, refreshRunState, refreshNotifications]);
@@ -1731,12 +1743,14 @@ export default function App() {
     if (!conn.connected || sessionID === "home") return;
     const epoch = ++requestEpoch.current;
     try {
-      const [m, history] = await Promise.all([
+      // A brief server fault (5xx or no answer) is retried a few times before
+      // the conversation is marked as failed to load.
+      const [m, history] = await retryTransient(() => Promise.all([
         items<StoredMessage>(`/sessions/${encodeURIComponent(sessionID)}/messages`),
         loadEventHistory(sessionID, async (since, limit) => json<{ items: EventRow[] | null }>(
           "/events/history" + query({ session: sessionID, since: String(since), limit: String(limit) }),
         )),
-      ]);
+      ]), { shouldContinue: () => epoch === requestEpoch.current && activeSessionRef.current === sessionID });
       if (epoch !== requestEpoch.current || activeSessionRef.current !== sessionID) return;
       // Streamed tokens and diffs re-render the whole conversation; as a
       // transition that render yields to typing, scrolling and clicks.

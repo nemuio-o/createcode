@@ -1,6 +1,7 @@
 import { deleteRecoveryDraft, listRecoveryDrafts, saveRecoveryDraft } from "./draftRecovery";
 import { goalPlanError, goalPlanRequest, normalizeGoalPlan } from "./goalPlan";
 import type { GoalPlanDraft } from "./goalPlan";
+import { retryTransient } from "../app/transientRetry";
 
 export const NEW_SECTION_IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 export type NewSectionAttachment =
@@ -120,7 +121,15 @@ export type NewSectionSubmitOps = {
   remove(record: NewSectionRecovery): Promise<void>;
   newKey(): string;
   now(): string;
+  /** Wait between status retries; tests pass an immediate one. */
+  sleep?(ms: number): Promise<void>;
 };
+
+// The status lookup only reads; a brief server fault (5xx or no answer) is
+// retried before the outcome is reported as unverifiable.
+function statusWithRetry(ops: NewSectionSubmitOps, operation: "create-session" | "prompt", key: string) {
+  return retryTransient(() => ops.status(operation, key), ops.sleep ? { sleep: (ms) => ops.sleep!(ms) } : {});
+}
 
 function successful(status: NewSectionOperationStatus) {
   return status.state === "response-stored" && status.httpStatus !== undefined && status.httpStatus >= 200 && status.httpStatus < 300;
@@ -174,7 +183,7 @@ export async function submitNewSectionSafely(record: NewSectionRecovery, ops: Ne
     const createDiagnostic = diagnosticForError(createError, "session-create", ops.now());
     if (!newSectionOutcomeExpired(creating.createRequest!.startedAt, Date.parse(ops.now()))) {
       try {
-        const status = await ops.status("create-session", creating.createRequest!.key);
+        const status = await statusWithRetry(ops, "create-session", creating.createRequest!.key);
         if (successful(status) && status.id && status.cwd) createdSession = { id: status.id, cwd: status.cwd };
         else if (status.state === "not-accepted") {
           const statusDiagnostic: NewSectionDiagnostic = { stage: "create-status", outcome: "not-accepted", at: ops.now(), ...(status.requestId && /^[a-zA-Z0-9-]{1,64}$/.test(status.requestId) ? { requestId: status.requestId } : {}) };
@@ -212,7 +221,7 @@ export async function submitNewSectionSafely(record: NewSectionRecovery, ops: Ne
   }
   if (!createdSession && !newSectionOutcomeExpired(creating.createRequest!.startedAt, Date.parse(ops.now()))) {
     try {
-      const status = await ops.status("create-session", creating.createRequest!.key);
+      const status = await statusWithRetry(ops, "create-session", creating.createRequest!.key);
       if (successful(status) && status.id && status.cwd) createdSession = { id: status.id, cwd: status.cwd };
     } catch {}
   }
@@ -242,7 +251,7 @@ export async function sendNewSectionFirstPrompt(record: NewSectionRecovery, ops:
   } catch {
     if (!newSectionOutcomeExpired(sending.firstPrompt!.startedAt, Date.parse(ops.now()))) {
       try {
-        if (successful(await ops.status("prompt", prepared.key))) {
+        if (successful(await statusWithRetry(ops, "prompt", prepared.key))) {
           await ops.remove(sending);
           return { state: "submitted", record: sending, sessionId: prepared.sessionId };
         }

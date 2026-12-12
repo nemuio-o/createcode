@@ -394,6 +394,52 @@ jobs:
             exit 1
           fi
 
+      # Diagnostic: does the AppImage's bundled WebKitGTK (from the build host)
+      # clash with the host's WebKit helper processes? Run the same binary once
+      # more with only the host libraries and record what each process maps.
+      - name: Compare bundled and host libraries (Linux)
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -uo pipefail
+          {
+            for p in $(pgrep -f 'WebKit(Web|Network)Process') $(pgrep -f 'appimage_extracted|AppRun'); do
+              echo "== $p $(tr '\0' ' ' < "/proc/$p/cmdline" | cut -c1-120)"
+              grep -oE '/[^ ]*(webkit2gtk|javascriptcoregtk|libgtk-3|libsoup-3|libicu)[^ ]*' "/proc/$p/maps" | sort -u
+            done
+          } > "$SHOTS/procs-appimage.txt" 2>&1
+          if [ -f "$RUNNER_TEMP/app.pid" ]; then kill "$(cat "$RUNNER_TEMP/app.pid")" 2>/dev/null || true; fi
+          pkill -f 'WebKit(Web|Network)Process' || true
+          sleep 3
+          appimage="$(realpath "$(find artifact -maxdepth 1 -name 'CreateCode_*.AppImage' | head -n 1)")"
+          (cd "$RUNNER_TEMP" && "$appimage" --appimage-extract > /dev/null)
+          sq="$RUNNER_TEMP/squashfs-root"
+          {
+            echo "== bundled usr/lib"; ls "$sq/usr/lib" 2>&1
+            echo "== runpath"; readelf -d "$sq/usr/bin/CreateCode" | grep -iE 'rpath|runpath'
+            echo "== host webkit"; dpkg -s libwebkit2gtk-4.1-0 | grep -E '^Version'
+          } > "$SHOTS/bundle.txt" 2>&1
+          mv "$sq/usr/lib" "$sq/usr/lib.off"
+          ldd "$sq/usr/bin/CreateCode" | grep 'not found' >> "$SHOTS/bundle.txt" || true
+          DISPLAY=:99 HOME="$SMOKE_HOME" CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
+            nohup dbus-run-session -- "$sq/usr/bin/CreateCode" > "$SHOTS/app-hostlibs.log" 2>&1 &
+          pid=$!
+          sleep 40
+          {
+            for p in $(pgrep -f 'WebKit(Web|Network)Process') $(pgrep -f 'squashfs-root/usr/bin/CreateCode'); do
+              echo "== $p $(tr '\0' ' ' < "/proc/$p/cmdline" | cut -c1-120)"
+              grep -oE '/[^ ]*(webkit2gtk|javascriptcoregtk|libgtk-3|libsoup-3|libicu)[^ ]*' "/proc/$p/maps" | sort -u
+            done
+          } > "$SHOTS/procs-hostlibs.txt" 2>&1
+          win="$(DISPLAY=:99 xwininfo -root -tree | awk '/"CreateCode": \(/ {print $1; exit}')"
+          spread=n/a
+          if [ -n "$win" ]; then
+            DISPLAY=:99 import -window "$win" "$SHOTS/linux-hostlibs.png"
+            spread="$(convert "$SHOTS/linux-hostlibs.png" -gravity south -crop 100%x85%+0+0 +repage -colorspace Gray -format '%[fx:standard_deviation]' info:)"
+          fi
+          echo "host libraries only: window=${win:-none} web content spread=$spread alive=$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)" | tee "$SHOTS/hostlibs-summary.txt"
+          kill "$pid" 2>/dev/null || true
+
       - name: Stop the app and the server
         if: always()
         shell: bash

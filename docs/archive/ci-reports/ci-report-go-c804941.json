@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "startedAtUtc": "2026-10-24T12:06:31Z",
+  "finishedAtUtc": "2026-10-24T12:18:33Z",
+  "commit": "c804941556862877df56bea51e215da62a6506a9",
+  "dirty": true,
+  "result": "passed",
+  "jobs": [
+    {
+      "id": "go",
+      "status": "passed",
+      "startedAtUtc": "2026-10-24T12:06:31Z",
+      "finishedAtUtc": "2026-10-24T12:18:33Z",
+      "seconds": 721.933,
+      "steps": [
+        {
+          "name": "gofmt",
+          "command": "gofmt -l .",
+          "exitCode": 0,
+          "seconds": 6.094,
+          "skipped": false
+        },
+        {
+          "name": "build",
+          "command": "go build ./...",
+          "exitCode": 0,
+          "seconds": 3.331,
+          "skipped": false
+        },
+        {
+          "name": "vet",
+          "command": "go vet ./...",
+          "exitCode": 0,
+          "seconds": 2.539,
+          "skipped": false
+        },
+        {
+          "name": "test",
+          "command": "go test -count=1 ./...",
+          "exitCode": 0,
+          "seconds": 195.651,
+          "skipped": false
+        },
+        {
+          "name": "test-race",
+          "command": "go test -race -count=1 ./...",
+          "exitCode": 0,
+          "seconds": 514.28,
+          "skipped": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,491 @@
+name: release-desktop
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-amd64
+            os: windows-latest
+            arch: amd64
+            goarch: amd64
+          - name: darwin-arm64
+            os: macos-latest
+            arch: arm64
+            goarch: arm64
+          - name: darwin-amd64
+            os: macos-15-intel
+            arch: amd64
+            goarch: amd64
+          - name: linux-x86_64
+            os: ubuntu-22.04
+            arch: x86_64
+            goarch: amd64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          cache: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            version="${REF_NAME#v}"
+          else
+            version="0.0.0-snapshot"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build embedded frontend
+        working-directory: desktop/frontend
+        shell: bash
+        run: npm ci && npm run build
+
+      - name: Build desktop app (Windows)
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/CreateCode.exe .
+
+      - name: Package portable zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item desktop/dist/CreateCode.exe out/
+          Copy-Item LICENSE out/
+          Copy-Item README.md out/
+          Compress-Archive -Path out/* -DestinationPath "CreateCode_${env:VERSION}_windows_amd64_portable.zip" -Force
+
+      - name: Install NSIS (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --version=3.13.0 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Build NSIS installer (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if command -v makensis >/dev/null 2>&1; then
+            MAKENSIS="$(command -v makensis)"
+          elif [ -x "/c/Program Files (x86)/NSIS/makensis.exe" ]; then
+            MAKENSIS="/c/Program Files (x86)/NSIS/makensis.exe"
+          else
+            echo "makensis (NSIS) was not found on this runner; cannot build the installer" >&2
+            exit 1
+          fi
+          MSYS_NO_PATHCONV=1 "$MAKENSIS" /VERSION
+          srcdir="$(cygpath -w "$PWD")"
+          outdir="$(cygpath -w "$PWD")"
+          MSYS_NO_PATHCONV=1 "$MAKENSIS" \
+            -DVERSION="$VERSION" \
+            -DSRCDIR="$srcdir" \
+            -DOUTDIR="$outdir" \
+            packaging/windows/createcode.nsi
+
+      - name: Write Windows checksums
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          sha256sum \
+            "CreateCode_${VERSION}_windows_amd64_portable.zip" \
+            "CreateCode_${VERSION}_windows_amd64_setup.exe" \
+            > desktop-windows-amd64.sha256
+
+      - name: Assemble app bundle (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GOARCH_VALUE: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          rm -rf CreateCode.app
+          mkdir -p CreateCode.app/Contents/MacOS CreateCode.app/Contents/Resources
+          (
+            cd desktop
+            CGO_ENABLED=1 GOARCH="$GOARCH_VALUE" \
+              go build -trimpath -ldflags "-s -w" \
+              -o "../CreateCode.app/Contents/MacOS/CreateCode" .
+          )
+          sed "s/@VERSION@/${VERSION}/g" packaging/macos/Info.plist.in \
+            > CreateCode.app/Contents/Info.plist
+          printf 'APPL????' > CreateCode.app/Contents/PkgInfo
+          cp README.md LICENSE CreateCode.app/Contents/Resources/
+
+      - name: Archive app bundle (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          ditto -c -k --keepParent CreateCode.app "CreateCode_${VERSION}_darwin_${ARCH}.zip"
+          shasum -a 256 "CreateCode_${VERSION}_darwin_${ARCH}.zip" \
+            > "desktop-darwin-${ARCH}.sha256"
+
+      - name: Install Wails dependencies (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libsoup-3.0-dev \
+            pkg-config
+
+      - name: Build desktop app (Linux)
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        shell: bash
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          go build -tags gtk3 -trimpath -ldflags "-s -w" -o dist/CreateCode .
+
+      - name: Build AppImage (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+        run: |
+          set -euo pipefail
+          bash packaging/linux/build-appimage.sh "$PWD"
+
+      - name: Build deb and rpm packages (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          GOTOOLCHAIN=go1.27.4 go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1
+          nfpm="$(go env GOPATH)/bin/nfpm"
+          "$nfpm" package -f packaging/linux/nfpm-desktop.yaml -p deb \
+            -t "CreateCode-Desktop_${VERSION}_linux_amd64.deb"
+          "$nfpm" package -f packaging/linux/nfpm-desktop.yaml -p rpm \
+            -t "CreateCode-Desktop_${VERSION}_linux_amd64.rpm"
+          sha256sum \
+            "CreateCode_${VERSION}_linux_x86_64.AppImage" \
+            "CreateCode-Desktop_${VERSION}_linux_amd64.deb" \
+            "CreateCode-Desktop_${VERSION}_linux_amd64.rpm" \
+            > desktop-linux-x86_64.sha256
+
+      - name: Upload desktop artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.name }}
+          path: |
+            CreateCode*
+            desktop-*.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  smoke:
+    name: Launch smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: darwin-arm64
+            os: macos-latest
+          - name: darwin-amd64
+            os: macos-15-intel
+          - name: linux-x86_64
+            os: ubuntu-24.04
+    env:
+      SMOKE_HOME: ${{ github.workspace }}/smoke-home
+      SHOTS: ${{ github.workspace }}/smoke-shots
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-${{ matrix.name }}
+          path: artifact
+
+      - name: Verify the artifact checksum
+        working-directory: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          for sums in ./*.sha256; do
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum -c "$sums"
+            else
+              shasum -a 256 -c "$sums"
+            fi
+          done
+
+      - name: Install display and runtime packages (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox imagemagick x11-utils dbus-x11 libwebkit2gtk-4.1-0
+
+      - name: Start createcode serve
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$SMOKE_HOME" "$SHOTS"
+          go build -trimpath -o "$RUNNER_TEMP/createcode" ./cmd/createcode
+          HOME="$SMOKE_HOME" nohup "$RUNNER_TEMP/createcode" serve > "$RUNNER_TEMP/serve.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/serve.pid"
+          for _ in $(seq 1 60); do
+            if [ -s "$SMOKE_HOME/.createcode/serve-token" ] &&
+              curl -fsS -o /dev/null -H "Authorization: Bearer $(cat "$SMOKE_HOME/.createcode/serve-token")" http://127.0.0.1:8090/health; then
+              echo "server is ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "createcode serve did not become ready" >&2
+          cat "$RUNNER_TEMP/serve.log" >&2
+          exit 1
+
+      - name: Launch the AppImage and the deb package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          Xvfb :99 -screen 0 1920x1200x24 > "$SHOTS/xvfb.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/xvfb.pid"
+          sleep 2
+          DISPLAY=:99 openbox > "$SHOTS/wm.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/wm.pid"
+          sleep 1
+
+          launch_and_check() {
+            local label="$1"; shift
+            DISPLAY=:99 HOME="$SMOKE_HOME" APPIMAGE_EXTRACT_AND_RUN=1 \
+              CREATECODE_WEBVIEW_GPU=never WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
+              nohup dbus-run-session -- "$@" > "$SHOTS/app-$label.log" 2>&1 &
+            local app_pid=$!
+            echo "$app_pid" > "$RUNNER_TEMP/app.pid"
+            sleep 40
+            if ! kill -0 "$app_pid" 2>/dev/null; then
+              echo "$label: the desktop app exited during startup" >&2
+              cat "$SHOTS/app-$label.log" >&2
+              return 1
+            fi
+            DISPLAY=:99 xwininfo -root -tree > "$SHOTS/windows-$label.txt" 2>&1 || true
+            DISPLAY=:99 import -window root "$SHOTS/linux-$label.png"
+            local win
+            win="$(awk '/"CreateCode": \(/ {print $1; exit}' "$SHOTS/windows-$label.txt")"
+            if [ -z "$win" ]; then
+              echo "$label: no CreateCode window was mapped" >&2
+              cat "$SHOTS/app-$label.log" >&2
+              return 1
+            fi
+            DISPLAY=:99 import -window "$win" "$RUNNER_TEMP/window.png"
+            local spread
+            spread="$(convert "$RUNNER_TEMP/window.png" -gravity south -crop 100%x85%+0+0 +repage \
+              -colorspace Gray -format '%[fx:standard_deviation]' info:)"
+            echo "$label: web content grey-level spread $spread"
+            kill "$app_pid" 2>/dev/null || true
+            pkill -f 'WebKit(Web|Network)Process' || true
+            sleep 3
+            if awk -v s="$spread" 'BEGIN { exit !(s < 0.02) }'; then
+              echo "$label: the web content is blank; the page did not render" >&2
+              cat "$SHOTS/app-$label.log" >&2
+              return 1
+            fi
+          }
+
+          appimage="$(find artifact -maxdepth 1 -name 'CreateCode_*.AppImage' | head -n 1)"
+          chmod +x "$appimage"
+          launch_and_check appimage "$appimage"
+
+          deb="$(realpath "$(find artifact -maxdepth 1 -name 'CreateCode*_linux_amd64.deb' | head -n 1)")"
+          sudo apt-get install -y "$deb"
+          dpkg -L createcode-desktop > "$SHOTS/deb-files.txt"
+          launch_and_check deb createcode-desktop
+
+      - name: Install the packages on clean distributions (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb_file="$(find artifact -maxdepth 1 -name 'CreateCode*_linux_amd64.deb' -printf '%f\n' | head -n 1)"
+          for image in ubuntu:24.04 ubuntu:22.04 debian:12; do
+            docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/artifact:/artifact:ro" "$image" bash -euo pipefail -c "
+              apt-get update > /dev/null
+              apt-get install -y /artifact/$deb_file > /tmp/apt.log 2>&1 || { cat /tmp/apt.log; exit 1; }
+              if ldd /usr/bin/createcode-desktop | grep 'not found'; then exit 1; fi
+              echo 'deb installs and links on $image'
+            " | tee -a "$SHOTS/packages.txt"
+          done
+          rpm_file="$(find artifact -maxdepth 1 -name 'CreateCode*_linux_amd64.rpm' -printf '%f\n' | head -n 1)"
+          docker run --rm -v "$PWD/artifact:/artifact:ro" fedora:42 bash -euo pipefail -c "
+            dnf install -y /artifact/$rpm_file > /tmp/dnf.log 2>&1 || { cat /tmp/dnf.log; exit 1; }
+            rpm -ql createcode-desktop
+            if ldd /usr/bin/createcode-desktop | grep 'not found'; then exit 1; fi
+            echo 'rpm installs and links on Fedora'
+          " | tee -a "$SHOTS/packages.txt"
+
+      - name: Launch the app and take a screenshot (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          archive="$(find artifact -maxdepth 1 -name 'CreateCode_*.zip' | head -n 1)"
+          mkdir -p app
+          ditto -x -k "$archive" app
+          cp -R app/CreateCode.app "$RUNNER_TEMP/Quarantined.app"
+          xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$RUNNER_TEMP/Quarantined.app"
+          spctl --assess --type execute -vv "$RUNNER_TEMP/Quarantined.app" 2>&1 | tee "$SHOTS/gatekeeper.txt" || true
+          HOME="$SMOKE_HOME" nohup app/CreateCode.app/Contents/MacOS/CreateCode > "$SHOTS/app.log" 2>&1 &
+          app_pid=$!
+          echo "$app_pid" > "$RUNNER_TEMP/app.pid"
+          sleep 25
+          if ! kill -0 "$app_pid" 2>/dev/null; then
+            echo "the desktop app exited during startup" >&2
+            cat "$SHOTS/app.log" >&2
+            exit 1
+          fi
+          screencapture -x "$SHOTS/$NAME.png"
+          size="$(stat -f %z "$SHOTS/$NAME.png")"
+          echo "screenshot size: $size bytes"
+          if [ "$size" -lt 50000 ]; then
+            echo "the screenshot is too small to contain the app window" >&2
+            exit 1
+          fi
+
+      - name: Stop the app and the server
+        if: always()
+        shell: bash
+        run: |
+          for f in app.pid serve.pid wm.pid xvfb.pid; do
+            if [ -f "$RUNNER_TEMP/$f" ]; then
+              kill "$(cat "$RUNNER_TEMP/$f")" 2>/dev/null || true
+            fi
+          done
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-${{ matrix.name }}
+          path: smoke-shots
+          if-no-files-found: warn
+          retention-days: 7
+
+  publish:
+    name: Attach desktop artifacts to the draft release
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate desktop-checksums.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd artifacts
+          for sums in ./*.sha256; do
+            sha256sum -c "$sums"
+          done
+          rm -f ./*.sha256
+          find . -maxdepth 1 -type f -printf '%P\n' | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done > ../desktop-checksums.txt
+          cat ../desktop-checksums.txt
+
+      - name: Attest desktop artifacts
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: desktop-checksums.txt
+
+      - name: Upload to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              break
+            fi
+            echo "Waiting for the draft release '$TAG' to be created ($i/60)..."
+            sleep 10
+          done
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Draft release '$TAG' was not created within 10 minutes" >&2
+            exit 1
+          fi
+          mapfile -t files < <(find artifacts -maxdepth 1 -type f | sort)
+          gh release upload "$TAG" "${files[@]}" desktop-checksums.txt --clobber

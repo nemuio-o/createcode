@@ -1,0 +1,34 @@
+/createcode
+/createcode.exe
+*.exe
+/bin/
+/dist/
+/tmp/
+*.log
+.createcode/
+.agent/
+/desktop/frontend/node_modules/
+/desktop/frontend/dist/
+/desktop/bin/
+docs/createcode-session-log-2026-10.md
+
+# 手動検証・診断の残骸
+.diagnostic-harness-check/
+.scope-*/
+
+# リポジトリは npm を使う（pnpm 生成物は追跡しない）
+/desktop/frontend/pnpm-lock.yaml
+/desktop/frontend/pnpm-workspace.yaml
+
+# 独自 CI の生成物
+ci-report.json
+.ci-logs/
+
+# ローカル検証の作業ディレクトリ（ブラウザプロファイル・スクリーンショット）
+/work/
+/desktop/frontend/test-results/
+/desktop/frontend/e2e-report/
+/desktop/work/
+
+# Maintainer-only private term list for the release scan (never commit)
+.claude/private-terms.txt

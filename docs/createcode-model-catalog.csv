@@ -1,0 +1,57 @@
+Group,Name,ID,Free,Vision,Status,Basis
+deepseek,V4 Flash,deepseek/deepseek-v4-flash,false,false,verified-available,confirmed in /models catalog
+deepseek,V4 Flash Fast,deepseek/deepseek-v4-flash-fast,false,false,verified-available,confirmed in /models catalog
+deepseek,V4 Flash Vision,deepseek/deepseek-v4-flash-vision-exp,false,true,verified-available,confirmed in /models catalog
+deepseek,V4 Pro,deepseek/deepseek-v4-pro,false,false,verified-available,confirmed in /models catalog
+deepseek,V4.1 Flash,deepseek/deepseek-v4.1-flash,false,false,verified-available,confirmed in /models catalog
+deepseek,V4.1 Flash Fast,deepseek/deepseek-v4.1-flash-fast,false,false,verified-available,confirmed in /models catalog
+free,Glyph Cluster,stealth/glyph-cluster:free,true,false,verified-available,confirmed in /models catalog
+free,Laguna S 2.1,poolside/laguna-s-2.1-free,true,false,verified-available,confirmed in /models catalog
+free,Ling 3.0 Flash Sante,inclusionai/ling-3.0-flash-sante:free,true,false,verified-available,confirmed in /models catalog
+free,Ling 3.1 Flash,inclusionai/ling-3.1-flash:free,true,false,verified-available,confirmed in /models catalog
+glm,GLM-5,zai-org/GLM-5,false,false,verified-available,confirmed in /models catalog
+glm,GLM-5.1,zai-org/GLM-5.1,false,false,verified-available,confirmed in /models catalog
+glm,GLM-5.2,zai-org/GLM-5.2,false,false,verified-available,confirmed in /models catalog
+glm,GLM-5.2 Fast,zai-org/GLM-5.2-Fast,false,false,verified-available,confirmed in /models catalog
+glm,GLM-5.3,zai-org/GLM-5.3,false,false,verified-available,confirmed in /models catalog
+glm,GLM-5.3 Flash,z-ai/glm-5.3-flash,false,false,verified-available,confirmed in /models catalog
+glm,GLM-5.3 FlashX,z-ai/glm-5.3-flashx,false,false,verified-available,confirmed in /models catalog
+grok,Grok 4.5,xai/grok-4.5,false,false,verified-available,confirmed in /models catalog
+grok,Grok 4.6,xai/grok-4.6,false,false,verified-available,confirmed in /models catalog
+grok,Grok 4.7,xai/grok-4.7,false,false,verified-available,confirmed in /models catalog
+kimi,K2.5,moonshotai/Kimi-K2.5,false,false,verified-available,confirmed in /models catalog
+kimi,K2.6,moonshotai/Kimi-K2.6,false,false,verified-available,confirmed in /models catalog
+kimi,K2.7 Code,moonshotai/Kimi-K2.7-Code,false,false,verified-available,confirmed in /models catalog
+kimi,K2.7 Code HighSpeed,moonshotai/Kimi-K2.7-Code-Highspeed,false,false,verified-available,confirmed in /models catalog
+kimi,K3,moonshotai/Kimi-K3,false,false,verified-available,confirmed in /models catalog
+minimax,M2.5,MiniMaxAI/MiniMax-M2.5,false,false,verified-available,confirmed in /models catalog
+minimax,M2.7,MiniMaxAI/MiniMax-M2.7,false,false,verified-available,confirmed in /models catalog
+minimax,M3,MiniMaxAI/MiniMax-M3,false,false,verified-available,confirmed in /models catalog
+openai,GPT-5.6 Luna,gpt-5.6-luna,false,false,verified-available,confirmed in /models catalog
+openai,GPT-6 Luna,gpt-6-luna,false,false,verified-available,confirmed in /models catalog
+other,Inkling,thinkingmachines/inkling,false,false,verified-available,confirmed in /models catalog
+other,Inkling Small,thinkingmachines/inkling-small,false,false,verified-available,confirmed in /models catalog
+other,LongCat 2.0,meituan/LongCat-2.0,false,false,verified-available,confirmed in /models catalog
+other,Mistral Large 4,mistral/mistral-large-4,false,false,verified-available,confirmed in /models catalog
+other,Muse Spark 1.2 Contributor,meta/muse-spark-1.2-contributor,false,false,verified-available,confirmed in /models catalog
+other,Muse Spark 1.3 Contributor,meta/muse-spark-1.3-contributor,false,false,verified-available,confirmed in /models catalog
+other,Nemotron 3 Ultra,nvidia/nemotron-3-ultra-550b-a55b,false,false,verified-available,confirmed in /models catalog
+qwen,3.6 Max Preview,Qwen/Qwen3.6-Max-Preview,false,false,verified-available,confirmed in /models catalog
+qwen,3.6 Plus,Qwen/Qwen3.6-Plus,false,false,verified-available,confirmed in /models catalog
+qwen,3.7 Flash,Qwen/Qwen3.7-Flash,false,false,verified-available,confirmed in /models catalog
+qwen,3.7 Max,Qwen/Qwen3.7-Max,false,false,verified-available,confirmed in /models catalog
+qwen,3.7 Plus,Qwen/Qwen3.7-Plus,false,false,verified-available,confirmed in /models catalog
+qwen,3.8 27B,Qwen/Qwen3.8-27B,false,false,verified-available,confirmed in /models catalog
+qwen,3.8 Flash,Qwen/Qwen3.8-Flash,false,false,verified-available,confirmed in /models catalog
+qwen,3.8 Max,Qwen/Qwen3.8-Max,false,false,verified-available,confirmed in /models catalog
+qwen,3.8 Max 0902,Qwen/Qwen3.8-Max-0902,false,false,verified-available,confirmed in /models catalog
+qwen,3.8 Omni Flash,Qwen/Qwen3.8-Omni-Flash,false,false,verified-available,confirmed in /models catalog
+stepfun,Step 3.5 Flash,stepfun/Step-3.5-Flash,false,false,verified-available,confirmed in /models catalog
+stepfun,Step 3.7 Flash,stepfun/Step-3.7-Flash,false,false,verified-available,confirmed in /models catalog
+stepfun,Step 5 Preview,stepfun/Step-5-Preview,false,false,verified-available,confirmed in /models catalog
+tencent,Hy3,tencent/hy3-paid,false,false,verified-available,confirmed in /models catalog
+tencent,Hy4 Preview,tencent/hy4-preview,false,false,verified-available,confirmed in /models catalog
+xiaomi,V2.5,xiaomi/mimo-v2.5,false,false,verified-available,confirmed in /models catalog
+xiaomi,V2.5 Pro,xiaomi/mimo-v2.5-pro,false,false,verified-available,confirmed in /models catalog
+xiaomi,V2.6 Flash,xiaomi/mimo-v2.6-flash,false,false,verified-available,confirmed in /models catalog
+xiaomi,V2.6 Pro,xiaomi/mimo-v2.6-pro,false,false,verified-available,confirmed in /models catalog

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "gate": "G-PB-05",
+  "history": [
+    {
+      "gate": "G-PB-05",
+      "recordedAtUtc": "2026-12-05T16:31:12.7657339Z",
+      "head": {
+        "commit": "6afbf9f467e0ff87e42e1ee160f6e677603617b3",
+        "tree": "f5ace7aa1ea8d216866ca3a61c1e74fdd6634d2c",
+        "branch": "r2/gate-evidence",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "cd desktop\\frontend \u0026\u0026 npx vitest run src/features/composer/fileMentions.test.ts",
+          "exitCode": 1,
+          "startedAtUtc": "2026-12-05T16:30:59.6206739Z",
+          "finishedAtUtc": "2026-12-05T16:31:12.7657339Z",
+          "seconds": 13.14506
+        }
+      ],
+      "result": "fail",
+      "note": "Browser check: docs/archive/createcode-r2-plan-2026-12.md chapter 6 (2026-12-06, isolated env, loopback fake provider). File tree and @mention both PASS; mentioned file content reached the provider."
+    },
+    {
+      "gate": "G-PB-05",
+      "recordedAtUtc": "2026-12-05T16:32:09.6545148Z",
+      "head": {
+        "commit": "6afbf9f467e0ff87e42e1ee160f6e677603617b3",
+        "tree": "f5ace7aa1ea8d216866ca3a61c1e74fdd6634d2c",
+        "branch": "r2/gate-evidence",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "cd desktop\\frontend \u0026\u0026 npx tsx --test src/features/composer/fileMentions.test.ts src/features/composer/sendMentions.test.ts",
+          "exitCode": 0,
+          "startedAtUtc": "2026-12-05T16:32:07.685517Z",
+          "finishedAtUtc": "2026-12-05T16:32:09.6545148Z",
+          "seconds": 1.9689978
+        }
+      ],
+      "result": "pass",
+      "note": "Browser check: docs/archive/createcode-r2-plan-2026-12.md chapter 6 (2026-12-06, isolated env, loopback fake provider). File tree and @mention both PASS; mentioned file content reached the provider. Replaces the previous record, which used the wrong test runner (vitest; these tests use node:test)."
+    }
+  ]
+}

@@ -1,0 +1,414 @@
+{
+  "schemaVersion": 1,
+  "repository": "nemuio-o/createcode",
+  "worktree": "C:\\src\\cc-nonui\\final2",
+  "branch": "unit/final2",
+  "baselineHead": "533258f1e8d9d51a03b38d260319e084bcb5b749",
+  "pullRequestBase": "fix/createcode-recovery-safety",
+  "status": "stopped",
+  "startedAtUtc": "2026-10-20T04:41:38.3121080Z",
+  "deadlineUtc": null,
+  "limits": {
+    "maxRuntimeMinutes": null,
+    "maxCycleStarts": null,
+    "maxTokens": null,
+    "maxTaskTokens": null,
+    "maxConcurrentWorkers": 2,
+    "strictTokenEnforcementAvailable": false,
+    "strictTokenEnforcementReason": "Codex usage reports account rate-limit percentages, not per-agent input/output tokens; codex exec has no verified hard token-budget option.",
+    "fallbackPolicy": "No fixed cycle, runtime, or token cap. Stop on authentication or usage limits, safety blockers, no safe task, or explicit request."
+  },
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "cachedTokens": null,
+    "billingTokens": null,
+    "model": "not attributed per agent by available tools",
+    "accountRateLimitSnapshot": {
+      "primaryUsedPercent": 30,
+      "primaryWindowMinutes": 300,
+      "weeklyUsedPercent": 11,
+      "observedAtUtc": "2026-10-18T14:04:45Z"
+    }
+  },
+  "cycleStarts": 51,
+  "cyclesCompleted": 28,
+  "currentCycle": null,
+  "completedTaskIds": [
+    "api-workspace-authz-audit",
+    "director-harness-review",
+    "adjudicate-worktree-delete-fix-20261019",
+    "audit-worktree-collection-authz-20261019",
+    "audit-isolate-workspace-authz-20261019",
+    "validate-authz-root-regressions-20261019",
+    "audit-authz-path-aliases-20261019",
+    "audit-workflow-workspace-authz-20261019",
+    "audit-workflow-replay-cwd-authz-20261019",
+    "audit-workflow-cwd-capture-consistency-20261019",
+    "audit-template-workspace-authz-20261019",
+    "audit-trigger-read-workspace-authz-20261019",
+    "audit-trigger-mutation-workspace-authz-20261019",
+    "audit-trigger-post-replay-authz-20261019",
+    "isolate-role-result-files-20261019",
+    "audit-authz-evidence-freshness-20261019",
+    "force-utf8-role-prompts-20261019",
+    "fix-bulk-export-workspace-authz-commandcode-v2-20261019",
+    "review-backup-authz-host-snapshot-20261020",
+    "probe-backup-classifier-failure-cases-20261020",
+    "fix-backup-classifier-column-case-20261020",
+    "fix-backup-classifier-missing-operation-table-20261020",
+    "fix-backup-classifier-inspection-error-disclosure-20261020",
+    "review-host-executed-diff-boundary-20261020",
+    "review-backup-add-delete-evidence-20261020",
+    "review-role-failure-diagnostics-host-pass-20261020",
+    "review-scoped-snapshot-harness-20261020",
+    "rereview-git-show-immutable-root-20261020"
+  ],
+  "interruptedCycles": [
+    {
+      "taskId": "auth-resumed-roadmap-triage",
+      "interruptedAtUtc": "2026-10-19T09:07:04.8516533Z"
+    },
+    {
+      "taskId": "unblocked-roadmap-next-20261019",
+      "interruptedAtUtc": "2026-10-19T09:56:37.8512679Z"
+    },
+    {
+      "taskId": "audit-remaining-post-replay-inventory-20261019",
+      "interruptedAtUtc": "2026-10-19T10:43:15.4846595Z"
+    },
+    {
+      "taskId": "post-replay-inventory-with-source-20261019",
+      "interruptedAtUtc": "2026-10-19T10:46:29.4756294Z"
+    },
+    {
+      "taskId": "reproduce-bulk-export-authz-20261019",
+      "interruptedAtUtc": "2026-10-19T11:02:10.7615150Z"
+    },
+    {
+      "taskId": "unique-role-output-artifacts-20261019",
+      "interruptedAtUtc": "2026-10-19T11:11:23.8138953Z"
+    },
+    {
+      "taskId": "fix-bulk-export-workspace-authz-20261019",
+      "interruptedAtUtc": "2026-10-19T11:22:17.4711272Z"
+    },
+    {
+      "taskId": "fix-bulk-export-workspace-authz-commandcode-20261019",
+      "interruptedAtUtc": "2026-10-19T14:51:05.6213412Z"
+    },
+    {
+      "taskId": "audit-backup-workspace-authz-20261020",
+      "interruptedAtUtc": "2026-10-19T15:06:28.7217365Z"
+    },
+    {
+      "taskId": "audit-backup-workspace-authz-commandcode-v2-20261020",
+      "interruptedAtUtc": "2026-10-19T15:36:08.6772058Z"
+    },
+    {
+      "taskId": "fix-backup-authz-boundary-20261020",
+      "interruptedAtUtc": "2026-10-19T16:11:55.2092522Z"
+    },
+    {
+      "taskId": "audit-backup-content-projections-20261020",
+      "interruptedAtUtc": "2026-10-19T16:40:15.4426996Z"
+    },
+    {
+      "taskId": "verify-backup-content-authz-20261020",
+      "interruptedAtUtc": "2026-10-19T23:11:46.7985748Z"
+    },
+    {
+      "taskId": "verify-mxc-linked-git-review-20261020",
+      "interruptedAtUtc": "2026-10-19T23:22:59.0163076Z"
+    },
+    {
+      "taskId": "verify-backup-indeterminate-diff-boundary-20261020",
+      "interruptedAtUtc": "2026-10-19T23:58:58.2734084Z"
+    },
+    {
+      "taskId": "verify-backup-add-delete-diff-boundary-20261020",
+      "interruptedAtUtc": "2026-10-20T00:04:05.3123983Z"
+    },
+    {
+      "taskId": "audit-backup-root-merge-diff-boundary-20261020",
+      "interruptedAtUtc": "2026-10-20T00:14:13.0060608Z"
+    },
+    {
+      "taskId": "reproduce-backup-show-revision-race-20261020",
+      "interruptedAtUtc": "2026-10-20T04:07:05.0843191Z"
+    },
+    {
+      "taskId": "preserve-codex-cli-role-failure-reasons-20261020",
+      "interruptedAtUtc": "2026-10-20T04:11:36.7790118Z"
+    },
+    {
+      "taskId": "probe-git-show-authorization-snapshot-20261020",
+      "interruptedAtUtc": "2026-10-20T04:21:39.4879744Z"
+    },
+    {
+      "taskId": "review-git-show-snapshot-fix-20261020",
+      "interruptedAtUtc": "2026-10-20T04:31:21.6529780Z"
+    },
+    {
+      "taskId": "reauthorize-git-show-snapshot-evidence-20261020",
+      "interruptedAtUtc": "2026-10-20T04:42:50.2785202Z"
+    },
+    {
+      "taskId": "scope-autonomy-review-snapshot-20261020",
+      "interruptedAtUtc": "2026-10-20T04:55:17.3912291Z"
+    }
+  ],
+  "nextTask": null,
+  "stopReason": "Independent Reviewer approved with no findings. Current source confirms Show and authorization reuse one captured root and immutable revision, with guards before disclosure and retained root/single-parent/merge controls. Focused runtime passes remain attributed host evidence. ROADMAP and SURFACE_AUDIT leave host-dependent acceptance open; concurrent repository replacement remains unverified, not a reproduced blocker. No safe, nonduplicative next task is ready in this restricted context. This accepts only the scoped review, not product acceptance.",
+  "lastEventId": 269,
+  "updatedAtUtc": "2026-10-25T09:50:01Z",
+  "resumeHistory": [
+    {
+      "resumedAtUtc": "2026-10-18T15:49:41.2510844Z",
+      "priorStatus": "stopped",
+      "priorStopReason": "cycle-start limit reached",
+      "cycleStarts": 2,
+      "cyclesCompleted": 2
+    },
+    {
+      "resumedAtUtc": "2026-10-19T09:06:14.2181476Z",
+      "priorStatus": "waiting_auth",
+      "priorStopReason": "Codex CLI is not authenticated",
+      "cycleStarts": 2,
+      "cyclesCompleted": 2
+    },
+    {
+      "resumedAtUtc": "2026-10-19T09:12:40.2759580Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Real Codex role execution was attempted after ChatGPT login, but the nested CLI workspace policy denied repository inspection and the independent Reviewer exited before review; task auth-resumed-roadmap-triage is recorded interrupted and will not be replayed. Do not retry until the role execution policy is corrected.",
+      "cycleStarts": 3,
+      "cyclesCompleted": 2
+    },
+    {
+      "resumedAtUtc": "2026-10-19T09:50:15.4260611Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Nested Codex CLI workspace policy denied repository inspection during the real-cycle attempt; task auth-resumed-roadmap-triage is interrupted and must not be replayed. Host policy correction is required before a new task.",
+      "cycleStarts": 3,
+      "cyclesCompleted": 2
+    },
+    {
+      "resumedAtUtc": "2026-10-19T10:44:00.8341293Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Reviewer verdict is blocked; acceptance is prohibited. No non-shell local repository reader or repository resource was found, so current ROADMAP.md and SURFACE_AUDIT.md could not be inspected under the shell-command prohibition. Source-backed inventory, coverage exclusions, authorization-before-replay analysis, and a candidate-specific reproduction plan remain unverified. Human attention is required to provide current repository evidence or a permitted reader before another task is selected.",
+      "cycleStarts": 17,
+      "cyclesCompleted": 14
+    },
+    {
+      "resumedAtUtc": "2026-10-19T14:46:00.9918228Z",
+      "priorStatus": "waiting_rate_limit",
+      "priorStopReason": "Codex CLI reported a usage limit; interrupted task is not replayed",
+      "cycleStarts": 24,
+      "cyclesCompleted": 17
+    },
+    {
+      "resumedAtUtc": "2026-10-19T15:39:46.6586530Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "The independent Reviewer blocked the change; it cannot be accepted. Attempted inspection of current ROADMAP.md, SURFACE_AUDIT.md, and git status was also rejected by execution policy. Human attention is required to restore read-only review access or supply current source, diff, and raw evidence for independent verification of the reported disclosure. No next task selected.",
+      "cycleStarts": 28,
+      "cyclesCompleted": 18
+    },
+    {
+      "resumedAtUtc": "2026-10-19T16:37:14.2660678Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "The independent Reviewer blocked the change because repository inspection and verification were unavailable. My attempt to read the current ROADMAP.md and SURFACE_AUDIT.md was also rejected by environment policy. Acceptance requires an accessible diff, tests, audit report, and verification output followed by independent review; the skipped symlink case remains unverified. No next task selected.",
+      "cycleStarts": 29,
+      "cyclesCompleted": 18
+    },
+    {
+      "resumedAtUtc": "2026-10-19T23:06:30.3479005Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "The independent Reviewer blocked the change. My attempt to read current ROADMAP.md and SURFACE_AUDIT.md was also rejected before execution as blocked by policy. Authorization changes and parser fixes remain unverified; repository access and independent verification require resolution before acceptance or selecting another task.",
+      "cycleStarts": 30,
+      "cyclesCompleted": 18
+    },
+    {
+      "resumedAtUtc": "2026-10-19T23:21:30.3602037Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Reviewer blocked approval. Current repository status independently reproduces “must be run in a work tree,” preventing diff and change-scope verification. Focused HTTP/Git authorization checks remain unsuccessful under sandbox restrictions. Current roadmap and surface audit retain the P0 authorization blocker and require stopping unverifiable work. Human attention is needed to restore an accessible worktree and a permitted verification environment before a fresh independent review; no next task selected.",
+      "cycleStarts": 31,
+      "cyclesCompleted": 18
+    },
+    {
+      "resumedAtUtc": "2026-10-19T23:34:13.5792613Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Independent Reviewer verdict is blocked; approval cannot be inferred from passing host tests or source inspection. Current ROADMAP.md and SURFACE_AUDIT.md retain open safety and acceptance blockers. Director Git status/diff inspection also failed with 'this operation must be run in a work tree', corroborating the unresolved linked-worktree access constraint. Human attention is required to restore narrowly scoped Git inspection before a fresh independent review. Recorded host test results remain accepted; do not rerun loopback tests in MXC or continue the roadmap.",
+      "cycleStarts": 32,
+      "cyclesCompleted": 18
+    },
+    {
+      "resumedAtUtc": "2026-10-19T23:59:56.4992420Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Reviewer blocked acceptance: TestBackupIndeterminateDiffBoundary was compiled but never executed. Current roadmap, surface audit and handoff retain the P0 authorization blocker and open acceptance limits. Host-authorized execution of the handoff’s focused tests with -buildvcs=false, followed by independent review, is required; this role cannot provide that execution path. No next task selected.",
+      "cycleStarts": 38,
+      "cyclesCompleted": 23
+    },
+    {
+      "resumedAtUtc": "2026-10-20T00:10:52.9178948Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Reviewer blocked approval. Current roadmap, surface audit, and task evidence confirm the addition/deletion matrix remains unexecuted; classifier-only PASS establishes compilation only. Host-authorized focused execution and a task-specific diff including both untracked task files and the original test baseline are required before independent re-review. No next task selected; existing release blockers remain open.",
+      "cycleStarts": 40,
+      "cyclesCompleted": 24
+    },
+    {
+      "resumedAtUtc": "2026-10-20T04:05:34.3514930Z",
+      "priorStatus": "waiting_rate_limit",
+      "priorStopReason": "Codex CLI reported a usage limit; interrupted task is not replayed",
+      "cycleStarts": 42,
+      "cyclesCompleted": 25
+    },
+    {
+      "resumedAtUtc": "2026-10-20T04:17:02.0938435Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Reviewer verdict is blocked. Current roadmap, surface audit, and task report confirm no passing unmodified Director harness for this change; the isolated attempt stopped at denied CIM access before the seven-event report-persistence regression. Host execution and renewed independent review are required. Preserve existing changes and release blockers; select no next task.",
+      "cycleStarts": 44,
+      "cyclesCompleted": 25
+    },
+    {
+      "resumedAtUtc": "2026-10-20T04:26:55.1919162Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Reviewer blocked acceptance. Current roadmap, surface audit, handoff, and handler source confirm verification remains incomplete: the mutable revision is authorized after Show captures its result, but no runtime reproduction exists. Host-authorized execution of the existing disposable regression is required to verify denial without leakage, admin access, and ordinary-content controls. Compilation and classifier checks cannot substitute. Preserve changes and release blockers; select no new task.",
+      "cycleStarts": 46,
+      "cyclesCompleted": 26
+    },
+    {
+      "resumedAtUtc": "2026-10-20T04:41:38.3121080Z",
+      "priorStatus": "blocked",
+      "priorStopReason": "Independent Reviewer blocked approval. Current roadmap, surface audit, source, and review report confirm fresh Git snapshot/backup authorization assertions were not reached because sandbox restrictions blocked disposable Git initialization and loopback access. Authorized host verification and renewed independent review are required. Repository-root consistency remains unproven; Windows and hosted CI blockers remain open. No next task selected.",
+      "cycleStarts": 47,
+      "cyclesCompleted": 26
+    }
+  ],
+  "retiredLimitProfiles": [
+    {
+      "retiredAtUtc": "2026-10-18T15:49:41.2510844Z",
+      "values": {
+        "maxRuntimeMinutes": 90,
+        "maxCycleStarts": 2,
+        "maxTokens": 120000,
+        "maxTaskTokens": 25000,
+        "maxConcurrentWorkers": 2,
+        "strictTokenEnforcementAvailable": false,
+        "strictTokenEnforcementReason": "Codex usage reports account rate-limit percentages, not per-agent input/output tokens; codex exec has no verified hard token-budget option.",
+        "fallbackPolicy": "Do not start more than two cycles or any cycle after the 90-minute deadline. Stop before any task whose cost cannot be bounded."
+      },
+      "startedAtUtc": "2026-10-18T14:09:02.7509376Z",
+      "deadlineUtc": "2026-10-18T15:39:02.7509376Z"
+    }
+  ],
+  "executionPolicy": {
+    "cycleLimitEnforced": false,
+    "runtimeLimitEnforced": false,
+    "tokenLimitEnforced": false,
+    "stopWhen": [
+      "Codex authentication is unavailable",
+      "Codex usage limit is reached",
+      "an unsafe or unverified action is required",
+      "no safe roadmap task is ready",
+      "an explicit stop is requested"
+    ],
+    "resumeMode": "recorded continuation; do not replay interrupted work automatically"
+  },
+  "waitHistory": [
+    {
+      "atUtc": "2026-10-18T21:17:28.1171574Z",
+      "priorStatus": "waiting_auth",
+      "priorReason": "Codex CLI is not authenticated"
+    },
+    {
+      "atUtc": "2026-10-19T08:43:19.0379665Z",
+      "priorStatus": "waiting_auth",
+      "priorReason": "Codex CLI remains unauthenticated; local S17 review and S0-S18 evidence audit progressed without invoking paid APIs. Do not claim a real Director/Developer/Reviewer CLI cycle."
+    },
+    {
+      "atUtc": "2026-10-19T09:07:33.6655061Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-19T09:12:41.1173926Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-19T10:43:16.5363457Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-19T11:22:18.5889781Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-19T15:36:09.8012547Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-19T16:11:56.3658389Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-19T16:40:16.5109965Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-19T23:11:47.9373232Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-19T23:23:00.1217482Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-19T23:58:59.4526736Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-20T00:04:06.5264282Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-20T00:14:14.1404768Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-20T04:11:37.9435821Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-20T04:21:40.6525861Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    },
+    {
+      "atUtc": "2026-10-20T04:31:22.8160266Z",
+      "priorStatus": "ready",
+      "priorReason": null
+    }
+  ],
+  "usagePreflight": {
+    "status": "account_managed",
+    "remainingPercent": null,
+    "checkedAtUtc": "2026-10-20T05:05:37.8700043Z",
+    "observedAtUtc": "2026-10-20T05:05:37.0052388Z",
+    "source": "ChatGPT plan; Codex service enforces current account usage limits"
+  },
+  "activeRunner": {
+    "processId": 31860,
+    "startedAtUtc": "2026-10-20T05:00:14.6879405Z"
+  }
+}

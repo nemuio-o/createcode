@@ -1,0 +1,5525 @@
+{
+  "schemaVersion": 1,
+  "designStatus": "draft",
+  "referenceGrid": {
+    "columns": 12,
+    "visibleRows": 6
+  },
+  "widgetCount": 52,
+  "proposalCount": 156,
+  "displayStateCount": 468,
+  "widgets": [
+    {
+      "widgetTypeId": "W01",
+      "name": "対応待ち",
+      "category": "日常操作・タスク管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "Runの承認要求・入力要求・権限不足イベントと、その解消イベント。要求IDで重複を除く。",
+      "scope": "未解決かつ利用者の対応が可能な要求を、選択中プロジェクトまたは全プロジェクトから取得する。",
+      "defaultInteraction": "項目の選択で要求の詳細を開く。承認・拒否など状態を変える操作は対象、権限範囲、実行結果を再確認する。",
+      "emptyAndUnavailableBehavior": "要求0件なら『対応待ちなし』。イベント取得不可なら0件と区別して『状態未取得』。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W01-A",
+          "question": "今すぐ何を承認・入力するか",
+          "fields": "対象Run、要求文、対象操作、危険度、待機時間、承認範囲",
+          "computation": "危険度は権限ポリシーで明示された値のみ使用し、未定義なら『要確認』。同じ危険度では古い要求を先にする。",
+          "visualization": "危険度順のアクションリスト＋詳細確認",
+          "whyThisVisual": "行動対象を直接選べる。円グラフでは対象と権限を示せない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W01-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最も危険な1要求・待機時間・詳細操作を1行表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W01-A-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "上位4要求を危険度順に並べ、Runと権限範囲を併記"
+            },
+            {
+              "displayState": "exp",
+              "id": "W01-A-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "最大8要求、承認条件の比較、期限フィルター、確認対象の詳細"
+            }
+          ]
+        },
+        {
+          "id": "W01-B",
+          "question": "何の理由で作業が止まっているか",
+          "fields": "承認／入力／権限不足などの件数、最長待機時間",
+          "computation": "未解決要求を相互排他的な理由分類に割り当てて件数を数える。分類不能は『その他』に入れる。",
+          "visualization": "理由別の横棒グラフ＋最長待機KPI",
+          "whyThisVisual": "待機理由の量的偏りを比較する。種類の比率より絶対件数が重要。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W01-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "主要3理由の件数を横棒と数値で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W01-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "すべての理由の件数と未解決数を横棒で比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W01-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "理由別の時間推移と長時間待機の具体的な要求一覧"
+            }
+          ]
+        },
+        {
+          "id": "W01-C",
+          "question": "どの要求が長く放置されているか",
+          "fields": "発生時刻、期限、担当セッション、未解消状態",
+          "computation": "要求発生から現在までの経過時間を描く。解消済み要求を表示するときは解消時刻で区間を閉じる。",
+          "visualization": "要求ごとの待機時間タイムライン",
+          "whyThisVisual": "時間の長さと古さが分かり、停滞の優先順位を判断できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W01-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "待機が長い3件の経過時間を横方向の長さで示す"
+            },
+            {
+              "displayState": "rec",
+              "id": "W01-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "全要求の発生時刻と現在時刻を共通軸に配置"
+            },
+            {
+              "displayState": "exp",
+              "id": "W01-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "期限超過帯、発生源フィルター、要求詳細への遷移を追加"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W02",
+      "name": "実行中のタスク",
+      "category": "日常操作・タスク管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "Runの状態遷移・ステップイベント・開始終了時刻。Runはセッションと別ID。",
+      "scope": "終了していないRunだけを対象とし、実行中・待機中・再試行中などを別状態に保つ。",
+      "defaultInteraction": "Runを開く、ログを見る、停止可能なRunだけ停止する。停止操作にはRun IDと実行状態の再確認が必要。",
+      "emptyAndUnavailableBehavior": "稼働Runがないときは『実行中なし』。開始時刻が不明なRunに経過秒数を捏造しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W02-A",
+          "question": "いま何が動いているか",
+          "fields": "Run名、現在ステップ、開始時刻、経過時間、停止可否",
+          "computation": "現在ステップは最後に有効な状態イベントから決める。ステップ数だけで進捗％を計算しない。",
+          "visualization": "実行中Runのライブリスト＋状態アイコン",
+          "whyThisVisual": "個別Runへすぐ移動できる。未知の進捗率を作らない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W02-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "代表Runの状態と経過時間、実行中総数を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W02-A-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "Runごとに現在ステップ・経過・停止可否を一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W02-A-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "実行イベントの短い要約、Runの絞り込みと操作履歴"
+            }
+          ]
+        },
+        {
+          "id": "W02-B",
+          "question": "何に実行時間を使っているか",
+          "fields": "各Runの処理時間・待機時間・ツール時間",
+          "computation": "処理・待機・ツール時間は重複しない区間に正規化し、計測不能な区間を『分類不明』に残す。",
+          "visualization": "Run別の積み上げ横棒グラフ",
+          "whyThisVisual": "処理と待機の構成を同じ軸で比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W02-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "処理／待機時間の大きい3Runを積み上げ棒で比較"
+            },
+            {
+              "displayState": "rec",
+              "id": "W02-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近6Runを処理・待機・ツール時間に分割"
+            },
+            {
+              "displayState": "exp",
+              "id": "W02-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "各区間の所要時間ラベル、外れ値と関連Run詳細"
+            }
+          ]
+        },
+        {
+          "id": "W02-C",
+          "question": "どこで進行が止まったか",
+          "fields": "ステップ履歴、現在位置、エラー、再試行、待機イベント",
+          "computation": "共通の時刻軸にRunごとのステップ区間を描き、並列と待機を別の線種・色で表す。",
+          "visualization": "Run別スイムレーンの実行タイムライン",
+          "whyThisVisual": "並列実行と詰まりを時間の関係として確認できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W02-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "1〜2Runの直近ステップと待機区間を時間軸で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W02-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "複数Runのステップを行別に並べて同時実行を表現"
+            },
+            {
+              "displayState": "exp",
+              "id": "W02-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "再試行・エラーの詳細、時間倍率、ツール呼出へのドリルダウン"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W03",
+      "name": "最近のセッション",
+      "category": "日常操作・タスク管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "セッションメタデータと最後の会話・Run・通知の活動時刻。",
+      "scope": "閲覧権限があるセッションだけを対象に、最終活動降順で取得する。",
+      "defaultInteraction": "セッション行で会話へ移動する。進行中Runや対応待ちのバッジは各実状態から算出する。",
+      "emptyAndUnavailableBehavior": "セッションが0件なら新規作成導線。タイトル欠損時は日時を使った代替名を表示する。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W03-A",
+          "question": "どの会話を再開するか",
+          "fields": "タイトル、プロジェクト、最終応答要約、最後の活動時刻",
+          "computation": "『最後の活動』の定義を送信・受信・実行イベントに統一し、新しい順で並べる。",
+          "visualization": "更新順の再開リスト＋再開ボタン",
+          "whyThisVisual": "利用者の目的が選択・再開なのでリストが適切。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W03-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最後に使った1セッションのタイトルと再開ボタン"
+            },
+            {
+              "displayState": "rec",
+              "id": "W03-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "直近4セッションと所属プロジェクト・更新日時を表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W03-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "最大8件、最後の応答抜粋、固定・検索・並べ替え"
+            }
+          ]
+        },
+        {
+          "id": "W03-B",
+          "question": "中断したセッションに何が残るか",
+          "fields": "対応待ち、実行中、失敗、終了の状態別件数とセッション名",
+          "computation": "状態は一つに丸めず複数バッジを許容する。件数はバッジ対象のセッションIDを重複除外する。",
+          "visualization": "状態別グループリスト＋件数バッジ",
+          "whyThisVisual": "再開判断に必要な状態の違いを先に示す。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W03-B-min",
+              "widthColumns": 2,
+              "heightRows": 2,
+              "content": "対応待ち・実行中・失敗の件数と各先頭1件"
+            },
+            {
+              "displayState": "rec",
+              "id": "W03-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "状態別にセッションをグループ化して件数も表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W03-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "状態変化時刻、該当Runの絞り込み、復帰操作"
+            }
+          ]
+        },
+        {
+          "id": "W03-C",
+          "question": "どのプロジェクトの作業に戻るか",
+          "fields": "プロジェクトごとの直近セッション、最終更新、継続数",
+          "computation": "プロジェクトIDでグループ化し、一時セッションは『一時作業』へ分類する。",
+          "visualization": "プロジェクト別の折り畳みリスト",
+          "whyThisVisual": "所属関係を維持して探せる。円グラフより階層構造が適切。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W03-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最近使った2プロジェクトの代表セッション"
+            },
+            {
+              "displayState": "rec",
+              "id": "W03-C-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "プロジェクトごとの直近セッションを展開リスト化"
+            },
+            {
+              "displayState": "exp",
+              "id": "W03-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "プロジェクト検索、最大10件、セッションの最終要約"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W04",
+      "name": "プロジェクト一覧",
+      "category": "日常操作・タスク管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "登録済みローカルプロジェクト、パス、関連Run・セッション・作業イベント。",
+      "scope": "対象をユーザーの登録済みプロジェクトに限定し、削除・到達不能状態を残して表示する。",
+      "defaultInteraction": "プロジェクトを開く。パスの不存在や権限エラーは明示し、自動で新規作成しない。",
+      "emptyAndUnavailableBehavior": "登録0件は『プロジェクトを追加』。到達不能パスは非表示にせず警告する。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W04-A",
+          "question": "いま作業するプロジェクトはどれか",
+          "fields": "名称、場所、最終作業、進行中Run、開く操作",
+          "computation": "固定順がある場合は先頭に置き、その他は最終作業時刻降順。最終作業の定義を共通化する。",
+          "visualization": "更新順・固定順を切り替える一覧",
+          "whyThisVisual": "長い名前と選択操作に強い。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W04-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最後のプロジェクト名と開く操作"
+            },
+            {
+              "displayState": "rec",
+              "id": "W04-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最近4件の名前・最終作業・進行状態"
+            },
+            {
+              "displayState": "exp",
+              "id": "W04-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "検索・固定・長いパスの詳細と8件以上の一覧"
+            }
+          ]
+        },
+        {
+          "id": "W04-B",
+          "question": "どのプロジェクトに作業が集中するか",
+          "fields": "プロジェクト別のセッション数、未完了タスク数",
+          "computation": "セッション数と未完了タスク数は異なる指標なので混ぜない。利用者の選択指標1つで順位を付ける。",
+          "visualization": "指標切替付き横棒ランキング",
+          "whyThisVisual": "複数プロジェクト間の数量差を読み取れる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W04-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "上位4プロジェクトの未完了件数を横棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W04-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "6件のセッション数／タスク数を指標切替で比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W04-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "期間・所属フィルター、順位変動と対象プロジェクトのリンク"
+            }
+          ]
+        },
+        {
+          "id": "W04-C",
+          "question": "最近の作業先がどう移り変わったか",
+          "fields": "日付、プロジェクト、作業イベント件数",
+          "computation": "日×プロジェクトの活動イベント数を数える。各イベントは一度だけ帰属させる。",
+          "visualization": "日別積み上げ棒グラフ",
+          "whyThisVisual": "日ごとの活動量とプロジェクト構成を同時に比較する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W04-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近7日の主要3プロジェクトの積み上げ棒"
+            },
+            {
+              "displayState": "rec",
+              "id": "W04-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "日別活動件数を全プロジェクトで積み上げ比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W04-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "期間変更、プロジェクトの選択強調、下部に日別明細"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W05",
+      "name": "完了したタスク",
+      "category": "日常操作・タスク管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "タスクの終端状態・完了時刻・成果物・検証条件。Run終了とは分離する。",
+      "scope": "選択中プロジェクト／全体の期間内のタスクを対象とし、完了・部分完了・中止を区別する。",
+      "defaultInteraction": "タスクを開き、証拠と成果物に移動する。履歴の再実行は別操作にする。",
+      "emptyAndUnavailableBehavior": "結果が0件なら期間条件を表示。検証情報の欠損は『未検証』と表示する。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W05-A",
+          "question": "最近何が完了したか",
+          "fields": "タスク名、結果、完了日時、成果物、関連Run",
+          "computation": "完了時刻降順。『完了』はアプリが定義するタスク終端状態でありRun成功と同義にしない。",
+          "visualization": "新しい順の完了履歴リスト",
+          "whyThisVisual": "成果物へ直接戻ることが主目的。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W05-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新の完了タスクと結果・日時を1行表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W05-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "直近4件の成果物・完了結果を選べるリスト"
+            },
+            {
+              "displayState": "exp",
+              "id": "W05-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "結果種別フィルター、変更ファイル・関連Runの詳細"
+            }
+          ]
+        },
+        {
+          "id": "W05-B",
+          "question": "完了件数はどう変化したか",
+          "fields": "日別の成功・部分完了・キャンセル・失敗件数",
+          "computation": "日付単位の件数を排他的な終端状態に分ける。未完了タスクは集計母集団から除く。",
+          "visualization": "状態別の積み上げ縦棒グラフ",
+          "whyThisVisual": "日ごとの件数と完了結果の内訳を分けて示す。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W05-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "1週間の日別完了数を状態別に積み上げ"
+            },
+            {
+              "displayState": "rec",
+              "id": "W05-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "14日分の完了・部分完了・中止を凡例付きで表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W05-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "30日集計、状態ごとの数値、日別タスクへのリンク"
+            }
+          ]
+        },
+        {
+          "id": "W05-C",
+          "question": "何が完了条件を満たしたか",
+          "fields": "各タスクの受入条件、検証有無、証拠リンク",
+          "computation": "条件ごとに満たす・未検証・不成立を表示し、証拠なしのチェックを検証済みとみなさない。",
+          "visualization": "検証済みチェックリスト＋結果表",
+          "whyThisVisual": "件数だけでなく完了の根拠を確認できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W05-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最近3件の達成条件と検証有無をチェック表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W05-C-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "条件・証拠をタスク別に展開するチェックリスト"
+            },
+            {
+              "displayState": "exp",
+              "id": "W05-C-exp",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "未検証条件の抽出、証拠プレビューと検証履歴"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W06",
+      "name": "通知・警告",
+      "category": "日常操作・タスク管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "通知イベント、発生源、重大度、既読・解決状態、関連対象。",
+      "scope": "最新30日の通知を基本とし、未解決の重大通知は期間外でも別途発見できるようにする。",
+      "defaultInteraction": "通知行で発生源へ移動。既読は解決と区別し、削除は明示した操作だけで行う。",
+      "emptyAndUnavailableBehavior": "0件は『通知なし』。発生源が取得できない通知も本文と時刻は残す。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W06-A",
+          "question": "今すぐ対処が必要な通知は何か",
+          "fields": "重大度、通知要約、発生源、時刻、関連Run、操作",
+          "computation": "重大度降順、同値は発生時刻降順。未読と未解決は異なるフラグ。",
+          "visualization": "重大度優先の通知リスト",
+          "whyThisVisual": "重要な事象を先に提示し、対処先へ進める。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W06-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最重大通知1件と未解決数、対処先を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W06-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "上位5件を重大度順に要約・時刻付きで表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W06-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "既読・解決・発生源フィルターと通知詳細"
+            }
+          ]
+        },
+        {
+          "id": "W06-B",
+          "question": "どの種類の警告が多いか",
+          "fields": "原因分類別の発生件数、未解決数",
+          "computation": "原因分類を明示された通知種別から集計。種別が不明なら『未分類』を表示。",
+          "visualization": "原因別の横棒グラフ＋未解決バッジ",
+          "whyThisVisual": "障害の偏りを件数で比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W06-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "主要4原因の件数を横棒で比較"
+            },
+            {
+              "displayState": "rec",
+              "id": "W06-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "原因分類ごとに未解決／解決済みを併記"
+            },
+            {
+              "displayState": "exp",
+              "id": "W06-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "原因別の時系列、件数変化と関連障害一覧"
+            }
+          ]
+        },
+        {
+          "id": "W06-C",
+          "question": "いつから障害が続いているか",
+          "fields": "発生、再発、解決の時刻、重大度変化",
+          "computation": "同じ問題の発生・再発・解決をイベントIDでつなぐ。単一通知だけで継続時間を推定しない。",
+          "visualization": "障害イベントタイムライン",
+          "whyThisVisual": "継続と再発を区別でき、原因調査に向く。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W06-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近3障害の開始・解決時刻を帯で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W06-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "過去7日の再発と継続時間をタイムライン表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W06-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "重大度の変化、同一原因の束ね、障害詳細への導線"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W07",
+      "name": "クイックアクション",
+      "category": "日常操作・タスク管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "登録済みアプリ操作・ユーザー固定アクション・利用履歴。任意Shellコマンドとは区別。",
+      "scope": "現在の画面・プロジェクト・権限で実行できる操作だけ有効化する。",
+      "defaultInteraction": "各ボタンは実行先を明示し、危険操作には確認を挟む。無効な操作は理由をツールチップに表示。",
+      "emptyAndUnavailableBehavior": "利用履歴がなくても初期アクションを提供する。実行できないときは無効状態。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W07-A",
+          "question": "次に何を実行するか",
+          "fields": "新規セッション、開く、検索、ターミナル等の定番操作",
+          "computation": "安全な初期操作を固定順に表示。位置が入力のたび自動で飛ばないようにする。",
+          "visualization": "テキスト付きアクションボタングリッド",
+          "whyThisVisual": "直接操作が目的なのでグラフにしない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W07-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "よく使う2操作のラベル付きボタン"
+            },
+            {
+              "displayState": "rec",
+              "id": "W07-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最大6操作のボタングリッドとショートカット"
+            },
+            {
+              "displayState": "exp",
+              "id": "W07-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "コマンドの追加・並べ替え、権限が必要な操作の説明"
+            }
+          ]
+        },
+        {
+          "id": "W07-B",
+          "question": "よく使う操作に早く到達するには",
+          "fields": "利用頻度、直近実行、ユーザー固定コマンド",
+          "computation": "頻度は実行成功した操作IDの回数。自動配置を行う場合も固定操作を上書きしない。",
+          "visualization": "使用頻度順のコマンドパレット",
+          "whyThisVisual": "本人の利用傾向に適応するが、配置の突然の変化は避ける。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W07-B-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最近使った2コマンドのショートカット"
+            },
+            {
+              "displayState": "rec",
+              "id": "W07-B-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "頻度上位6件のコマンドリスト"
+            },
+            {
+              "displayState": "exp",
+              "id": "W07-B-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "使用回数、固定順への切替、頻度の期間指定"
+            }
+          ]
+        },
+        {
+          "id": "W07-C",
+          "question": "作業の流れごとに操作をまとめるには",
+          "fields": "調査／編集／検証／公開の操作群、関連ショートカット",
+          "computation": "調査・編集・検証・公開は表示グループの例。権限で利用不可の操作は理由を表示。",
+          "visualization": "目的別のグループ化アクションリスト",
+          "whyThisVisual": "ワークフロー単位で探せるため学習しやすい。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W07-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "調査／編集／検証の各代表操作を並べる"
+            },
+            {
+              "displayState": "rec",
+              "id": "W07-C-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "カテゴリ別に最大12操作を折り畳み表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W07-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "目的別検索とキーボードショートカット一覧"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W08",
+      "name": "未完了To-do",
+      "category": "日常操作・タスク管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ユーザーまたはタスク管理ソースに登録されたTo-do、期限、優先度、親子関係。",
+      "scope": "未完了項目に限定。日時のない期限と時刻付き期限を分け、利用者のローカル日付で判定する。",
+      "defaultInteraction": "項目を開き、完了操作は明示されたチェックで行う。関連セッションへ移動できる。",
+      "emptyAndUnavailableBehavior": "0件は『未完了項目なし』。期限なしは期限超過に含めない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W08-A",
+          "question": "次にやるべきことは何か",
+          "fields": "タスク名、期限、優先度、完了チェック、関連セッション",
+          "computation": "優先度は明示値のみ使い、未設定は別グループ。期限超過は現在日との比較で判定する。",
+          "visualization": "優先度順チェックリスト",
+          "whyThisVisual": "タスクを読むだけでなく完了に変えられる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W08-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最優先1件と期限・完了チェック"
+            },
+            {
+              "displayState": "rec",
+              "id": "W08-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "期限順の4件と優先度、関連セッション"
+            },
+            {
+              "displayState": "exp",
+              "id": "W08-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "今日／今週で区分した8件、サブタスクの展開"
+            }
+          ]
+        },
+        {
+          "id": "W08-B",
+          "question": "期限超過と今日の負荷はどれくらいか",
+          "fields": "期限超過・今日・今週の件数、緊急項目",
+          "computation": "期限超過・今日・今週は重複しない区分で件数を集計。週の開始日は設定に従う。",
+          "visualization": "期限区分別の件数バー＋上位項目",
+          "whyThisVisual": "急ぐべき量と優先順位を把握できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W08-B-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "期限超過件数と最も近い期限1件"
+            },
+            {
+              "displayState": "rec",
+              "id": "W08-B-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "期限超過／今日／今週の棒と代表タスク"
+            },
+            {
+              "displayState": "exp",
+              "id": "W08-B-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "期限別の件数推移、各区分のタスク一覧"
+            }
+          ]
+        },
+        {
+          "id": "W08-C",
+          "question": "大きな仕事のどこまで終わったか",
+          "fields": "親タスク、子タスク、依存、達成条件",
+          "computation": "子項目完了率は完了数／全子項目数。0件なら％を出さず『条件未定義』。",
+          "visualization": "階層チェックリスト＋分母付き進捗バー",
+          "whyThisVisual": "進捗率は定義済みの小項目がある場合だけ算出する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W08-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "親タスク1件の小項目と達成数／総数"
+            },
+            {
+              "displayState": "rec",
+              "id": "W08-C-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "親子関係・達成条件の階層チェックリスト"
+            },
+            {
+              "displayState": "exp",
+              "id": "W08-C-exp",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "依存関係の表示、証拠と検証済み状態の詳細"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W09",
+      "name": "Git変更状況",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "選択中Worktreeに対するGit statusとdiff。リポジトリID・Worktree IDを必須にする。",
+      "scope": "選択中Worktreeの現在の作業ツリーを対象とし、他Worktreeの変更を混ぜない。",
+      "defaultInteraction": "ファイル行からdiffへ移動。ステージ操作はハンク・パスと現在Git状態を再検証する。",
+      "emptyAndUnavailableBehavior": "Git管理外なら『Gitリポジトリではない』。変更0件なら『変更なし』。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W09-A",
+          "question": "コミット前に何が変わったか",
+          "fields": "変更ファイル名、追加・削除・改名、ステージ状態、競合",
+          "computation": "Git statusの分類を忠実に表示。改名・競合・未追跡は単なる追加削除と同一視しない。",
+          "visualization": "状態アイコン付き変更ファイル一覧",
+          "whyThisVisual": "行を選んで差分へ移れる。操作と照会を重視。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W09-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "変更件数、競合数、代表ファイルを表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W09-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "変更ファイル5件、種別とステージ状態"
+            },
+            {
+              "displayState": "exp",
+              "id": "W09-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "パス検索、未追跡・競合の詳細、diffへの移動"
+            }
+          ]
+        },
+        {
+          "id": "W09-B",
+          "question": "変更量の大きいファイルはどれか",
+          "fields": "ファイル別追加行・削除行数、ファイル種別",
+          "computation": "追加・削除の行数を対象ファイル別に数える。binary／未追跡の算出不能行数はN/A。",
+          "visualization": "追加／削除の左右分岐横棒グラフ",
+          "whyThisVisual": "変更の量と方向を同時比較。円グラフは変更方向を表しにくい。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W09-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "変更上位5ファイルの追加／削除行を左右棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W09-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "8件の変更量とファイル種別を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W09-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "対象ディレクトリ切替、ラベルと行数表、diff連携"
+            }
+          ]
+        },
+        {
+          "id": "W09-C",
+          "question": "作業ツリーはコミット可能か",
+          "fields": "ステージ済み・未ステージ・未追跡・競合の件数",
+          "computation": "ステージ・未ステージは重なり得るので状態の重複を注記し、合計を誤った100％にしない。",
+          "visualization": "状態別セグメントバー＋競合警告",
+          "whyThisVisual": "状態構成を一目で把握でき、競合は独立して強調する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W09-C-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "ステージ済み／未ステージ／競合の数値"
+            },
+            {
+              "displayState": "rec",
+              "id": "W09-C-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "変更状態のセグメントバーと内訳件数"
+            },
+            {
+              "displayState": "exp",
+              "id": "W09-C-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "状態ごとのファイル一覧、ステージ操作の確認"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W10",
+      "name": "最近のコミット",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "選択中リポジトリのGit commit、親commit、作者、ブランチ参照。",
+      "scope": "選択中ブランチの到達可能履歴を基準にし、全ブランチモードは明示選択にする。",
+      "defaultInteraction": "コミット行で詳細・差分を開く。リポジトリ変更時はデータを切り替える。",
+      "emptyAndUnavailableBehavior": "コミットがない初期リポジトリは『まだコミットなし』。作者情報欠損は匿名補完しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W10-A",
+          "question": "直近の変更理由は何か",
+          "fields": "件名、短縮hash、作者、時刻、ブランチ",
+          "computation": "Git履歴の順序はGit情報に従い、同一日時の順序を時刻だけで決めない。",
+          "visualization": "新しい順のコミット履歴",
+          "whyThisVisual": "説明文の可読性を優先する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W10-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新1件のコミット件名と短縮hash"
+            },
+            {
+              "displayState": "rec",
+              "id": "W10-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "直近5件の作者・時刻・ブランチ付き一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W10-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "コミット検索、差分統計、比較先選択"
+            }
+          ]
+        },
+        {
+          "id": "W10-B",
+          "question": "変更がどのように分岐したか",
+          "fields": "コミットの親子関係、ブランチラベル、マージ",
+          "computation": "親子の有向辺を描く。merge commitは複数親を維持する。",
+          "visualization": "コミットグラフ＋隣接する件名",
+          "whyThisVisual": "枝分かれと合流はノード・エッジで表す。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W10-B-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "最近の分岐を含む最大6ノードのグラフ"
+            },
+            {
+              "displayState": "rec",
+              "id": "W10-B-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "複数ブランチの親子・合流と件名を表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W10-B-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "範囲移動、コミットの詳細と2点比較"
+            }
+          ]
+        },
+        {
+          "id": "W10-C",
+          "question": "コミット量は日ごとにどう推移したか",
+          "fields": "日別コミット件数、作者またはブランチ",
+          "computation": "コミット日付のタイムゾーンを統一して日別集計。件数を個人の生産性評価に使わない。",
+          "visualization": "日別縦棒グラフ",
+          "whyThisVisual": "離散的な日ごとの件数を比較する。生産性の指標とはしない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W10-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "直近7日のコミット件数を棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W10-C-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "14日分を作者またはブランチ別に比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W10-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "期間切替と対象コミットの一覧、集計基準注記"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W11",
+      "name": "AI使用量・コスト",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "モデル呼び出しごとのinput/output token、キャッシュ、価格表、時刻、provider。",
+      "scope": "ユーザーが選んだプロジェクト・モデル・期間に限定。費用は観測値と推定値を区別する。",
+      "defaultInteraction": "系列・モデルをクリックすると期間・呼び出し内訳を開く。費用の集計通貨を統一する。",
+      "emptyAndUnavailableBehavior": "使用量が取得不能なら『計測不可』。価格表がない場合は費用を0円と表示しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W11-A",
+          "question": "どのモデルに費用が集中しているか",
+          "fields": "モデル別推定費用、合計、通貨、集計期間",
+          "computation": "費用は各リクエストのtoken区分×該当時点の単価の和。適用単価不明なら推定不可に分類。",
+          "visualization": "費用順の横棒グラフ＋総額KPI",
+          "whyThisVisual": "微小な金額差まで比較しやすい。推定値の表示が必須。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W11-A-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "上位3モデルの推定費用と総額を横棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W11-A-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全モデルの費用を横棒で比較し通貨と期間を明記"
+            },
+            {
+              "displayState": "exp",
+              "id": "W11-A-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "token・request切替、単価情報、キャッシュ・内訳テーブル"
+            }
+          ]
+        },
+        {
+          "id": "W11-B",
+          "question": "何が利用全体の大半を占めるか",
+          "fields": "同一単位のモデル別token数またはrequest数と割合",
+          "computation": "分子と分母は同一期間・同一単位のtokenまたはrequestに統一。カテゴリは排他的に分ける。",
+          "visualization": "ドーナツグラフ＋割合・実数凡例",
+          "whyThisVisual": "全体の構成比を短時間で理解でき、中央に総数を置ける。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W11-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "上位3モデル＋その他のドーナツ、合計値"
+            },
+            {
+              "displayState": "rec",
+              "id": "W11-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "モデル割合と実数を凡例で表示するドーナツ"
+            },
+            {
+              "displayState": "exp",
+              "id": "W11-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "カテゴリ絞り込みと100%積み上げ棒への切替、数量比較"
+            }
+          ]
+        },
+        {
+          "id": "W11-C",
+          "question": "使用量の増加をいつ観測したか",
+          "fields": "累積input/output/unknown tokenの観測スナップショットと観測時刻",
+          "computation": "Home表示中に15分以上離して記録した累積カウンターの差分を観測区間ごとに表示。初回は基準値とし、モデル一覧の変化・カウンター減少は区間ごと除外する。日別配賦、費用、キャッシュ、モデル切替時刻は推測しない。",
+          "visualization": "観測区間ごとのtoken増分トレンド",
+          "whyThisVisual": "実際に取得した区間ごとの増加だけを時刻と一緒に確認でき、未観測時間を埋めない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W11-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "最新の観測区間のinput/output増分と観測時刻を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W11-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "直近の観測区間ごとのtoken増分トレンドと時刻"
+            },
+            {
+              "displayState": "exp",
+              "id": "W11-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "input/output/unknownの区間増分、正確な開始・終了時刻、比較を省いた理由"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W12",
+      "name": "Shell状態",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ローカルShellセッション、起動コマンド、実行時刻、終了コード、ログ。",
+      "scope": "CreateCodeが追跡しているShellだけを対象。外部端末の全プロセスを暗黙に含めない。",
+      "defaultInteraction": "Shell行から右側Shellパネルを開く。停止・再実行はコマンドと対象を確認する。",
+      "emptyAndUnavailableBehavior": "Shellなしは『Shellセッションなし』。終了コード未受領は成功扱いしない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W12-A",
+          "question": "どの端末Shellプロセスが動作中か",
+          "fields": "terminal id、プロセス状態、作業フォルダ、作成時刻、関連セッション",
+          "computation": "現在の端末プロセスだけを列挙し、Runのコマンド結果や終了コードとは区別する。",
+          "visualization": "プロセス状態リスト＋Shellを開くボタン",
+          "whyThisVisual": "個々の実行状態へ移動する用途。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W12-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+          "content": "実行中端末数と対象ワークスペース"
+            },
+            {
+              "displayState": "rec",
+              "id": "W12-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+          "content": "Shellプロセスごとの実状態・ワークスペース・作成時刻"
+            },
+            {
+              "displayState": "exp",
+              "id": "W12-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+          "content": "関連セッションへの移動と現在の端末状態"
+            }
+          ]
+        },
+        {
+          "id": "W12-B",
+          "question": "端末Shellプロセスの状態はどう分布しているか",
+          "fields": "実際に返されたrunning/exited/stopped/failedのプロセス状態",
+          "computation": "端末プロセス状態だけを数え、exited/stoppedからコマンドの終了コードや失敗を推測しない。",
+          "visualization": "状態別の横棒グラフ",
+          "whyThisVisual": "現在の端末プロセス状態の内訳を、コマンド結果と混同せず比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W12-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+          "content": "プロセス状態の件数と最新観測状態"
+            },
+            {
+              "displayState": "rec",
+              "id": "W12-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+          "content": "状態別の件数と対応する作業フォルダ"
+            },
+            {
+              "displayState": "exp",
+              "id": "W12-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+          "content": "全プロセス状態と対象セッション。コマンド出力・exit codeは対象外"
+            }
+          ]
+        },
+        {
+          "id": "W12-C",
+          "question": "現在動作中のShellプロセスはどれくらい続いているか",
+          "fields": "端末プロセスの作成時刻、現在時刻、関連セッション",
+          "computation": "running状態の端末だけ、作成時刻から観測時刻までの経過区間を表示。終了済み端末や個別コマンドの長さは推測しない。",
+          "visualization": "実行中端末の経過時間タイムライン",
+          "whyThisVisual": "実際に実行中の端末プロセスの継続時間を比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W12-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+          "content": "現在実行中のShellプロセスの経過時間"
+            },
+            {
+              "displayState": "rec",
+              "id": "W12-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+          "content": "端末作成から観測時刻までの経過区間を表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W12-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+          "content": "開始時刻・経過秒・関連セッションを表示。ハング判定はしない"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W13",
+      "name": "アクティビティ履歴",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "Run・Session・Commit等の活動イベントを共通時刻で正規化した論理イベント群。",
+      "scope": "選択中の期間・プロジェクト。異なる種類のイベントは種別ラベルを保持する。",
+      "defaultInteraction": "日や区間を選ぶと元イベントの一覧へ移動。集計値に含めたイベント種を明示する。",
+      "emptyAndUnavailableBehavior": "イベント未取得と活動0件を区別。計測開始前の期間は未計測とする。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W13-A",
+          "question": "直近7日の作業量はどうか",
+          "fields": "日別Run・Session・Commit件数、集計期間",
+          "computation": "各日・各種類の件数を算出。RunとSessionは異なる種類なので単純な総和に意味を持たせない。",
+          "visualization": "系列別縦棒グラフ＋凡例",
+          "whyThisVisual": "独立した日付の量を比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W13-A-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "7日の日別活動棒と合計値"
+            },
+            {
+              "displayState": "rec",
+              "id": "W13-A-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "系列別の棒とRun・Session・Commitの凡例"
+            },
+            {
+              "displayState": "exp",
+              "id": "W13-A-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "30日集計、系列のON/OFF、日別明細"
+            }
+          ]
+        },
+        {
+          "id": "W13-B",
+          "question": "活動の傾向は変わっているか",
+          "fields": "日別活動量、移動平均、注目イベント",
+          "computation": "同じイベント集合で時系列を描く。移動平均を使う場合は窓幅と欠損日の扱いを明示。",
+          "visualization": "時系列折れ線グラフ",
+          "whyThisVisual": "連続した増減や転換点を読みやすい。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W13-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "7日推移を単一折れ線と増減値で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W13-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "30日の線と移動平均、主要イベント"
+            },
+            {
+              "displayState": "exp",
+              "id": "W13-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "90日、種類別線切替、選択区間のデータ表"
+            }
+          ]
+        },
+        {
+          "id": "W13-C",
+          "question": "活動が集中する曜日・時間はいつか",
+          "fields": "曜日×時間帯の活動イベント件数",
+          "computation": "曜日×時間帯にイベントを分類。タイムゾーンと期間を固定して密度を計算する。",
+          "visualization": "曜日・時間のヒートマップ",
+          "whyThisVisual": "多数の時間帯の密度を面で比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W13-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "7日×時間帯の小型ヒートマップ"
+            },
+            {
+              "displayState": "rec",
+              "id": "W13-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "曜日×24時間の密度と凡例・期間指定"
+            },
+            {
+              "displayState": "exp",
+              "id": "W13-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "月ごとの比較、活動種別フィルター、セル詳細"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W14",
+      "name": "プロジェクト進捗",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "明示されたマイルストーン、受入条件、依存、予定・実績日。",
+      "scope": "選択中プロジェクト。計画がない場合は実装から勝手に達成率を推測しない。",
+      "defaultInteraction": "マイルストーンを開き、条件の検証結果やブロッカーへ移動する。",
+      "emptyAndUnavailableBehavior": "条件未定義なら『進捗率を計算できません』。期限未設定は遅延と判定しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W14-A",
+          "question": "次の完了条件は何か",
+          "fields": "マイルストーン、未達条件、担当、期限、ブロッカー",
+          "computation": "未達の受入条件を期限・依存状態とともに一覧。完了は証拠付き判定を優先。",
+          "visualization": "達成条件チェックリスト",
+          "whyThisVisual": "何を終えるべきかが直接分かる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W14-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "次のマイルストーン名と未達条件1件"
+            },
+            {
+              "displayState": "rec",
+              "id": "W14-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "未達条件4件、期限とブロッカーを表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W14-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "条件の完了証拠、関連Taskと優先順の編集"
+            }
+          ]
+        },
+        {
+          "id": "W14-B",
+          "question": "マイルストーン間の進み具合はどう違うか",
+          "fields": "各マイルストーンの完了数／総数、期限",
+          "computation": "各マイルストーンの完了条件数／総条件数。条件の重み付けをするなら別設定が必要。",
+          "visualization": "分母付き横進捗バーの一覧",
+          "whyThisVisual": "同じ基準で複数の完了率を比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W14-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "主要3マイルストーンの分母付き進捗バー"
+            },
+            {
+              "displayState": "rec",
+              "id": "W14-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全マイルストーンの完了数／総数と期限"
+            },
+            {
+              "displayState": "exp",
+              "id": "W14-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "プロジェクト切替、未完了内訳、期限の警告"
+            }
+          ]
+        },
+        {
+          "id": "W14-C",
+          "question": "計画と実績はどこでずれたか",
+          "fields": "予定・実績開始終了日、遅延、依存関係",
+          "computation": "予定・実績の区間を同じ日付軸に描く。日付未設定の要素はガントから除外して注記。",
+          "visualization": "計画／実績のガント表示",
+          "whyThisVisual": "時間の遅れと依存を示す。日程が定義されている場合に限定。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W14-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "主要2工程の予定／実績帯を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W14-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "マイルストーン全体のガントと依存線"
+            },
+            {
+              "displayState": "exp",
+              "id": "W14-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "日付ズーム、遅延理由、クリティカルパスの表示"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W15",
+      "name": "システム状態",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "CreateCodeアプリのプロセス、SQLite、Indexer、内部API等のヘルス情報。",
+      "scope": "ローカルアプリの計測対象を明示。PC全体のCPU/RAMとアプリプロセス値を区別する。",
+      "defaultInteraction": "状態項目から診断画面へ。最終確認時刻と閾値を示す。",
+      "emptyAndUnavailableBehavior": "監視未有効は『不明』であり『正常』ではない。最終観測時刻が古ければ『古い値』。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W15-A",
+          "question": "開発環境は正常か",
+          "fields": "API、SQLite、Indexer、プロセスの状態と最終確認時刻",
+          "computation": "各コンポーネントの観測状態を並べる。ヘルスチェック方法が異なるものを単一数値へ平均しない。",
+          "visualization": "コンポーネント別の状態グリッド",
+          "whyThisVisual": "正常・異常を即時判断できる。グラフは不要。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W15-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "全体正常／注意の状態と重大異常1件"
+            },
+            {
+              "displayState": "rec",
+              "id": "W15-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "API・DB・Index・プロセス状態を4分割表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W15-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "最終確認時刻、異常の原因と診断操作"
+            }
+          ]
+        },
+        {
+          "id": "W15-B",
+          "question": "どのシステムチェックが注意状態か",
+          "fields": "現在の診断チェック数、失敗・警告・正常の内訳",
+          "computation": "診断APIの実応答を状態別に数える。CPU/RAM値や利用率には読み替えない。",
+          "visualization": "失敗・警告・正常の色分け集計",
+          "whyThisVisual": "状態の偏りと要対応の件数を一目で把握できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W15-B-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "失敗・警告の実件数"
+            },
+            {
+              "displayState": "rec",
+              "id": "W15-B-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "失敗・警告・正常チェックの内訳"
+            },
+            {
+              "displayState": "exp",
+              "id": "W15-B-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "各状態の件数と診断チェックの分母"
+            }
+          ]
+        },
+        {
+          "id": "W15-C",
+          "question": "システムチェックの状態はいつ変化したか",
+          "fields": "端末内で記録した診断時刻、チェックごとの状態",
+          "computation": "W15-Cが表示中に15分間隔で取得した診断スナップショットを時刻順に並べる。取得していない期間は補間しない。",
+          "visualization": "診断状態の時系列と失敗・警告数",
+          "whyThisVisual": "変化の時刻を追える。常時監視や修正との因果は主張しない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W15-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "最新の診断チェック状態"
+            },
+            {
+              "displayState": "rec",
+              "id": "W15-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "記録済みスナップショットの失敗・警告数推移"
+            },
+            {
+              "displayState": "exp",
+              "id": "W15-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "最大500件の時刻付きスナップショットを表示"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W16",
+      "name": "固定・お気に入り",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ユーザーが固定したプロジェクト、セッション、ファイル、URL等の参照。",
+      "scope": "利用者自身の固定項目だけを対象。異種リンクに型情報と参照IDを保持する。",
+      "defaultInteraction": "クリックで種類に応じた画面を開く。固定解除には削除と別の操作を用意する。",
+      "emptyAndUnavailableBehavior": "項目なしは『よく使うものを固定』。参照先削除は無効リンクとして表示する。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W16-A",
+          "question": "すぐ開きたいものは何か",
+          "fields": "固定プロジェクト、セッション、ファイル、リンク",
+          "computation": "ユーザー指定順を優先し、勝手に頻度順へ並べ替えない。",
+          "visualization": "種別アイコン付き固定リスト",
+          "whyThisVisual": "選択が目的なので直接リンクを表示する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W16-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "固定上位2項目を1クリックで開く"
+            },
+            {
+              "displayState": "rec",
+              "id": "W16-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "固定6件を種別アイコン付きで表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W16-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "並べ替え、追加・解除、リンク切れの警告"
+            }
+          ]
+        },
+        {
+          "id": "W16-B",
+          "question": "カテゴリごとにお気に入りを探すには",
+          "fields": "種別、ラベル、所属、並び順",
+          "computation": "種類ごとに分類し、同じ参照先は重複登録ポリシーに従う。",
+          "visualization": "カテゴリ別の折り畳みリスト",
+          "whyThisVisual": "異種の対象を一列に混ぜず探しやすい。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W16-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "2カテゴリの代表項目と件数を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W16-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "カテゴリ別の展開リストと最大8件"
+            },
+            {
+              "displayState": "exp",
+              "id": "W16-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "カテゴリ編集、検索、所属別の絞り込み"
+            }
+          ]
+        },
+        {
+          "id": "W16-C",
+          "question": "何を固定し直すべきか",
+          "fields": "固定項目の最終利用時刻、リンク有効性",
+          "computation": "最後の利用時刻は追跡できた操作だけから計算。推測で未使用と決めない。",
+          "visualization": "最終利用順の整理リスト＋解除候補",
+          "whyThisVisual": "使われない項目と無効リンクを発見できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W16-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最終利用の古い3件を整理候補として表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W16-C-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "使われない項目と無効リンクを一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W16-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "アクセス時刻の並べ替え、解除候補の確認"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W17",
+      "name": "コンテキスト使用状況",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "モデルリクエスト単位の推定入力token、上限、圧縮イベント。",
+      "scope": "選択中セッション・モデルの最後の要求を対象とし、履歴総量と実際の投入量を区別する。",
+      "defaultInteraction": "詳細で推定内訳・圧縮履歴を開く。閾値と推定方法を併記する。",
+      "emptyAndUnavailableBehavior": "上限やtoken使用量を取得できないモデルは『不明』。残量を推測で表示しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W17-A",
+          "question": "今の会話にどれだけ余裕があるか",
+          "fields": "現在推定token、上限、残余、圧縮の有無",
+          "computation": "残量は適用上限−投入tokenの推定値。ツール用予約領域等がある場合は差し引きを明記。",
+          "visualization": "使用率の進捗バー＋残量KPI",
+          "whyThisVisual": "上限に対する距離を示す。推定値は明記。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W17-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "推定使用率と残量を進捗バーで表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W17-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "現在のtoken・上限・圧縮の有無、閾値警告"
+            },
+            {
+              "displayState": "exp",
+              "id": "W17-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "モデル切替時の上限差、推定誤差と内訳への導線"
+            }
+          ]
+        },
+        {
+          "id": "W17-B",
+          "question": "文脈を何が占めるか",
+          "fields": "会話履歴、ツール結果、固定入力などの推定token内訳",
+          "computation": "会話・ツール・固定入力の推定区分が排他的な場合だけ100％構成比を出す。",
+          "visualization": "内訳の積み上げ横棒グラフ",
+          "whyThisVisual": "単一の総量を複数要因へ分解できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W17-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "履歴／ツール／固定入力の推定内訳3区分"
+            },
+            {
+              "displayState": "rec",
+              "id": "W17-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全内訳の積み上げ横棒と実数を表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W17-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "ターン別詳細、構成の変化、圧縮前後比較"
+            }
+          ]
+        },
+        {
+          "id": "W17-C",
+          "question": "いつ文脈が急増・圧縮されたか",
+          "fields": "ターン別使用量、ツール投入、要約・圧縮イベント",
+          "computation": "ターンごとの入力推定tokenを線で結び、圧縮・モデル変更をイベント表示。",
+          "visualization": "token推移の折れ線＋イベントマーカー",
+          "whyThisVisual": "増減の原因候補を時系列で照合できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W17-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近数ターンのtoken線と圧縮イベント"
+            },
+            {
+              "displayState": "rec",
+              "id": "W17-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "会話全期間の使用量線と重要イベント"
+            },
+            {
+              "displayState": "exp",
+              "id": "W17-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "投入元の詳細とターンごとの変化テーブル"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W18",
+      "name": "PR・レビュー",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "接続されたGitHub等のPull Request、レビュー、CIチェック、更新時刻。",
+      "scope": "選択中リポジトリ／本人関連PRに限定。ローカルGitのみでは取得不能。",
+      "defaultInteraction": "PRを開き、レビュー・CI詳細へ移動する。ネット接続・認可が必要。",
+      "emptyAndUnavailableBehavior": "未接続は『GitHub連携が必要』。開いたPRが0件なら『対象なし』。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W18-A",
+          "question": "自分が次に対応すべきPRはどれか",
+          "fields": "PRタイトル、レビュー待ち／変更要求、チェック、更新日時",
+          "computation": "自分が対応可能なPRだけをレビュー要求・変更要求・チェック失敗等で分類する。",
+          "visualization": "対応優先度付きPRリスト",
+          "whyThisVisual": "具体的な次の行動を示せる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W18-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "対応待ちPR件数と最優先タイトル"
+            },
+            {
+              "displayState": "rec",
+              "id": "W18-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "上位4件のPR状態・チェック・更新時刻"
+            },
+            {
+              "displayState": "exp",
+              "id": "W18-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "レビュー担当やラベルの検索、未解決スレッド"
+            }
+          ]
+        },
+        {
+          "id": "W18-B",
+          "question": "レビューの詰まりはどこにあるか",
+          "fields": "担当者別待機件数、経過日数、未解決スレッド",
+          "computation": "待機日数は最終のレビュー要求時刻など定義済み起点から計算。担当なしは別扱い。",
+          "visualization": "レビュー待機日数の横棒ランキング",
+          "whyThisVisual": "長く滞留するPRを比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W18-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "滞留が長い3PRの待ち日数を横棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W18-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "担当者・PR別の上位8件を日数で比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W18-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "理由別フィルター、待機の開始時刻、詳細リスト"
+            }
+          ]
+        },
+        {
+          "id": "W18-C",
+          "question": "PRの流れはどう変化したか",
+          "fields": "日別の作成・マージ・クローズ件数、未処理件数",
+          "computation": "日別の作成・マージ・クローズ件数を独立に集計し、未処理総数は別線で示す。",
+          "visualization": "日別棒グラフ＋未処理折れ線",
+          "whyThisVisual": "処理能力と滞留の関係を時間で読む。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W18-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "14日の作成／マージ棒と未処理数の線"
+            },
+            {
+              "displayState": "rec",
+              "id": "W18-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "30日の日別フローと未解決の変化"
+            },
+            {
+              "displayState": "exp",
+              "id": "W18-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "レビュー担当やリポジトリの切替、日別PR一覧"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W19",
+      "name": "復旧・チェックポイント",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "アプリが保存したチェックポイントのID・対象・時刻・検証状態と差分。",
+      "scope": "選択中プロジェクト／Worktree。存在しない復元点をGit履歴から自動補完しない。",
+      "defaultInteraction": "復元はプレビュー→対象確認→実行の段階を踏む。現在の変更の扱いを警告する。",
+      "emptyAndUnavailableBehavior": "保存点0件なら『チェックポイントなし』。検証不能は『復旧可能』と言い切らない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W19-A",
+          "question": "安全に戻せる地点はどこか",
+          "fields": "直近チェックポイント、時刻、対象ファイル、復旧可否",
+          "computation": "作成時刻降順に復元可能性と対象範囲を列挙。ファイルの存在確認と整合性は別判定。",
+          "visualization": "復旧点一覧＋差分確認ボタン",
+          "whyThisVisual": "復元先を確認してから操作できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W19-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新復旧点の時刻と安全確認導線"
+            },
+            {
+              "displayState": "rec",
+              "id": "W19-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "直近3点の対象範囲・作成理由を一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W19-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "差分要約、復元前確認と保護対象の詳細"
+            }
+          ]
+        },
+        {
+          "id": "W19-B",
+          "question": "変更の前後で何が違うか",
+          "fields": "2つの復旧点のファイル差分・追加削除・設定変更",
+          "computation": "比較対象の2点を明示し、差分に含むファイル・設定・DBの範囲を注記する。",
+          "visualization": "比較diffの要約テーブル",
+          "whyThisVisual": "復元影響を具体的に検証する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W19-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "復旧点2つの変更ファイル数と代表差分"
+            },
+            {
+              "displayState": "rec",
+              "id": "W19-B-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "追加削除・設定変更のファイル別比較表"
+            },
+            {
+              "displayState": "exp",
+              "id": "W19-B-exp",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "チェックポイントの範囲選択と全文diffプレビュー"
+            }
+          ]
+        },
+        {
+          "id": "W19-C",
+          "question": "チェックポイントはどの時点で作られたか",
+          "fields": "Run、編集、チェックポイント、障害の時刻",
+          "computation": "Run、編集、保存、障害を時系列に配置。保存時刻と実際の復元能力を区別する。",
+          "visualization": "イベント時系列タイムライン",
+          "whyThisVisual": "失敗の前後関係と安全な復帰位置が分かる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W19-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "最近3復旧点の位置をRun時系列に重ねる"
+            },
+            {
+              "displayState": "rec",
+              "id": "W19-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "編集・失敗・復旧点の関係を時系列表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W19-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "復旧候補を複数選び、切替前後の影響を比較"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W20",
+      "name": "実行キュー",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "実行前Runのキュー投入・優先度・依存・占有枠イベント。",
+      "scope": "待機Runのみを対象。実行中Runとは分け、同じRun IDの二重計上を防ぐ。",
+      "defaultInteraction": "Runの詳細から待機理由を確認。優先順位変更は許可・制約を満たすときだけ提示。",
+      "emptyAndUnavailableBehavior": "キュー0件は『待機Runなし』。予定開始時刻が未確定なら予測を表示しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W20-A",
+          "question": "次に何が実行されるか",
+          "fields": "待機Run、優先順位、待機理由、依存、開始条件",
+          "computation": "実際のキュー順序キーを使用し、推測順で並べた場合は『推定順』と表示する。",
+          "visualization": "キュー順のリスト",
+          "whyThisVisual": "実行順とブロッカーを直接見せる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W20-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "次のRunと待機件数・待機理由"
+            },
+            {
+              "displayState": "rec",
+              "id": "W20-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "キュー上位5件と優先度・開始条件"
+            },
+            {
+              "displayState": "exp",
+              "id": "W20-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "依存ブロッカーと並列枠、キャンセル詳細"
+            }
+          ]
+        },
+        {
+          "id": "W20-B",
+          "question": "どの理由で待ちが増えているか",
+          "fields": "資源待ち、依存待ち、承認待ち、制限待ちの件数",
+          "computation": "各待機Runを主因1つで分類。複数原因なら追加理由として注記する。",
+          "visualization": "待機理由別の横棒グラフ",
+          "whyThisVisual": "詰まりの原因を件数として比較する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W20-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "承認・依存・資源待ちの件数を横棒表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W20-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全理由の待機件数と最長待ち時間"
+            },
+            {
+              "displayState": "exp",
+              "id": "W20-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "原因の時間推移と影響するRun一覧"
+            }
+          ]
+        },
+        {
+          "id": "W20-C",
+          "question": "並列枠がどう使われているか",
+          "fields": "実行枠、占有Run、開始・終了・予定",
+          "computation": "実行枠ごとに区間を示す。終了予定がないRunは未確定として開区間表示。",
+          "visualization": "並列スロットのスイムレーン",
+          "whyThisVisual": "時間と同時実行の関係を示せる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W20-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "稼働中の並列枠2〜3個の時間帯"
+            },
+            {
+              "displayState": "rec",
+              "id": "W20-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "並列枠全体の占有・空きと実行予定"
+            },
+            {
+              "displayState": "exp",
+              "id": "W20-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "Runの依存・競合・実行順変更の詳細"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W21",
+      "name": "今日のフォーカス",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "利用者が選んだ当日タスク・予定・達成条件。",
+      "scope": "利用者のタイムゾーンの今日。自動推奨とユーザー固定目標を区別する。",
+      "defaultInteraction": "優先タスクから再開・完了条件へ移動する。自動提案は手動で修正可能にする。",
+      "emptyAndUnavailableBehavior": "予定未登録なら空の入力状態。目標が0件でも偽の進捗100％を出さない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W21-A",
+          "question": "今日最優先の仕事は何か",
+          "fields": "優先タスク1〜3件、明確な完了条件、再開リンク",
+          "computation": "ユーザー固定を最優先にし、期限・未解決ブロッカーから候補を補助提示する。",
+          "visualization": "フォーカスカード＋チェックリスト",
+          "whyThisVisual": "迷わず次の一手へ移れる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W21-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最重要タスク1件と再開操作"
+            },
+            {
+              "displayState": "rec",
+              "id": "W21-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "今日の3優先タスクと完了条件"
+            },
+            {
+              "displayState": "exp",
+              "id": "W21-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "タスクと作業セッションの紐付け、並べ替え"
+            }
+          ]
+        },
+        {
+          "id": "W21-B",
+          "question": "今日の時間はどこに割り当てるか",
+          "fields": "作業ブロック、会議・休憩、優先タスク",
+          "computation": "予定ブロックは開始終了が明示されたものだけ配置。空白を自動的に空き時間と断定しない。",
+          "visualization": "時間ブロック型のデイリータイムライン",
+          "whyThisVisual": "残り時間と割り込み余地を把握できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W21-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "今日の主要3時間ブロックと現在位置"
+            },
+            {
+              "displayState": "rec",
+              "id": "W21-B-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "1日の時間帯とタスク・休憩の配置"
+            },
+            {
+              "displayState": "exp",
+              "id": "W21-B-exp",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "重複検出、空き時間、予定変更とタスク連携"
+            }
+          ]
+        },
+        {
+          "id": "W21-C",
+          "question": "今日の目標をどこまで達成したか",
+          "fields": "設定した達成条件、完了・未検証状態",
+          "computation": "満たした条件数／定義済み条件数。未検証は達成として計上しない。",
+          "visualization": "達成条件の進捗バー＋証拠リスト",
+          "whyThisVisual": "自己申告の作業量ではなく条件の充足を見る。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W21-C-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "今日の達成条件数と未完了の最優先1件"
+            },
+            {
+              "displayState": "rec",
+              "id": "W21-C-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "目標別条件チェックと証拠状態"
+            },
+            {
+              "displayState": "exp",
+              "id": "W21-C-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "条件の詳細、未検証原因と再計画の操作"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W22",
+      "name": "モデル・プロバイダー",
+      "category": "開発状況・実行環境",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "設定済みモデル・プロバイダー、機能、価格情報、接続検査結果。",
+      "scope": "利用者の有効な設定に限定し、実装で未対応の能力は『未対応』。",
+      "defaultInteraction": "モデル選択で次の要求の既定値を変更。既に実行中のRunへ勝手に適用しない。",
+      "emptyAndUnavailableBehavior": "資格情報や接続がなければ『未接続』。外部価格が古い場合は取得日を表示。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W22-A",
+          "question": "現在どのモデルが使えるか",
+          "fields": "モデル名、プロバイダー、接続可否、既定選択",
+          "computation": "設定上利用可能・認証成功・モデル応答成功を別の状態にする。",
+          "visualization": "状態付きモデルセレクター",
+          "whyThisVisual": "選択が主要操作なので一覧が適切。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W22-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "現在モデル名と利用可否を示す"
+            },
+            {
+              "displayState": "rec",
+              "id": "W22-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "主要4モデルの接続・既定設定を一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W22-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "プロバイダー別に検索し、モデルの切替・詳細"
+            }
+          ]
+        },
+        {
+          "id": "W22-B",
+          "question": "モデル間の特性差は何か",
+          "fields": "context上限、ツール対応、画像対応、価格、速度の取得値",
+          "computation": "context上限、価格、機能有無、速度を列別に比較。未取得欄はN/A。",
+          "visualization": "モデル機能の比較テーブル",
+          "whyThisVisual": "異単位の指標を一つのレーダーチャートに混ぜない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W22-B-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "主要3モデルの機能・価格を比較表にする"
+            },
+            {
+              "displayState": "rec",
+              "id": "W22-B-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "利用可能モデルのcontext・ツール・費用を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W22-B-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "能力フィルター、料金の単位、根拠の更新日"
+            }
+          ]
+        },
+        {
+          "id": "W22-C",
+          "question": "プロバイダーは安定しているか",
+          "fields": "成功率、応答時間、レート制限イベント、時刻",
+          "computation": "測定成功分母と失敗件数を併記。少数サンプルの成功率は断定を避ける。",
+          "visualization": "応答時間折れ線＋エラーイベント",
+          "whyThisVisual": "不調の時間的な変化を把握できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W22-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近の応答時間線とエラー数の注記"
+            },
+            {
+              "displayState": "rec",
+              "id": "W22-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "プロバイダー別の遅延・失敗時系列"
+            },
+            {
+              "displayState": "exp",
+              "id": "W22-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "レート制限イベントの詳細と期間比較"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W23",
+      "name": "最近編集したファイル",
+      "category": "コーディング・品質管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "エディタまたはファイル監視で取得できた編集イベントとプロジェクト内のパス。",
+      "scope": "選択中プロジェクト/Worktreeを優先。外部プロセス編集の追跡範囲を明示する。",
+      "defaultInteraction": "ファイルを開く。存在しないパスや移動済みファイルは警告する。",
+      "emptyAndUnavailableBehavior": "履歴0件は『編集履歴なし』。監視未開始以前を活動0件とみなさない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W23-A",
+          "question": "どのファイルを開き直すか",
+          "fields": "ファイル名、相対パス、言語、最終編集時刻",
+          "computation": "最終編集時刻降順。イベントの重複や自動整形による連続保存は必要に応じて統合。",
+          "visualization": "編集順のファイルリスト",
+          "whyThisVisual": "ファイルへの直接移動が最優先。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W23-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新ファイル名と開くボタン、言語アイコン"
+            },
+            {
+              "displayState": "rec",
+              "id": "W23-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最近5件の相対パスと時刻をリスト表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W23-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "所属検索、ファイル種別の絞り込み、変更差分リンク"
+            }
+          ]
+        },
+        {
+          "id": "W23-B",
+          "question": "どの場所を頻繁に編集しているか",
+          "fields": "ディレクトリ別の編集回数、ファイル数",
+          "computation": "ディレクトリ別の編集イベント件数。ファイル数とイベント数を混同しない。",
+          "visualization": "ディレクトリ別横棒グラフ",
+          "whyThisVisual": "編集の集中箇所を同じ尺度で比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W23-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "編集回数上位3ディレクトリを横棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W23-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "主要6ディレクトリの編集頻度・ファイル数"
+            },
+            {
+              "displayState": "exp",
+              "id": "W23-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "期間別の頻度とディレクトリ階層への移動"
+            }
+          ]
+        },
+        {
+          "id": "W23-C",
+          "question": "編集の順番を追いたい",
+          "fields": "ファイル開閉・保存・変更イベントの時刻",
+          "computation": "ファイル編集イベントを時刻順に配置。履歴が残る範囲でのみ再現可能。",
+          "visualization": "編集イベントタイムライン",
+          "whyThisVisual": "作業の経過を時系列で再構成する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W23-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近5編集イベントの時刻を軸に表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W23-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "ファイル開閉・保存の順序と関連セッション"
+            },
+            {
+              "displayState": "exp",
+              "id": "W23-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "タイムラインのズーム、ファイル別抽出、行位置への移動"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W24",
+      "name": "テスト結果",
+      "category": "コーディング・品質管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "テストランナーが出力するテストケース・スイート結果と実行ID。",
+      "scope": "選択中プロジェクトの直近実行を初期対象とし、履歴モードは別指定。",
+      "defaultInteraction": "失敗ケースからログ・ソース位置へ移動し、再実行は適切なテストIDに限定。",
+      "emptyAndUnavailableBehavior": "テスト未実行は『未実行』。0件成功のように見せない。パース不能結果はエラー。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W24-A",
+          "question": "どのテストが失敗しているか",
+          "fields": "失敗テスト名、原因要約、ファイル、最新結果、再実行",
+          "computation": "最新実行の失敗ケースを優先。成功済みでも直近では失敗したなどの世代差を残す。",
+          "visualization": "失敗を先頭にしたテストリスト",
+          "whyThisVisual": "修正すべき対象に直接移れる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W24-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新実行の失敗数と最優先テスト"
+            },
+            {
+              "displayState": "rec",
+              "id": "W24-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "失敗5件の原因要約とファイル・行への導線"
+            },
+            {
+              "displayState": "exp",
+              "id": "W24-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "失敗テストの再実行、ログ要約、類似失敗の束ね"
+            }
+          ]
+        },
+        {
+          "id": "W24-B",
+          "question": "各スイートの健康度はどうか",
+          "fields": "スイート別成功・失敗・スキップ件数",
+          "computation": "同一ランの成功・失敗・スキップ数を重複なく合計。別ランを混ぜた成功率を作らない。",
+          "visualization": "積み上げ横棒グラフ",
+          "whyThisVisual": "スイート間で件数と構成を同時比較する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W24-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "主要3スイートの成功／失敗／スキップを積み上げ表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W24-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全スイートの結果数と成功率・件数"
+            },
+            {
+              "displayState": "exp",
+              "id": "W24-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "スイートの選択、失敗ケースの詳細と実行時刻"
+            }
+          ]
+        },
+        {
+          "id": "W24-C",
+          "question": "最近フレークが増えたか",
+          "fields": "実行ごとの合否、同一テストの結果変動、時間",
+          "computation": "同じテストIDの連続ランを軸に合否を記録。再実行がない期間は未測定。",
+          "visualization": "実行履歴の合否ヒートマップ",
+          "whyThisVisual": "同じテストの不安定な反復を発見しやすい。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W24-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近8実行×主要テストの合否ヒートマップ"
+            },
+            {
+              "displayState": "rec",
+              "id": "W24-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "全実行の合否履歴と同一テストの反復失敗"
+            },
+            {
+              "displayState": "exp",
+              "id": "W24-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "テスト選択、フレーク候補、失敗ログとの照合"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W25",
+      "name": "エラー・診断一覧",
+      "category": "コーディング・品質管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "LSP・コンパイラ・テスト等の診断ID、ファイル範囲、重大度、発生時刻。",
+      "scope": "現在のWorktreeの最新診断を初期対象にする。履歴値は明示切替する。",
+      "defaultInteraction": "診断行でコード位置へ移動する。重複診断の統合はソースと範囲を保持。",
+      "emptyAndUnavailableBehavior": "診断なしは『問題を検出していません』ではなく『取得した診断は0件』と明記可能にする。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W25-A",
+          "question": "今どのエラーを直すべきか",
+          "fields": "エラー本文、ファイル・行、重大度、診断元",
+          "computation": "重大度→ファイル→位置でソート。異なる診断元の重大度マッピングを定義する。",
+          "visualization": "重大度順の問題リスト",
+          "whyThisVisual": "修正先へのナビゲーションが目的。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W25-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "重大エラー件数と最新1件の位置"
+            },
+            {
+              "displayState": "rec",
+              "id": "W25-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "優先度上位5診断のメッセージとファイル"
+            },
+            {
+              "displayState": "exp",
+              "id": "W25-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "診断元フィルター、ファイル位置へのジャンプと解消状況"
+            }
+          ]
+        },
+        {
+          "id": "W25-B",
+          "question": "エラーが多いファイルはどれか",
+          "fields": "ファイル別のエラー・警告件数",
+          "computation": "ファイルごとにエラー/警告を分類集計。診断元の重複を数えるか事前に決める。",
+          "visualization": "重大度積み上げ横棒ランキング",
+          "whyThisVisual": "問題が集中するファイルを比較する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W25-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "問題上位4ファイルの重大度別件数を横棒表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W25-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "8ファイルのエラー・警告を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W25-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "言語・診断元フィルターと問題一覧を同時表示"
+            }
+          ]
+        },
+        {
+          "id": "W25-C",
+          "question": "修正で診断は減ったか",
+          "fields": "時刻ごとのエラー数、警告数、ビルドイベント",
+          "computation": "各診断スナップショット時点での件数を描く。スキャン未実施期間は線を途切れさせる。",
+          "visualization": "診断件数の折れ線＋ビルドマーカー",
+          "whyThisVisual": "変更後の改善・悪化を時系列で確認する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W25-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近30分のエラー件数線とビルド時刻"
+            },
+            {
+              "displayState": "rec",
+              "id": "W25-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "数時間の診断数の推移と変更イベント"
+            },
+            {
+              "displayState": "exp",
+              "id": "W25-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "プロジェクト間の比較、対象時刻の問題差分"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W26",
+      "name": "プロジェクト構造プレビュー",
+      "category": "コーディング・品質管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "Worktree内のディレクトリとファイル、サイズ、言語判定、解析できたimport参照。",
+      "scope": "選択中Worktree。無視ファイル・シンボリックリンク・巨大ディレクトリの扱いを設定に従う。",
+      "defaultInteraction": "ツリーノードを展開/折り畳み、ファイルを開く。依存グラフから元ファイルへ移動する。",
+      "emptyAndUnavailableBehavior": "読み取り権限不足や解析未完了を別状態にする。大きなツリーは遅延読み込み。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W26-A",
+          "question": "どのフォルダに目的のファイルがあるか",
+          "fields": "ルート、主要ディレクトリ、直下ファイル",
+          "computation": "階層ツリーは親子の実パスに従い、リンクによる循環を探索し続けない。",
+          "visualization": "遅延展開できるファイルツリー",
+          "whyThisVisual": "階層関係とナビゲーションを正しく表現。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W26-A-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "ルートと主要2階層の遅延展開ツリー"
+            },
+            {
+              "displayState": "rec",
+              "id": "W26-A-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "主要ディレクトリのツリーとファイル検索"
+            },
+            {
+              "displayState": "exp",
+              "id": "W26-A-exp",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "深い階層の探索、パスコピー、サイズ・言語バッジ"
+            }
+          ]
+        },
+        {
+          "id": "W26-B",
+          "question": "どのディレクトリが大きいか",
+          "fields": "ディレクトリ別ファイル数、サイズ、言語数",
+          "computation": "ディレクトリ別ファイル数・容量を同一基準で比較。重複カウントを避ける。",
+          "visualization": "ディレクトリ別横棒グラフ",
+          "whyThisVisual": "ファイル数や容量の差を比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W26-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "ファイル数上位4ディレクトリの横棒"
+            },
+            {
+              "displayState": "rec",
+              "id": "W26-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "サイズ／数の切替と6ディレクトリ比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W26-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "階層別集計と選択ディレクトリ内訳"
+            }
+          ]
+        },
+        {
+          "id": "W26-C",
+          "question": "どこに依存が集中しているか",
+          "fields": "モジュール間のimport依存、循環、参照数",
+          "computation": "import等で確認できた参照のみ有向辺にする。循環があればDAGと断定せず循環を警告。",
+          "visualization": "依存関係グラフ／DAG（循環は別表示）",
+          "whyThisVisual": "階層ツリーでは見えない横断的参照を示す。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W26-C-min",
+              "widthColumns": 5,
+              "heightRows": 3,
+              "content": "主要モジュールのimport依存と循環警告"
+            },
+            {
+              "displayState": "rec",
+              "id": "W26-C-rec",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "モジュール群を有向グラフとして表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W26-C-exp",
+              "widthColumns": 8,
+              "heightRows": 5,
+              "content": "依存先の探索、循環箇所の強調、関連ファイルの一覧"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W27",
+      "name": "差分プレビュー",
+      "category": "コーディング・品質管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "Gitまたはチェックポイント間の差分ハンク、旧新行番号、対象ファイル。",
+      "scope": "比較元と比較先（作業ツリー/ステージ/コミット等）を明示し、勝手に切替えない。",
+      "defaultInteraction": "差分行からファイルへ移動。ステージ・破棄は現在のファイル状態を再検証して実行する。",
+      "emptyAndUnavailableBehavior": "差分なしは『差分なし』。binary・巨大ファイル・読取失敗は別の説明を表示。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W27-A",
+          "question": "何のコードを変更したか",
+          "fields": "対象ファイル、行番号、追加・削除行、前後文脈",
+          "computation": "追加行・削除行・周辺文脈を明確に分ける。行番号は旧新両側を保持。",
+          "visualization": "インラインまたは並列diffビュー",
+          "whyThisVisual": "文字単位・行単位の差を正確に読める。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W27-A-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "代表ハンク1件の行番号と追加削除の抜粋"
+            },
+            {
+              "displayState": "rec",
+              "id": "W27-A-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "選択ファイルの複数ハンクと前後文脈"
+            },
+            {
+              "displayState": "exp",
+              "id": "W27-A-exp",
+              "widthColumns": 8,
+              "heightRows": 5,
+              "content": "並列／インライン切替、ファイル間移動、コード検索"
+            }
+          ]
+        },
+        {
+          "id": "W27-B",
+          "question": "どのファイルの変更が大きいか",
+          "fields": "ファイル別追加・削除行数、変更状態",
+          "computation": "追加数と削除数を符号の異なる軸で比較。ファイル改名やbinaryを別注記。",
+          "visualization": "追加／削除の分岐横棒グラフ",
+          "whyThisVisual": "差分の大きさを横並びで比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W27-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "変更上位4ファイルの行数を左右の棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W27-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "上位8ファイルを追加／削除別に比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W27-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "全ファイルの変化と選択ファイルのdiff抜粋"
+            }
+          ]
+        },
+        {
+          "id": "W27-C",
+          "question": "ステージ対象を安全に選びたい",
+          "fields": "変更ハンク、ステージ状態、対象パス",
+          "computation": "ハンク選択と実際のステージ状態を同期。選択だけで破棄やコミットしない。",
+          "visualization": "ハンク別チェックリスト＋差分抜粋",
+          "whyThisVisual": "変更単位で操作対象を明示できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W27-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "代表ハンク2件のステージ状態と操作"
+            },
+            {
+              "displayState": "rec",
+              "id": "W27-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "変更ハンクのチェックリストと差分確認"
+            },
+            {
+              "displayState": "exp",
+              "id": "W27-C-exp",
+              "widthColumns": 8,
+              "heightRows": 5,
+              "content": "多数ハンクのフィルター、ステージ前後の比較"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W28",
+      "name": "ファイル変更履歴",
+      "category": "コーディング・品質管理",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "Gitのファイル履歴・変更ハンク・作者、必要に応じて作業ツリー変更イベント。",
+      "scope": "選択中ファイルに限定し、改名追跡の有無と追跡範囲を表示する。",
+      "defaultInteraction": "履歴を開きコミットdiffを表示。作者情報はGit由来の値をそのまま使う。",
+      "emptyAndUnavailableBehavior": "履歴なしは『追跡できる変更なし』。Git外ファイルは別の履歴ソースが必要。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W28-A",
+          "question": "このファイルは最近どう変わったか",
+          "fields": "コミット件名、作者、日時、変更要約",
+          "computation": "ファイルパスとコミット間の変更を追う。改名をたどれない場合は期間制限を説明。",
+          "visualization": "ファイル単位の時系列履歴リスト",
+          "whyThisVisual": "意味のある変更説明を読むため。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W28-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新コミット件名と変更時刻"
+            },
+            {
+              "displayState": "rec",
+              "id": "W28-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "直近5変更の作者・件名・時刻を一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W28-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "期間フィルター、対象コミットの差分プレビュー"
+            }
+          ]
+        },
+        {
+          "id": "W28-B",
+          "question": "変更が集中した時期はいつか",
+          "fields": "日別・週別の変更回数、追加削除行数",
+          "computation": "選択期間の日/週ごとのファイル変更コミット数を集計。追加削除行数は別の指標。",
+          "visualization": "期間別縦棒グラフ",
+          "whyThisVisual": "変更頻度のピークを見つける。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W28-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "週別の変更回数を縦棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W28-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "日別頻度と追加削除行数を切替"
+            },
+            {
+              "displayState": "exp",
+              "id": "W28-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "期間を拡張しコミット履歴と棒を連動"
+            }
+          ]
+        },
+        {
+          "id": "W28-C",
+          "question": "選択したファイルはコミットごとにどれだけ変化したか",
+          "fields": "選択ファイルのコミット時刻・作者・件名・既知の追加/削除行数",
+          "computation": "ローカルHEADから到達できる最大50コミットのnumstatだけを表示する。binary/merge等の未知行数は0に偽装せず区別する。",
+          "visualization": "コミット別の追加/削除行数タイムライン",
+          "whyThisVisual": "変化量と作者・コミット時刻を並べ、既存コミット一覧とは異なる推移を比較する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W28-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近3コミットの既知の追加/削除行数"
+            },
+            {
+              "displayState": "rec",
+              "id": "W28-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "ファイルのコミット別変更量を時系列比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W28-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "作者・件名・ハッシュと変更量。行範囲所有者は示さない"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W29",
+      "name": "エージェント実行フロー",
+      "category": "AIエージェント・実行分析",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "Run内のエージェント手順・依存・分岐・再試行イベント。",
+      "scope": "単一Runを初期対象にする。複数Runを結合するときはRun IDの境界を保つ。",
+      "defaultInteraction": "ステップを選んで実行ログ・入出力を確認。進行中の値を完了値に偽装しない。",
+      "emptyAndUnavailableBehavior": "トレース未取得は『フロー情報なし』。順序しか分からない場合はDAGを捏造しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W29-A",
+          "question": "どこまで進み何を待っているか",
+          "fields": "工程名、現在状態、直前結果、次の条件",
+          "computation": "イベントの発生順に手順を並べる。現在位置と待機条件を区別して示す。",
+          "visualization": "実行ステップの縦タイムライン",
+          "whyThisVisual": "直列の処理順序と現在位置が伝わる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W29-A-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "現在工程と直前3ステップの状態を縦に表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W29-A-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "工程履歴、待機・失敗・次の条件をタイムライン化"
+            },
+            {
+              "displayState": "exp",
+              "id": "W29-A-exp",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "複数ステップの展開、該当ツールのログとの連携"
+            }
+          ]
+        },
+        {
+          "id": "W29-B",
+          "question": "どの工程が並列・分岐しているか",
+          "fields": "ノード、依存、並列実行、再試行、失敗",
+          "computation": "明示された依存辺だけ有向グラフで描く。循環や再試行ループは別扱いにする。",
+          "visualization": "方向付き実行DAG",
+          "whyThisVisual": "分岐と依存を正確に表す。円グラフでは関係を失う。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W29-B-min",
+              "widthColumns": 5,
+              "heightRows": 3,
+              "content": "主要工程と分岐の6ノード程度をDAG表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W29-B-rec",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "並列・依存を含む実行DAG、ノード状態と再試行"
+            },
+            {
+              "displayState": "exp",
+              "id": "W29-B-exp",
+              "widthColumns": 10,
+              "heightRows": 5,
+              "content": "大規模工程のズーム、サブRun折り畳み、詳細選択"
+            }
+          ]
+        },
+        {
+          "id": "W29-C",
+          "question": "時間を消費した工程はどれか",
+          "fields": "ステップ別の開始終了、待機・ツール時間",
+          "computation": "ステップ時刻から区間を描き、並列レーンと待機区間を保持する。",
+          "visualization": "工程ごとの時間幅を持つスイムレーン",
+          "whyThisVisual": "処理の並行性とボトルネックを把握する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W29-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "時間を使う主要3工程の帯を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W29-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "工程全体の時間スイムレーンと待機区間"
+            },
+            {
+              "displayState": "exp",
+              "id": "W29-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "並列レーン、開始終了差、長時間工程へのドリルダウン"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W30",
+      "name": "ツール実行履歴",
+      "category": "AIエージェント・実行分析",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "エージェントのtool call ID・名前・開始終了・結果・対象リソース。",
+      "scope": "選択中Run／セッション。機密パラメーター・認証情報は表示前に除去する。",
+      "defaultInteraction": "履歴から呼び出し詳細を開く。再実行は元入力の危険度に応じて確認する。",
+      "emptyAndUnavailableBehavior": "呼び出し0件は『ツール実行なし』。未終了呼出は失敗と集計しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W30-A",
+          "question": "AIが最後に何をしたか",
+          "fields": "ツール名、対象、開始時刻、成否、出力要約",
+          "computation": "開始時刻降順で呼び出し内容を要約し、エラー有無を個別に表示。",
+          "visualization": "最新順のツールイベントリスト",
+          "whyThisVisual": "具体的な操作を監査できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W30-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最後のツール名、成否、経過時間"
+            },
+            {
+              "displayState": "rec",
+              "id": "W30-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最新5呼び出しを対象・結果付きで一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W30-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "引数・出力の安全な要約、Run別フィルター"
+            }
+          ]
+        },
+        {
+          "id": "W30-B",
+          "question": "失敗しやすいツールは何か",
+          "fields": "ツール別実行数、失敗数、失敗率",
+          "computation": "失敗率=失敗件数／終了した呼び出し数。サンプル数を併記し、タイムアウト定義を固定。",
+          "visualization": "失敗率の横棒ランキング＋件数",
+          "whyThisVisual": "率の分母も確認しながら比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W30-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "失敗率上位3ツールを件数付き横棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W30-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "ツール別失敗率・実行数のランキング"
+            },
+            {
+              "displayState": "exp",
+              "id": "W30-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "期間比較、失敗イベント、サンプル数の注記"
+            }
+          ]
+        },
+        {
+          "id": "W30-C",
+          "question": "実行時間が長い呼び出しは何か",
+          "fields": "呼び出し別経過時間、ツール名、関連Run",
+          "computation": "終了した呼び出しだけ実測時間で比較。実行中は経過時間として別扱い。",
+          "visualization": "処理時間順の横棒グラフ",
+          "whyThisVisual": "長い呼び出しを順位として識別できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W30-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "長時間呼び出し上位5件を横棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W30-C-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "10件の所要時間を同一軸で比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W30-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "ツール別の遅延分布、Runと失敗原因の詳細"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W31",
+      "name": "Run実行時間分析",
+      "category": "AIエージェント・実行分析",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "Runの開始終了、ステップ・待機・モデル・ツールの区間記録。",
+      "scope": "選択期間の終了済みRun。実行中Runは別状態で表示する。",
+      "defaultInteraction": "任意のRunから詳細トレースへ移動。期間と対象フィルタを保持する。",
+      "emptyAndUnavailableBehavior": "標本不足なら分布やp95を出さず件数を表示する。時計の欠損は『測定不可』。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W31-A",
+          "question": "遅いRunはどれか",
+          "fields": "Run名、合計実行時間、待機時間、結果",
+          "computation": "実時間=終了−開始、待機時間を併記。失敗Runを除外するなら除外数を示す。",
+          "visualization": "時間順のRun横棒ランキング",
+          "whyThisVisual": "各Runの時間差を正確に比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W31-A-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最も遅い3Runの所要時間横棒"
+            },
+            {
+              "displayState": "rec",
+              "id": "W31-A-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近10Runの時間と結果を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W31-A-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "待機時間の分離、時間帯フィルター、選択Runの内訳"
+            }
+          ]
+        },
+        {
+          "id": "W31-B",
+          "question": "実行時間は安定しているか",
+          "fields": "Run時間の分布、p50・p95、サンプル数",
+          "computation": "p50・p95は同一条件の十分なサンプルで算出。n数と標本範囲を併記する。",
+          "visualization": "箱ひげ図またはパーセンタイル推移",
+          "whyThisVisual": "平均だけでは見えないばらつきと長い尾を示す。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W31-B-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "p50・p95と件数を数値＋簡易分布で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W31-B-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "Run時間の箱ひげ図・外れ値・分布"
+            },
+            {
+              "displayState": "exp",
+              "id": "W31-B-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "期間別の分位点推移とサンプルサイズ比較"
+            }
+          ]
+        },
+        {
+          "id": "W31-C",
+          "question": "時間はどの工程に消えたか",
+          "fields": "モデル推論、ツール、待機、承認などの所要時間",
+          "computation": "推論/ツール/待機/承認は区間の排他性を確認して積み上げ。重複は別分類。",
+          "visualization": "Run別の積み上げ棒グラフ",
+          "whyThisVisual": "合計時間を工程別に分解して改善余地を探せる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W31-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "代表3Runの工程内訳を積み上げ表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W31-C-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "Runごとのモデル・ツール・待機時間を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W31-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "遅い工程の順位、時間内訳の詳細テーブル"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W32",
+      "name": "エージェント構成",
+      "category": "AIエージェント・実行分析",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "設定上のエージェント定義、役割、モデル、委譲、許可ポリシー。",
+      "scope": "現在有効な構成と編集予定の構成を分ける。設定がなくても仮想エージェントを作らない。",
+      "defaultInteraction": "定義を選択して設定画面へ移動。権限変更は対象と適用範囲を確認する。",
+      "emptyAndUnavailableBehavior": "エージェント未登録は新規作成導線。親子関係未定義はグラフを空にする。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W32-A",
+          "question": "利用可能なエージェントと役割は何か",
+          "fields": "名前、役割、モデル、稼働状態、選択操作",
+          "computation": "役割・有効/無効・利用モデルを表示。実行時に選ばれたモデルとは分ける。",
+          "visualization": "役割別のエージェントカードリスト",
+          "whyThisVisual": "設定対象を選びやすい。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W32-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "有効エージェント数と主担当名"
+            },
+            {
+              "displayState": "rec",
+              "id": "W32-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "役割別の主要4エージェントカード"
+            },
+            {
+              "displayState": "exp",
+              "id": "W32-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "モデル・状態・操作を含む全エージェント一覧"
+            }
+          ]
+        },
+        {
+          "id": "W32-B",
+          "question": "どのエージェントが誰に委譲するか",
+          "fields": "親子関係、委譲先、担当範囲",
+          "computation": "委譲関係は設定にある辺のみ。循環する設定は警告し単純ツリーに偽装しない。",
+          "visualization": "組織ツリー／有向グラフ",
+          "whyThisVisual": "関係と階層を直感的に表す。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W32-B-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "主担当と子エージェントの短い組織ツリー"
+            },
+            {
+              "displayState": "rec",
+              "id": "W32-B-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "委譲構造と稼働状態を階層表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W32-B-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "委譲経路の展開、担当Runと権限の詳細"
+            }
+          ]
+        },
+        {
+          "id": "W32-C",
+          "question": "能力と権限の違いは何か",
+          "fields": "エージェント×ツール権限、モデル、実行枠",
+          "computation": "権限種別ごとに許可/拒否/条件付き/未設定を表示。未設定≠拒否と決めつけない。",
+          "visualization": "権限マトリクステーブル",
+          "whyThisVisual": "複数次元の可否を精密に比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W32-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "主要エージェント3件×権限数種のマトリクス"
+            },
+            {
+              "displayState": "rec",
+              "id": "W32-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "全エージェント×ツール権限の比較表"
+            },
+            {
+              "displayState": "exp",
+              "id": "W32-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "権限種別フィルター、設定値・変更履歴を表示"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W33",
+      "name": "タスク依存関係",
+      "category": "AIエージェント・実行分析",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "タスクID間の依存辺、ブロック状態、推定作業時間、期限。",
+      "scope": "選択中プロジェクトの明示的依存を対象。文章から暗黙の依存関係を作らない。",
+      "defaultInteraction": "ノード/ブロッカーからタスクへ移動。依存編集には循環検査が必要。",
+      "emptyAndUnavailableBehavior": "依存が未登録なら『依存情報なし』。予定未定ならクリティカルパスを計算しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W33-A",
+          "question": "次に解除すべきブロッカーは何か",
+          "fields": "ブロック対象、原因タスク、依存数、状態",
+          "computation": "未完了の前提タスクをブロッカーとして抽出。依存解除条件を各辺から確認する。",
+          "visualization": "ブロッカー優先リスト＋解除条件",
+          "whyThisVisual": "次の行動につながる形で表示する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W33-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最大のブロッカー1件と依存先数"
+            },
+            {
+              "displayState": "rec",
+              "id": "W33-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "優先ブロッカー4件と解除条件を一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W33-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "依存タスクの展開と解消手段の詳細"
+            }
+          ]
+        },
+        {
+          "id": "W33-B",
+          "question": "どの順序で実行できるか",
+          "fields": "タスクノード、依存エッジ、並列可能性",
+          "computation": "タスク→前提タスクの向きを統一して依存DAGを描く。循環検出時は警告し自動順序付けしない。",
+          "visualization": "依存DAG＋状態ラベル",
+          "whyThisVisual": "有向関係から実行順と並列性を把握できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W33-B-min",
+              "widthColumns": 5,
+              "heightRows": 3,
+              "content": "主要タスク6ノードの依存DAG"
+            },
+            {
+              "displayState": "rec",
+              "id": "W33-B-rec",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "依存全体を階層配置し並列可能な部分を表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W33-B-exp",
+              "widthColumns": 10,
+              "heightRows": 5,
+              "content": "ズーム、循環検出、状態・担当のフィルター"
+            }
+          ]
+        },
+        {
+          "id": "W33-C",
+          "question": "どの依存が納期に影響するか",
+          "fields": "所要時間見積り、依存、期限、余裕時間",
+          "computation": "所要時間が全経路で定義された場合だけクリティカルパス計算。未定値は0としない。",
+          "visualization": "クリティカルパス付き工程ネットワーク",
+          "whyThisVisual": "遅延影響を可視化。ただし見積りがある場合に限る。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W33-C-min",
+              "widthColumns": 5,
+              "heightRows": 3,
+              "content": "主要経路と期限に近いタスクを可視化"
+            },
+            {
+              "displayState": "rec",
+              "id": "W33-C-rec",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "所要時間付きクリティカルパスと余裕時間"
+            },
+            {
+              "displayState": "exp",
+              "id": "W33-C-exp",
+              "widthColumns": 10,
+              "heightRows": 5,
+              "content": "依存変更の影響シミュレーションと詳細表"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W34",
+      "name": "承認・権限履歴",
+      "category": "AIエージェント・実行分析",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ユーザー・エージェントの権限要求、決定、対象、許可範囲、日時の監査イベント。",
+      "scope": "監査可能な期間・スコープに限定し、現在の権限状態と過去の決定を混同しない。",
+      "defaultInteraction": "イベントを開いて対象Runへ移動。監査ログの編集・削除は通常操作として提示しない。",
+      "emptyAndUnavailableBehavior": "履歴取得不可は『監査記録を取得できません』。未取得を許可なしと解釈しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W34-A",
+          "question": "どの操作を許可・拒否したか",
+          "fields": "日時、主体、操作、対象、許可範囲、結果",
+          "computation": "決定時刻と対象・主体を保持し、権限範囲の文言を省略しすぎない。",
+          "visualization": "検索可能な監査履歴テーブル",
+          "whyThisVisual": "正確な記録と追跡に適している。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W34-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新の決定と対象操作、時刻"
+            },
+            {
+              "displayState": "rec",
+              "id": "W34-A-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近5件の主体・許可範囲・結果を表表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W34-A-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "Run／対象／日時検索と監査詳細の確認"
+            }
+          ]
+        },
+        {
+          "id": "W34-B",
+          "question": "どの種類の拒否が多いか",
+          "fields": "操作種別別の拒否件数、承認件数",
+          "computation": "拒否/承認は操作種別ごとに同一期間で集計。未決定は分母から除く。",
+          "visualization": "拒否件数の横棒ランキング",
+          "whyThisVisual": "頻発する権限問題を比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W34-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "拒否上位3操作の件数横棒"
+            },
+            {
+              "displayState": "rec",
+              "id": "W34-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "主要操作種別の拒否・承認数を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W34-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "期間比較、失敗理由、関連Runへのドリルダウン"
+            }
+          ]
+        },
+        {
+          "id": "W34-C",
+          "question": "権限変更がRunにどう影響したか",
+          "fields": "承認時刻、実行イベント、拒否・再要求",
+          "computation": "承認とRunイベントを時刻で照合するが、同時刻だけで因果関係を確定しない。",
+          "visualization": "権限イベントとRunの統合タイムライン",
+          "whyThisVisual": "許可前後の因果を調べるため時系列を重ねる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W34-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "代表Runの承認・拒否イベントを時間表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W34-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "Run実行と許可イベントを同一時間軸に表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W34-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "権限変更の前後比較、危険操作の抽出"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W35",
+      "name": "GitHub Issues",
+      "category": "GitHub・開発ワークフロー",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "GitHub連携で取得したIssue番号、状態、担当、ラベル、関連PR。",
+      "scope": "選択中リポジトリ。Pull RequestをIssueとして二重計上しない。",
+      "defaultInteraction": "Issueから詳細を開く。外部側の更新権限がなければ読み取り専用。",
+      "emptyAndUnavailableBehavior": "未接続とIssue0件を区別。API制限時は最終取得日時を表示。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W35-A",
+          "question": "次に対応するIssueはどれか",
+          "fields": "Issue番号、タイトル、ラベル、担当、更新、関連PR",
+          "computation": "未完了Issueを優先度の明示値・期限・更新で並べる。未定義優先度は推測しない。",
+          "visualization": "優先度付きIssueリスト",
+          "whyThisVisual": "開く対象の識別と行動を重視。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W35-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最優先Issue1件と担当・状態"
+            },
+            {
+              "displayState": "rec",
+              "id": "W35-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "自分の担当Issue5件とラベル・更新"
+            },
+            {
+              "displayState": "exp",
+              "id": "W35-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "状態フィルター、PR連携、リポジトリの切替"
+            }
+          ]
+        },
+        {
+          "id": "W35-B",
+          "question": "どのラベルのIssueが多いか",
+          "fields": "ラベル・状態別のIssue件数",
+          "computation": "複数ラベルが同じIssueに付くため棒の合計を総Issue数とみなさない。",
+          "visualization": "ラベル別横棒グラフ（複数ラベル重複注記）",
+          "whyThisVisual": "カテゴリごとに件数を比較。重複を100%円で表さない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W35-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "上位4ラベルの件数を横棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W35-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全ラベルの件数と重複注記を表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W35-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "状態別の区分、ラベル別Issue一覧との連動"
+            }
+          ]
+        },
+        {
+          "id": "W35-C",
+          "question": "Issueはどれくらい滞留しているか",
+          "fields": "Issue別経過日数、最終更新、担当",
+          "computation": "最終更新からの経過日数を表示。更新と対応完了は別の状態。",
+          "visualization": "滞留日数の横棒ランキング",
+          "whyThisVisual": "古い未対応Issueを優先できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W35-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "古い3Issueの滞留日数を横棒表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W35-C-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "滞留上位8件を担当・更新情報と比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W35-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "停滞理由、関連PR・コメントへの導線"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W36",
+      "name": "CI/CD結果",
+      "category": "GitHub・開発ワークフロー",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "GitHub Actions等、設定済みCIプロバイダーのworkflow run、job、stepの結果。",
+      "scope": "選択中リポジトリとブランチ。異なるCIサービス間の状態語彙を正規化する。",
+      "defaultInteraction": "失敗ジョブやログを開く。ワークフローの再実行は外部権限がある場合のみ。",
+      "emptyAndUnavailableBehavior": "未接続・未設定・実行0件・取得失敗を別表示。待機中を失敗に数えない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W36-A",
+          "question": "最新パイプラインは成功したか",
+          "fields": "ワークフロー名、commit、結果、時刻、失敗ジョブ",
+          "computation": "最新workflow runをcommitと紐付け、成功/失敗/進行中を区別する。",
+          "visualization": "最新結果の状態カード＋失敗ジョブ一覧",
+          "whyThisVisual": "成否と修正場所を即座に確認できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W36-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新結果・対象ブランチ・失敗ジョブ数"
+            },
+            {
+              "displayState": "rec",
+              "id": "W36-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最新5ワークフローの結果と失敗箇所"
+            },
+            {
+              "displayState": "exp",
+              "id": "W36-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "ジョブ詳細、ログ、権限確認付き再実行"
+            }
+          ]
+        },
+        {
+          "id": "W36-B",
+          "question": "どのジョブで失敗したか",
+          "fields": "ジョブ依存、実行順、失敗ステップ、スキップ",
+          "computation": "依存jobと実行順を表示。スキップは成功扱いせず原因を示す。",
+          "visualization": "ジョブDAG＋状態アイコン",
+          "whyThisVisual": "実行順と依存に沿って原因を追える。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W36-B-min",
+              "widthColumns": 5,
+              "heightRows": 3,
+              "content": "主要ジョブの依存・失敗箇所を6ノードで表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W36-B-rec",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "ワークフロー全体のジョブDAGと状態"
+            },
+            {
+              "displayState": "exp",
+              "id": "W36-B-exp",
+              "widthColumns": 8,
+              "heightRows": 5,
+              "content": "実行時間、再試行、失敗ログへの遷移"
+            }
+          ]
+        },
+        {
+          "id": "W36-C",
+          "question": "ビルドの安定性は変化したか",
+          "fields": "実行ごとの成否、所要時間、期間",
+          "computation": "runごとの結果を時系列に並べる。未実行期間を失敗とみなさない。",
+          "visualization": "成功・失敗の実行履歴ヒートマップ",
+          "whyThisVisual": "連続失敗や断続的失敗が視覚的に分かる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W36-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近10実行の成功・失敗を格子表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W36-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "日×実行ごとの結果ヒートマップ"
+            },
+            {
+              "displayState": "exp",
+              "id": "W36-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "期間・ブランチ切替と不安定ジョブの詳細"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W37",
+      "name": "ブランチ状況",
+      "category": "GitHub・開発ワークフロー",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ローカルGitブランチ、upstream、コミット祖先、作業ツリー状態。",
+      "scope": "選択中リポジトリ/Worktree。リモート未取得時はahead・behindを不明扱い。",
+      "defaultInteraction": "ブランチ選択で履歴へ移動。切替は未保存変更を確認してから。",
+      "emptyAndUnavailableBehavior": "upstreamなしなら『追跡先なし』。fetch未実施なら比較情報が古いと注記。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W37-A",
+          "question": "今の作業ブランチはどこまで進んだか",
+          "fields": "ブランチ名、upstream、ahead・behind、未コミット変更",
+          "computation": "ahead・behindは追跡先との差分コミット数。コミット本数を作業進捗％にしない。",
+          "visualization": "現在ブランチカード＋数値バッジ",
+          "whyThisVisual": "差分方向を正しく示せる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W37-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "現在ブランチ名とahead／behind件数"
+            },
+            {
+              "displayState": "rec",
+              "id": "W37-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "upstream・未コミット変更・同期状態を表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W37-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "複数ローカルブランチとの比較とGit操作の導線"
+            }
+          ]
+        },
+        {
+          "id": "W37-B",
+          "question": "ブランチはどこで分岐したか",
+          "fields": "共通祖先、コミット系列、マージ",
+          "computation": "親commit IDから枝分かれを描き、mergeの合流線を保持する。",
+          "visualization": "コミット分岐グラフ",
+          "whyThisVisual": "親子関係と合流の確認に最適。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W37-B-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "現在ブランチとベースの分岐6コミット"
+            },
+            {
+              "displayState": "rec",
+              "id": "W37-B-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "複数ブランチのコミットグラフと合流"
+            },
+            {
+              "displayState": "exp",
+              "id": "W37-B-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "基点の変更、比較差分、マージ対象の詳細"
+            }
+          ]
+        },
+        {
+          "id": "W37-C",
+          "question": "どのブランチが放置されているか",
+          "fields": "ブランチ別最終コミット、ahead/behind、保護有無",
+          "computation": "最終commitと保護状態で整理候補を抽出。ただし自動削除しない。",
+          "visualization": "最終更新日時順の管理テーブル",
+          "whyThisVisual": "整理対象を条件で探せる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W37-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "更新の古い3ブランチを日時順に表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W37-C-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "最終コミット、upstreamと保護有無を表表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W37-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "整理候補のフィルター、未マージの比較"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W38",
+      "name": "コードレビューコメント",
+      "category": "GitHub・開発ワークフロー",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "連携先PRのレビューthread、コメント、ファイルパス・行・解決状態。",
+      "scope": "選択中リポジトリ／PR。コメント権限と閲覧権限を分ける。",
+      "defaultInteraction": "スレッドからPRと該当diffへ移動。解決操作は外部権限が必要。",
+      "emptyAndUnavailableBehavior": "未接続・コメントなし・取得失敗を別状態にする。削除行の参照不能を明示する。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W38-A",
+          "question": "未対応の指摘は何か",
+          "fields": "スレッド、ファイル行、コメント、未解決、PR",
+          "computation": "未解決threadを上位表示。コメント件数とthread件数を混同しない。",
+          "visualization": "未解決スレッドのリスト＋コード抜粋",
+          "whyThisVisual": "直すべき箇所を特定しやすい。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W38-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "未解決件数と代表スレッドの場所"
+            },
+            {
+              "displayState": "rec",
+              "id": "W38-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "未解決4件のコメント・ファイル行を一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W38-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "コード抜粋、返信・解決状態、PR別検索"
+            }
+          ]
+        },
+        {
+          "id": "W38-B",
+          "question": "どのファイルに指摘が集中するか",
+          "fields": "ファイル別未解決・解決済みスレッド数",
+          "computation": "ファイルごとに未解決/解決thread件数を集計。レビュー範囲の分母を明示。",
+          "visualization": "状態積み上げ横棒グラフ",
+          "whyThisVisual": "修正箇所の集中を件数として比較する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W38-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "指摘上位3ファイルの件数を横棒表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W38-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "ファイル別の解決済み／未解決を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W38-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "PR切替、フィルター、対象スレッドの抽出"
+            }
+          ]
+        },
+        {
+          "id": "W38-C",
+          "question": "レビュー会話がどう進んだか",
+          "fields": "コメント時刻、返信、解決、再オープン",
+          "computation": "コメント・返信・再オープン・解決をイベントとして並べる。",
+          "visualization": "スレッドの会話タイムライン",
+          "whyThisVisual": "往復と状態変化を時間の順に追える。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W38-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "代表スレッドの返信・解決を時間軸に表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W38-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "複数スレッドの時系列と再オープンを比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W38-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "コード行・レビュー担当との関連、会話全文プレビュー"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W39",
+      "name": "リリース情報",
+      "category": "GitHub・開発ワークフロー",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "リポジトリのRelease、タグ、公開時刻、変更履歴、互換性情報。",
+      "scope": "選択中リポジトリ。ローカルタグと外部公開Releaseは別概念。",
+      "defaultInteraction": "版を開きリリースノートと対象変更へ移動する。",
+      "emptyAndUnavailableBehavior": "公開Releaseが0件なら『公開リリースなし』。リリースノート未登録は空欄にする。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W39-A",
+          "question": "最新リリースで何が変わったか",
+          "fields": "バージョン、公開日、重要変更、互換性注意",
+          "computation": "最新版はセマンティックバージョンの可否・公開時刻・プレリリース区分を明示して決める。",
+          "visualization": "最新版カード＋変更点リスト",
+          "whyThisVisual": "ユーザーに影響する情報を先に提示。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W39-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新バージョンと重大変更1件"
+            },
+            {
+              "displayState": "rec",
+              "id": "W39-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最新版の変更点と互換性注意を列挙"
+            },
+            {
+              "displayState": "exp",
+              "id": "W39-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "重要な変更の詳細、更新判断、リリース全文リンク"
+            }
+          ]
+        },
+        {
+          "id": "W39-B",
+          "question": "過去のリリースと差は何か",
+          "fields": "バージョン、変更カテゴリ、破壊的変更、関連PR",
+          "computation": "選択した2版以上の変更カテゴリを比較。破壊的変更の有無は明示記述のみ扱う。",
+          "visualization": "バージョン別比較テーブル",
+          "whyThisVisual": "版ごとの仕様差を精密に見比べられる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W39-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最新2版の変更項目を簡易表で比較"
+            },
+            {
+              "displayState": "rec",
+              "id": "W39-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "3〜4版の機能・破壊的変更を比較表に表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W39-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "版別の関連PR・変更詳細、条件付きフィルター"
+            }
+          ]
+        },
+        {
+          "id": "W39-C",
+          "question": "リリース頻度はどう推移したか",
+          "fields": "月別リリース件数、プレリリース区分",
+          "computation": "公開時刻を月ごとに数える。プレリリースを含むかの条件を表示する。",
+          "visualization": "月別縦棒グラフ",
+          "whyThisVisual": "離散的な月ごとの頻度を比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W39-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "月別のリリース数を縦棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W39-C-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "1年の月別リリース数と区分"
+            },
+            {
+              "displayState": "exp",
+              "id": "W39-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "リリース種別・期間を切替、対象版一覧"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W40",
+      "name": "Worktree管理",
+      "category": "GitHub・開発ワークフロー",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "Git worktree list、パス、ブランチ、dirty状態、関連セッション。",
+      "scope": "選択中リポジトリのWorktreeだけを対象。複数リポジトリ横断は設定で許可する。",
+      "defaultInteraction": "Worktree行で切替。削除・pruneは未コミット変更や使用中状態を確認する。",
+      "emptyAndUnavailableBehavior": "Worktree未検出はGit状態を確認。使用中や存在しないパスを警告する。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W40-A",
+          "question": "いまどのWorktreeを使っているか",
+          "fields": "パス、ブランチ、変更数、関連セッション、選択状態",
+          "computation": "選択中Worktreeを強調。ブランチなしのdetached HEADを正常に表示。",
+          "visualization": "Worktree切替リスト",
+          "whyThisVisual": "対象を選ぶ操作を中心にする。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W40-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "現在Worktree名・ブランチ・変更数"
+            },
+            {
+              "displayState": "rec",
+              "id": "W40-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "Worktree4件のパス・状態を切替リストに表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W40-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "関連セッション、変更内容、パス詳細と安全な操作"
+            }
+          ]
+        },
+        {
+          "id": "W40-B",
+          "question": "どのWorktreeに未処理変更があるか",
+          "fields": "Worktree別追加削除・未追跡・競合件数",
+          "computation": "Worktreeごとに未追跡・競合・ステージを別列で比較。数量を異なる単位で合算しない。",
+          "visualization": "状態付き管理テーブル",
+          "whyThisVisual": "複数状態を正確に比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W40-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "変更の多い3Worktreeを状態付き表で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W40-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全Worktreeの未追跡・競合・変更数を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W40-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "作業対象の検索、未コミット差分と整理候補"
+            }
+          ]
+        },
+        {
+          "id": "W40-C",
+          "question": "並行作業の分岐はどうなっているか",
+          "fields": "Worktree、ブランチ、元コミット、セッション",
+          "computation": "Worktreeとブランチは一対一とは限らない。関連コミットIDを用いて関係を描く。",
+          "visualization": "Worktreeとブランチの関係グラフ",
+          "whyThisVisual": "ディレクトリ・ブランチ・作業関係を結び付ける。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W40-C-min",
+              "widthColumns": 5,
+              "heightRows": 3,
+              "content": "主要Worktreeとブランチの関係をノードで表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W40-C-rec",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "作業ツリー・ブランチ・セッションを関係図化"
+            },
+            {
+              "displayState": "exp",
+              "id": "W40-C-exp",
+              "widthColumns": 8,
+              "heightRows": 5,
+              "content": "元コミットの詳細、並行作業の衝突箇所を確認"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W41",
+      "name": "メモ・付箋",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ユーザー保存メモ本文、ID、更新履歴、タグ、関連対象。",
+      "scope": "個人のメモまたは対象プロジェクトのメモ。公開範囲の設定がある場合は遵守。",
+      "defaultInteraction": "カード内で編集・保存できる。保存失敗は内容を失わず再試行できるようにする。",
+      "emptyAndUnavailableBehavior": "メモ0件は新規作成導線。同期未完了を保存済みと表示しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W41-A",
+          "question": "忘れたくない情報は何か",
+          "fields": "自由テキスト、タイトル、編集時刻、関連プロジェクト",
+          "computation": "本文をテキストとして表示し、編集時は改行と入力位置を保つ。",
+          "visualization": "直接編集可能な付箋カード",
+          "whyThisVisual": "文字自体が主情報なのでグラフ化しない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W41-A-min",
+              "widthColumns": 1,
+              "heightRows": 1,
+              "content": "見出しと本文2行を表示するミニ付箋"
+            },
+            {
+              "displayState": "rec",
+              "id": "W41-A-rec",
+              "widthColumns": 2,
+              "heightRows": 2,
+              "content": "複数行の直接編集と保存状態の表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W41-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "Markdownプレビュー、履歴復元、関連プロジェクト"
+            }
+          ]
+        },
+        {
+          "id": "W41-B",
+          "question": "メモをどう整理するか",
+          "fields": "タグ、プロジェクト、ピン、検索キーワード",
+          "computation": "タグ・関連プロジェクトで絞る。タグがないものは『未分類』。",
+          "visualization": "タグ付きメモ一覧",
+          "whyThisVisual": "分類と再発見を優先する。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W41-B-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "固定した2メモとタグを短い一覧で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W41-B-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "カテゴリ別のメモ5件と検索・ピン"
+            },
+            {
+              "displayState": "exp",
+              "id": "W41-B-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "タグ編集、複数メモの並べ替え、長文プレビュー"
+            }
+          ]
+        },
+        {
+          "id": "W41-C",
+          "question": "作業中に書いた内容を振り返るには",
+          "fields": "メモの更新履歴、時刻、関連セッション",
+          "computation": "保存された改訂記録のみ時系列に表示。全文履歴がないなら日時のみ示す。",
+          "visualization": "編集履歴タイムライン",
+          "whyThisVisual": "いつ何を記録したかを辿れる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W41-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最新3編集の時刻と見出しを時系列表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W41-C-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "メモ更新イベントのタイムラインと要約"
+            },
+            {
+              "displayState": "exp",
+              "id": "W41-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "変更前後の比較、セッションへの関連リンク"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W42",
+      "name": "ブックマーク",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ユーザーが保存した内部参照・URL・タグと利用時刻。",
+      "scope": "ユーザーのブックマーク。内部リンクと外部URLの種類を保持する。",
+      "defaultInteraction": "クリックで安全な宛先へ移動。外部URLはリンク先を示し、危険スキームを許可しない。",
+      "emptyAndUnavailableBehavior": "登録0件は『リンクを追加』。リンクの到達可否が未検証なら不明。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W42-A",
+          "question": "よく開く場所へ移動するには",
+          "fields": "表示名、対象URL／ファイル／セッション、種別",
+          "computation": "ユーザー指定順を優先し、URLを短縮表示しても完全URLを確認できるようにする。",
+          "visualization": "アイコン付きリンクグリッド",
+          "whyThisVisual": "直接移動できることが目的。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W42-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "お気に入り2リンクをラベル付きで表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W42-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "種別アイコン付き6リンクのグリッド"
+            },
+            {
+              "displayState": "exp",
+              "id": "W42-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "表示名・URL編集、順序変更、リンク先の確認"
+            }
+          ]
+        },
+        {
+          "id": "W42-B",
+          "question": "目的別にリンクを探すには",
+          "fields": "タグ、プロジェクト、ドメイン、カテゴリ",
+          "computation": "カテゴリの階層を表示し、同じリンクへの複数タグは重複を説明する。",
+          "visualization": "カテゴリ別折り畳みリスト",
+          "whyThisVisual": "種類と文脈で探索できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W42-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "主要2カテゴリとリンク6件を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W42-B-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "カテゴリ別折り畳みリストと検索"
+            },
+            {
+              "displayState": "exp",
+              "id": "W42-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "タグ・所属プロジェクトのフィルターと整理"
+            }
+          ]
+        },
+        {
+          "id": "W42-C",
+          "question": "古いリンクを整理するには",
+          "fields": "最終アクセス、到達可否、追加日",
+          "computation": "最終アクセスはアプリで観測できた時刻のみ。未観測を利用0と誤認しない。",
+          "visualization": "最終利用順の管理テーブル",
+          "whyThisVisual": "使われていない項目を整理できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W42-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "最終利用が古い3リンクと状態を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W42-C-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "アクセス順・到達可否で並べ替える管理表"
+            },
+            {
+              "displayState": "exp",
+              "id": "W42-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "整理候補の一括選択、無効リンクの確認"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W43",
+      "name": "作業時間統計",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ユーザーが許可した作業計測イベント／手入力時間ブロック。",
+      "scope": "利用者指定期間とプロジェクト。前面時間・Run時間・入力時間など測定方法を明記。",
+      "defaultInteraction": "日・プロジェクトを選んで計測根拠を開く。計測のON/OFFを設定できる。",
+      "emptyAndUnavailableBehavior": "計測無効と作業0分を区別。入力不足の時間帯を空白として表示。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W43-A",
+          "question": "日ごとの計測時間はどれくらいか",
+          "fields": "日別の計測時間、合計、計測方法",
+          "computation": "同じ計測方法・単位の分数を日別集計。並行Runの重複を単純合算しない。",
+          "visualization": "日別縦棒グラフ",
+          "whyThisVisual": "独立した日ごとの時間量を比較。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W43-A-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "7日の日別計測時間と合計を縦棒で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W43-A-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "14日分の棒と計測ルール・日別値"
+            },
+            {
+              "displayState": "exp",
+              "id": "W43-A-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "30日までの期間切替、日別内訳の詳細"
+            }
+          ]
+        },
+        {
+          "id": "W43-B",
+          "question": "どのプロジェクトに時間を使ったか",
+          "fields": "同一期間のプロジェクト別計測時間",
+          "computation": "時間の帰属ルールを明示。複数プロジェクト同時作業なら二重計上しない方針が必要。",
+          "visualization": "プロジェクト別横棒ランキング",
+          "whyThisVisual": "カテゴリ間の時間差を正確に比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W43-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "時間上位4プロジェクトの横棒と総時間"
+            },
+            {
+              "displayState": "rec",
+              "id": "W43-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "主要8プロジェクトを期間統一で比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W43-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "時間の推移と対象セッションの明細"
+            }
+          ]
+        },
+        {
+          "id": "W43-C",
+          "question": "作業する時間帯に偏りがあるか",
+          "fields": "曜日×時間帯の活動計測時間",
+          "computation": "曜日×時間帯を時刻帯に切って集計。データ収集期間の偏りを注記する。",
+          "visualization": "曜日時間ヒートマップ",
+          "whyThisVisual": "時間帯の集中パターンを見つける。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W43-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "曜日×4時間帯の簡易ヒートマップ"
+            },
+            {
+              "displayState": "rec",
+              "id": "W43-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "曜日×24時間の計測時間ヒートマップ"
+            },
+            {
+              "displayState": "exp",
+              "id": "W43-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "月別比較、活動記録を選択セルに表示"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W44",
+      "name": "カレンダー",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ユーザーが登録した予定・期限または許可済みカレンダー連携の予定。",
+      "scope": "表示タイムゾーンの今日・週・月。外部カレンダー未接続でもローカル予定を扱える。",
+      "defaultInteraction": "予定を開き関連タスクへ移動。外部予定の編集は許可されている場合だけ。",
+      "emptyAndUnavailableBehavior": "同期できない場合は最終同期時刻。予定0件と未接続を別表示。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W44-A",
+          "question": "次に何の予定があるか",
+          "fields": "今日・明日の予定、時刻、関連タスク、期限",
+          "computation": "開始時刻順に予定を列挙。終日予定と時刻指定予定を区別する。",
+          "visualization": "日付別アジェンダリスト",
+          "whyThisVisual": "目前の行動が分かる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W44-A-min",
+              "widthColumns": 2,
+              "heightRows": 2,
+              "content": "今日と明日の予定・期限3件をアジェンダ表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W44-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "1週間の近い予定とタスク期限を一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W44-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "予定編集、予定・To-doの種別フィルター"
+            }
+          ]
+        },
+        {
+          "id": "W44-B",
+          "question": "今週の予定の空きはどこか",
+          "fields": "曜日、開始終了、重なり、優先度",
+          "computation": "開始・終了が確定した予定を週グリッドへ配置。タイムゾーンを統一して重複を検出。",
+          "visualization": "週タイムグリッド",
+          "whyThisVisual": "空き時間と重複が時間の幅で見える。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W44-B-min",
+              "widthColumns": 5,
+              "heightRows": 3,
+              "content": "週5〜7日の主要予定を時間グリッドで表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W44-B-rec",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "曜日別の時刻軸、重なりと空き枠を表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W44-B-exp",
+              "widthColumns": 8,
+              "heightRows": 5,
+              "content": "ドラッグ調整、詳細予定、カレンダー間の表示切替"
+            }
+          ]
+        },
+        {
+          "id": "W44-C",
+          "question": "月全体の期限分布を見たい",
+          "fields": "月内の日別予定件数、締切、イベント種別",
+          "computation": "月内の予定・期限を日別件数で示す。複数日にまたがるイベントの計上基準を明記する。",
+          "visualization": "月カレンダー＋日別件数バッジ",
+          "whyThisVisual": "日付と件数の関係を保持したまま全体を俯瞰。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W44-C-min",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "月間カレンダーと日別件数バッジ"
+            },
+            {
+              "displayState": "rec",
+              "id": "W44-C-rec",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "月表示・締切・種別を色とテキストで示す"
+            },
+            {
+              "displayState": "exp",
+              "id": "W44-C-exp",
+              "widthColumns": 8,
+              "heightRows": 5,
+              "content": "選択日のアジェンダ、予定詳細、月移動と絞り込み"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W45",
+      "name": "目標・達成条件",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ユーザーが定義した目標、受入条件、期限、証拠、依存関係。",
+      "scope": "選択中の目標集合。目標がタスクと連動しても達成判定は独立に確認する。",
+      "defaultInteraction": "条件を選んで根拠や対象タスクへ移動。検証不能は保留として表示。",
+      "emptyAndUnavailableBehavior": "条件なしは『達成条件未定義』。証拠欠損で自動達成にしない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W45-A",
+          "question": "何を満たせば達成か",
+          "fields": "目標、受入条件、証拠、未達項目",
+          "computation": "達成判定を検証済・未達・未検証に分け、未検証は完了数に入れない。",
+          "visualization": "条件チェックリスト＋証拠リンク",
+          "whyThisVisual": "判断の基準を明示できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W45-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最重要目標と未達条件1件を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W45-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "受入条件4件と検証有無をチェック表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W45-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "証拠リンク、未検証項目、目標の編集"
+            }
+          ]
+        },
+        {
+          "id": "W45-B",
+          "question": "複数目標の達成率はどう違うか",
+          "fields": "目標別達成数／総条件数、期限",
+          "computation": "目標ごとの検証済条件数/定義済条件数。重要度重みが違う場合は％計算を止める。",
+          "visualization": "分母付き横進捗バー",
+          "whyThisVisual": "比較するため共通基準がある場合だけ率を算出。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W45-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "上位3目標の達成数／総数を進捗バーで比較"
+            },
+            {
+              "displayState": "rec",
+              "id": "W45-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全目標の達成率と期限を併記"
+            },
+            {
+              "displayState": "exp",
+              "id": "W45-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "期間・分類フィルターと条件の詳細リスト"
+            }
+          ]
+        },
+        {
+          "id": "W45-C",
+          "question": "達成までの阻害要因は何か",
+          "fields": "依存条件、未解消ブロッカー、次の行動",
+          "computation": "明示された依存と障害のみツリー化し、解除できる次の行動を添える。",
+          "visualization": "依存ツリー＋ブロッカー一覧",
+          "whyThisVisual": "達成の前提条件を可視化できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W45-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "目標の前提条件とブロッカー3件をツリー表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W45-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "複数目標の依存・未解消条件を階層表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W45-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "ブロッカーの解消操作、影響する目標の強調"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W46",
+      "name": "作業再開ナビゲーター",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "直前セッション・Run・ファイル編集・チェックポイント・未完了事項。",
+      "scope": "直前に使ったプロジェクトとユーザー固定再開先を優先。異なる作業の断片を混ぜない。",
+      "defaultInteraction": "主ボタンで対象セッション/作業へ戻る。履歴の再実行は別の確認操作。",
+      "emptyAndUnavailableBehavior": "復帰先がない場合は新規作成導線。壊れた再開リンクはその旨を表示。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W46-A",
+          "question": "今すぐ続きを始めるには",
+          "fields": "前回Run、最後の成果、未完了の次の一手、再開先",
+          "computation": "最終活動と未完了アクションを同じセッションに関連付け、次の1手を具体的に示す。",
+          "visualization": "1つの主行動カード＋短い要約",
+          "whyThisVisual": "再開操作を最短にする。ホームの中心候補。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W46-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "前回作業名と再開ボタン、次の一手1行"
+            },
+            {
+              "displayState": "rec",
+              "id": "W46-A-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "最後の成果・未完了・待機理由を短く要約"
+            },
+            {
+              "displayState": "exp",
+              "id": "W46-A-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "再開候補の切替、根拠イベント、変更ファイルの要約"
+            }
+          ]
+        },
+        {
+          "id": "W46-B",
+          "question": "前回どこで中断したか",
+          "fields": "最後の編集、会話、エラー、待機、チェックポイント",
+          "computation": "直前のイベントを時刻順に並べる。中断を単なる時間空白から推測しない。",
+          "visualization": "作業中断前後のイベントタイムライン",
+          "whyThisVisual": "文脈を時系列で復元できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W46-B-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "中断直前の3イベントを時系列表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W46-B-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "編集・会話・エラー・待機を時間軸に統合"
+            },
+            {
+              "displayState": "exp",
+              "id": "W46-B-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "チェックポイント、差分プレビューと該当Runへの移動"
+            }
+          ]
+        },
+        {
+          "id": "W46-C",
+          "question": "どの作業から再開するべきか",
+          "fields": "複数候補の緊急度、待機解消、期限、影響範囲",
+          "computation": "候補の優先理由を表示。AIが選んだ候補は『提案』として手動選択可能にする。",
+          "visualization": "再開候補の優先度リスト＋根拠",
+          "whyThisVisual": "複数候補の判断理由を比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W46-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "再開候補3件を期限・待機理由付きで比較"
+            },
+            {
+              "displayState": "rec",
+              "id": "W46-C-rec",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "優先順位の根拠を併記して5件を一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W46-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "優先度の手動変更、候補別の最終結果と依存"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W47",
+      "name": "MCPサーバー状態",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "設定済みMCPサーバーのenabled/trusted設定と、保存済みMCPツール呼び出しの成否・実測時間・時刻。接続プローブ、認証状態、非MCPツールの出力は含めない。",
+      "scope": "CreateCodeに登録されたMCPサーバーだけを対象とし、外部サービスの実態と区別する。",
+      "defaultInteraction": "サーバー行で設定・診断を開く。資格情報の内容はウィジェットに表示しない。",
+      "emptyAndUnavailableBehavior": "登録0件は『MCP未設定』。呼び出し記録がない場合は遅延・失敗ゼロとせず、比較可能な記録なしと表示する。長い/曖昧なツール名の対応付けや監査上限はpartialとする。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W47-A",
+            "question": "どのMCPサーバーが設定・信頼済みか",
+            "fields": "サーバー名、enabled/trusted設定",
+            "computation": "登録設定だけを表示し、接続成功・認証成功・ツール利用可能性は推定しない。",
+          "visualization": "状態付きサーバー一覧",
+          "whyThisVisual": "可否の識別にグラフは不要。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W47-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "登録サーバー数とenabled/trusted設定の要点"
+            },
+            {
+              "displayState": "rec",
+              "id": "W47-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "サーバー名とenabled/trusted状態を一覧表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W47-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "全設定項目を展開。実接続は未確認と明記"
+            }
+          ]
+        },
+        {
+          "id": "W47-B",
+            "question": "記録済みツール呼び出しの中央値が長いサーバーはどれか",
+            "fields": "設定サーバーに曖昧なく対応付いた完了MCPツール呼び出し時間、標本数、記録済みエラー数",
+            "computation": "監査記録の成功/失敗イベントだけから中央値を計算する。未完了/不明は遅延標本にせず、接続可用性・probe・タイムアウト率とは扱わない。",
+            "visualization": "サーバー別の実測中央値横棒＋標本数・記録済みエラー",
+          "whyThisVisual": "遅延の大小差を比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W47-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "比較可能な記録済み中央値を上位3件表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W47-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "記録のあるサーバー間で中央値と標本数を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W47-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "記録済み成否数と対象ツールの詳細。probe閾値なし"
+            }
+          ]
+        },
+        {
+          "id": "W47-C",
+            "question": "記録済みMCPツール呼び出しの成否と時刻はどう推移したか",
+            "fields": "設定サーバーに曖昧なく対応付いたMCPツール名、監査成否、開始/終了時刻",
+            "computation": "保存済みtool intentを時系列表示する。不明な結果はunknownとし、接続断・復帰・認証失敗を推定しない。",
+            "visualization": "ツール呼び出し成否タイムライン",
+            "whyThisVisual": "記録された操作の順序と結果が分かる。接続監視の連続性は示さない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W47-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近の記録済みMCP呼び出しと成否を表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W47-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "サーバー/ツール別の監査成否を時系列表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W47-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "記録済み結果と実測所要時間。unknownは分離"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W48",
+      "name": "プラグイン・スキル",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "インストール済み機能のマニフェスト、提供元、バージョン、権限、実行入口。",
+      "scope": "利用者が有効化した機能。未インストールの機能は候補として明示する場合のみ。",
+      "defaultInteraction": "機能詳細を開き、更新/無効化は影響範囲を確認してから。",
+      "emptyAndUnavailableBehavior": "機能0件なら導入案内。権限情報未取得は『未確認』。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W48-A",
+          "question": "どの機能が使えるか",
+          "fields": "有効なプラグイン・スキル名、用途、実行入口",
+          "computation": "実装済みの入口がある機能だけ『利用可能』。説明文だけで動作可能と断定しない。",
+          "visualization": "機能カタログカード",
+          "whyThisVisual": "機能を見つけて使うことが主目的。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W48-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "よく使う2機能と実行入口"
+            },
+            {
+              "displayState": "rec",
+              "id": "W48-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "主要6機能の用途・有効状態をカード表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W48-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "機能検索、提供元、バージョンと詳細設定"
+            }
+          ]
+        },
+        {
+          "id": "W48-B",
+          "question": "どの機能にどんな権限があるか",
+          "fields": "機能×権限、バージョン、提供元、状態",
+          "computation": "機能×許可項目を列に分ける。権限が不明な項目は許可とみなさない。",
+          "visualization": "権限比較マトリクス",
+          "whyThisVisual": "安全性を複数次元で比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W48-B-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "主要機能3件の権限マトリクス"
+            },
+            {
+              "displayState": "rec",
+              "id": "W48-B-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "全機能と権限の可否を表で比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W48-B-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "権限範囲・取得元・変更履歴を展開"
+            }
+          ]
+        },
+        {
+          "id": "W48-C",
+          "question": "何を更新・無効化すべきか",
+          "fields": "バージョン差、更新日、互換性、利用履歴",
+          "computation": "更新可能判定には互換性情報を使用。不明なら更新を強制提案しない。",
+          "visualization": "更新優先度付き管理リスト",
+          "whyThisVisual": "必要な管理操作に直接結びつける。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W48-C-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "更新候補3件と互換性の警告"
+            },
+            {
+              "displayState": "rec",
+              "id": "W48-C-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "更新・無効化候補を優先順で一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W48-C-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "依存・変更点の確認、実行前の安全確認"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W49",
+      "name": "ストレージ使用量",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "CreateCodeのDB・ログ・キャッシュ・復旧データ容量とディスクの利用可能容量。",
+      "scope": "CreateCodeが管理する保存先に限定。PC全体の占有容量とアプリ占有を区別する。",
+      "defaultInteraction": "カテゴリを選んで場所・整理候補を開く。削除は別の確認フローが必要。",
+      "emptyAndUnavailableBehavior": "容量計測不可を0Bと表示しない。ディスク容量未取得は空き率を計算しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W49-A",
+          "question": "あとどれくらい保存できるか",
+          "fields": "CreateCode占有容量、ディスク空き、上限・警告",
+          "computation": "同じ保存先ディスクの空き容量/全容量を比率表示。複数ディスク跨ぎは単一率にしない。",
+          "visualization": "容量KPI＋閾値付き進捗バー",
+          "whyThisVisual": "残量・逼迫を直感的に把握できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W49-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "CreateCode使用量と空き、警告閾値のバー"
+            },
+            {
+              "displayState": "rec",
+              "id": "W49-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "ディスク空き／アプリ占有を別々に表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W49-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "圧迫要因と安全な整理候補を表示"
+            }
+          ]
+        },
+        {
+          "id": "W49-B",
+          "question": "何が容量を占めているか",
+          "fields": "DB、ログ、キャッシュ、スナップショット別サイズ",
+          "computation": "DB/ログ等は互いに重ならない計測対象で集計。単位はBから自動整形し元値を保持。",
+          "visualization": "カテゴリ別横棒グラフ",
+          "whyThisVisual": "容量差を比較し、削除対象を誤らない。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W49-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "DB・ログ・キャッシュのサイズ上位3件を横棒"
+            },
+            {
+              "displayState": "rec",
+              "id": "W49-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全カテゴリの容量と合計を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W49-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "カテゴリごとの増加量、対象ファイルの詳細"
+            }
+          ]
+        },
+        {
+          "id": "W49-C",
+          "question": "容量増加はいつ始まったか",
+          "fields": "日別保存容量、増加イベント、整理履歴",
+          "computation": "同一保存先・定点測定の容量時系列を描き、バックアップ追加等のイベントを重ねる。",
+          "visualization": "容量の折れ線＋イベントマーカー",
+          "whyThisVisual": "増加傾向と変化の時点を示せる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W49-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近7日の容量推移線と増分"
+            },
+            {
+              "displayState": "rec",
+              "id": "W49-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "30日推移とキャッシュ整理イベント"
+            },
+            {
+              "displayState": "exp",
+              "id": "W49-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "容量変化をカテゴリ別に展開、整理前後の差を比較"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W50",
+      "name": "スケジュール実行",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "ユーザー定義スケジュール、次回実行計算、実行ログ、タイムゾーン。",
+      "scope": "有効/無効を分けて表示し、次回日時は各タスクのタイムゾーンに基づく。",
+      "defaultInteraction": "タスクを開き予定を編集。実行停止や変更は対象スケジュールを確認する。",
+      "emptyAndUnavailableBehavior": "予定0件は作成導線。次回実行が計算できない設定は『設定要修正』。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W50-A",
+          "question": "次の自動実行はいつか",
+          "fields": "タスク名、次回時刻、タイムゾーン、有効状態",
+          "computation": "次回実行日時で昇順。停止中のタスクは無効として別グループ。",
+          "visualization": "次回実行順リスト",
+          "whyThisVisual": "近い予定を具体的に示す。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W50-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "次回実行名・時刻・有効状態"
+            },
+            {
+              "displayState": "rec",
+              "id": "W50-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "直近予定5件とタイムゾーン・状態"
+            },
+            {
+              "displayState": "exp",
+              "id": "W50-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "有効化・停止、依存と実行条件の詳細"
+            }
+          ]
+        },
+        {
+          "id": "W50-B",
+          "question": "予定がどの日・時間に集中するか",
+          "fields": "週内の予定時刻、重複、所要時間",
+          "computation": "予定区間を週軸に表示。同時刻の予定でも実行枠と衝突定義を参照する。",
+          "visualization": "週タイムライン／カレンダー",
+          "whyThisVisual": "衝突と時間の集中が分かる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W50-B-min",
+              "widthColumns": 5,
+              "heightRows": 3,
+              "content": "週の主要予定を時間軸に並べる"
+            },
+            {
+              "displayState": "rec",
+              "id": "W50-B-rec",
+              "widthColumns": 6,
+              "heightRows": 4,
+              "content": "日別スケジュールの重なりをグリッド表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W50-B-exp",
+              "widthColumns": 8,
+              "heightRows": 5,
+              "content": "競合・PCスリープ時の扱い、実行履歴を重ねる"
+            }
+          ]
+        },
+        {
+          "id": "W50-C",
+          "question": "自動実行は成功しているか",
+          "fields": "各実行の時刻、成功・失敗・未実行",
+          "computation": "成功/失敗/未実行を履歴ログに基づき区分。予定未到来を未実行扱いしない。",
+          "visualization": "実行結果の時系列ヒートマップ",
+          "whyThisVisual": "繰り返す失敗や未実行を発見できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W50-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近10実行の成功／失敗を格子で表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W50-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "期間別の実行結果ヒートマップ"
+            },
+            {
+              "displayState": "exp",
+              "id": "W50-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "未実行と失敗を区別し、詳細ログと予定を照合"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W51",
+      "name": "接続先・サービス状態",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "設定済み外部接続先の到達性検査、認証状態、応答時間、失敗イベント。",
+      "scope": "ユーザーが明示的に設定した接続先のみ。監視対象の一覧を表示する。",
+      "defaultInteraction": "サービス行で接続設定・診断を開く。資格情報・トークンは画面に露出しない。",
+      "emptyAndUnavailableBehavior": "未接続・監視OFF・障害・未知を明確に分ける。過去の正常値を現在値と誤表示しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W51-A",
+          "question": "いま使えないサービスはあるか",
+          "fields": "接続先、可否、認証状態、最終確認、異常理由",
+          "computation": "重大障害を先にし、最終確認日時を表示。認証失敗とネットワーク不可を区別。",
+          "visualization": "障害優先の状態リスト",
+          "whyThisVisual": "個別対象へすぐ対処できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W51-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "重大接続障害の有無と代表サービス名"
+            },
+            {
+              "displayState": "rec",
+              "id": "W51-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "主要5サービスの接続・認証状態を一覧"
+            },
+            {
+              "displayState": "exp",
+              "id": "W51-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "最終確認、障害理由、再接続の詳細"
+            }
+          ]
+        },
+        {
+          "id": "W51-B",
+          "question": "どの接続先が遅いか",
+          "fields": "接続先別応答時間、失敗率、測定時刻",
+          "computation": "同一計測条件の応答時間と失敗率を比較。期間・分母を明記する。",
+          "visualization": "応答時間横棒ランキング＋エラー率",
+          "whyThisVisual": "サービス間の性能差を比較できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W51-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "遅延上位3接続先の応答時間を横棒表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W51-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "接続先別遅延と失敗率を比較"
+            },
+            {
+              "displayState": "exp",
+              "id": "W51-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "期間別の速度・障害推移と詳細ログ"
+            }
+          ]
+        },
+        {
+          "id": "W51-C",
+          "question": "障害がどのように起きたか",
+          "fields": "サービスごとの断続的失敗、復旧、時刻",
+          "computation": "成功/失敗イベントを区間化して稼働状態を描く。未観測区間は不明。",
+          "visualization": "接続状態の時系列ストリップ",
+          "whyThisVisual": "停止・復旧を時間軸で把握できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W51-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "主要サービスの直近接続状態ストリップ"
+            },
+            {
+              "displayState": "rec",
+              "id": "W51-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "停止と復旧の時系列をサービス別に表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W51-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "長期障害履歴、認証・ネットワーク原因の区別"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "widgetTypeId": "W52",
+      "name": "バックアップ・保護状態",
+      "category": "個人ワークスペース・拡張機能",
+      "status": "design-proposal-not-code-verified",
+      "logicalDataSource": "バックアップジョブ・保護対象・作成日時・復元テスト・実行履歴。",
+      "scope": "選択した保護計画と実際に含まれる対象を区別する。データ以外の設定保護も確認する。",
+      "defaultInteraction": "バックアップ詳細と復元検証結果へ移動。復元実行は別の確認手順が必須。",
+      "emptyAndUnavailableBehavior": "実行履歴がなければ『保護未確認』。直近成功だけで復元可能と断言しない。",
+      "defaultProposal": "A",
+      "proposals": [
+        {
+          "id": "W52-A",
+          "question": "復元可能なバックアップはあるか",
+          "fields": "最新成功日時、検証状況、対象範囲、保管場所",
+          "computation": "最新成功と最新の復元検証成功を別指標で表示。保護対象範囲を明記。",
+          "visualization": "保護状態カード＋検証ステータス",
+          "whyThisVisual": "成功と復元検証を別の状態として示す。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W52-A-min",
+              "widthColumns": 2,
+              "heightRows": 1,
+              "content": "最新成功・検証状態と経過時間"
+            },
+            {
+              "displayState": "rec",
+              "id": "W52-A-rec",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "対象範囲・次回予定・復旧可否を状態カード表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W52-A-exp",
+              "widthColumns": 4,
+              "heightRows": 3,
+              "content": "保管場所、検証履歴、復元手順の詳細"
+            }
+          ]
+        },
+        {
+          "id": "W52-B",
+          "question": "どの対象が保護されていないか",
+          "fields": "対象データ別のバックアップ時刻、検証、例外",
+          "computation": "対象別に最終バックアップと復元検証の可否を表示。対象が曖昧なら完全保護としない。",
+          "visualization": "保護対象のチェックマトリクス",
+          "whyThisVisual": "欠落対象と保護の差を正確に示す。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W52-B-min",
+              "widthColumns": 3,
+              "heightRows": 2,
+              "content": "主要3保護対象のバックアップ・検証の可否"
+            },
+            {
+              "displayState": "rec",
+              "id": "W52-B-rec",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "全対象の保護状態をチェック表で表示"
+            },
+            {
+              "displayState": "exp",
+              "id": "W52-B-exp",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "対象ごとの失敗・例外と保護方針への導線"
+            }
+          ]
+        },
+        {
+          "id": "W52-C",
+          "question": "バックアップは安定して成功しているか",
+          "fields": "日別の成功・失敗・未実行、容量、所要時間",
+          "computation": "予定された実行枠ごとに成功/失敗/未実行。監視されていない期間は空白にする。",
+          "visualization": "バックアップ実行履歴ヒートマップ",
+          "whyThisVisual": "断続的失敗や抜けを発見できる。",
+          "displayStates": [
+            {
+              "displayState": "min",
+              "id": "W52-C-min",
+              "widthColumns": 4,
+              "heightRows": 2,
+              "content": "直近14日の成功・失敗を簡易ヒートマップ表示"
+            },
+            {
+              "displayState": "rec",
+              "id": "W52-C-rec",
+              "widthColumns": 6,
+              "heightRows": 3,
+              "content": "実行履歴と未実行日、容量・所要時間"
+            },
+            {
+              "displayState": "exp",
+              "id": "W52-C-exp",
+              "widthColumns": 8,
+              "heightRows": 4,
+              "content": "バックアップ別の詳細・復元検証との照合"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

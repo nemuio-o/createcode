@@ -1,0 +1,23 @@
+{
+  "cli.usage.header": "createcode - AI coding agent",
+  "cli.usage.usage": "usage:",
+  "cli.usage.language": "language:",
+  "cli.usage.license": "license: GNU AGPL-3.0-only (see LICENSE). Source: https://github.com/nemuio-o/createcode",
+  "cli.usage.lang": "  --lang LANG      message language: en (default) | ja (also CREATECODE_LANG, LANG, LC_ALL)",
+  "cli.unknown_command": "unknown command: {command}",
+  "cli.unknown_flag": "unknown flag: {flag}",
+  "cli.flag_requires_value": "{flag} requires a value",
+  "cli.run.missing_prompt": "usage: createcode run [--yes] [--json] [--cwd DIR] [--add-dir DIR] [--session ID] [--agent NAME] [--profile NAME] [--goal TEXT] [--done CMD] [--max-turns N] [--auto-continue] [--resume RUN] [--template NAME] [--var k=v] [--include FILE] [--image FILE] [--search NAME] [--no-search] [--auto-commit] \"<prompt>\"",
+  "doctor.config.ok": "config:   ok (model={model})",
+  "doctor.config.fail": "config:   FAIL - {error}",
+  "doctor.database.ok": "database: ok ({path}; {sessions} sessions, {messages} messages)",
+  "doctor.database.fail": "database: FAIL - {error}",
+  "http.title.400": "Bad Request",
+  "http.title.401": "Unauthorized",
+  "http.title.403": "Forbidden",
+  "http.title.404": "Not Found",
+  "http.title.409": "Conflict",
+  "http.title.422": "Unprocessable Entity",
+  "http.title.500": "Internal Server Error",
+  "http.title.503": "Service Unavailable"
+}

@@ -1,0 +1,37 @@
+.app,
+.app.no-workspace {
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+
+.app.rail,
+.app.rail.no-workspace {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.app:not(.no-workspace) {
+  grid-template-columns: 220px minmax(320px, 1fr) minmax(280px, min(var(--workspace-width, 420px), calc(100vw - 580px)));
+}
+
+.app.rail:not(.no-workspace) {
+  grid-template-columns: 56px minmax(320px, 1fr) minmax(280px, min(var(--workspace-width, 420px), calc(100vw - 416px)));
+}
+
+.app-shell[data-nav="rail"] .app:not(.rail) {
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+
+.app-shell[data-nav="overlay"] .app:not(.rail) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell[data-nav="overlay"] .app.rail {
+  grid-template-columns: 50px minmax(0, 1fr);
+}
+
+.app-shell[data-nav="overlay"][data-narrow][data-shape="tall"] .app.rail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell[data-nav="overlay"][data-narrow][data-shape="tall"] .app.rail > .sidebar {
+  display: none;
+}

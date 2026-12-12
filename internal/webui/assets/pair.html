@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CreateCode pairing</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; line-height: 1.55; }
+h1 { font-size: 1.4rem; }
+section { margin-top: 1.5rem; }
+p { margin: 0.5rem 0; }
+#pair-status { margin-top: 1.5rem; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Pair this browser with CreateCode</h1>
+<section lang="en">
+<p>Tailscale HTTPS certificates are published in public Certificate Transparency logs. The machine name and tailnet name in the certificate hostname become public.</p>
+<p>Do not use a hostname that contains a person's name, a client, a project, or anything secret.</p>
+</section>
+<section lang="ja">
+<p>Tailscale の HTTPS 証明書は公開の Certificate Transparency ログに記録されます。証明書のホスト名に含まれるマシン名と tailnet 名は公開されます。</p>
+<p>人名、顧客名、プロジェクト名、その他の秘密情報を含むホスト名は使用しないでください。</p>
+</section>
+<p id="pair-status">Pairing this browser…</p>
+<script src="/_createcode/pair.js"></script>
+</body>
+</html>

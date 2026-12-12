@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreateCode design prototypes</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body { background: #0e0f11; font-family: "Segoe UI", sans-serif; }
+  button { font-family: inherit; }
+  h1, h2, p, ol, ul { margin: 0; }
+  [hidden] { display: none !important; }
+
+  .dir-a {
+    --bg: #F3F5F7; --rail: #E9EDF1; --surface: #FFFFFF; --line: #D5DBE1;
+    --text: #15191E; --muted: #56616D;
+    --needs: #9A5B00; --running: #1F5FD1; --done: #1C7A45; --failed: #B42318;
+    --focus: #1F5FD1; --accent: #9A5B00; --on-accent: #FFFFFF; --usage: var(--muted);
+    --needs-bg: transparent; --running-bg: transparent; --done-bg: transparent; --failed-bg: transparent;
+    --radius: 4px; --radius-lg: 6px; --rail-w: 216px; --title-h: 38px;
+    --font-ui: "BIZ UDPGothic", "Segoe UI", sans-serif;
+    --font-code: "Cascadia Mono", Consolas, monospace;
+    --font-prose: "BIZ UDPGothic", "Segoe UI", sans-serif;
+    --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 18px;
+  }
+  [data-theme="dark"] .dir-a {
+    --bg: #16191D; --rail: #1B1F24; --surface: #20252B; --line: #2E353D;
+    --text: #E4E7EB; --muted: #9AA4AF;
+    --needs: #E8A93B; --running: #6FA8FF; --done: #5CC48A; --failed: #F07A7A;
+    --focus: #6FA8FF; --accent: #E8A93B; --on-accent: #16191D;
+  }
+
+  .dir-b {
+    --bg: #FAFBFC; --rail: #F1F3F6; --surface: #FFFFFF; --line: #DDE2E8;
+    --text: #1A1F27; --muted: #5A6472;
+    --needs: #8A4B00; --needs-bg: #FFF4E0;
+    --running: #24489C; --running-bg: #EAF0FB;
+    --done: #1D6B3F; --done-bg: #E9F5EE;
+    --failed: #A4161A; --failed-bg: #FDECEC;
+    --focus: #24489C; --accent: #24489C; --on-accent: #FFFFFF; --usage: var(--accent);
+    --radius: 8px; --radius-lg: 8px; --rail-w: 232px; --title-h: 40px;
+    --font-ui: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+    --font-code: "Cascadia Code", Consolas, monospace;
+    --font-prose: Cambria, Georgia, serif;
+    --fs-xs: 13px; --fs-sm: 14px; --fs-md: 16px; --fs-lg: 22px;
+  }
+  [data-theme="dark"] .dir-b {
+    --bg: #15181C; --rail: #1A1E23; --surface: #1F242A; --line: #323A43;
+    --text: #E6E9EE; --muted: #A3ADB9;
+    --needs: #F0B860; --needs-bg: #33291A;
+    --running: #9DB8F2; --running-bg: #1E2A40;
+    --done: #7CCB9B; --done-bg: #1C3125;
+    --failed: #F59A9A; --failed-bg: #3A2023;
+    --focus: #9DB8F2; --accent: #9DB8F2; --on-accent: #10141A;
+  }
+
+  .dir-c {
+    --bg: #F4F3EF; --rail: #EAE8E2; --surface: #FFFFFF; --line: #D6D3CA;
+    --text: #22252A; --muted: #5F5C54;
+    --needs: #8A5D00; --running: #1F6478; --done: #2F6B2C; --failed: #A3261B;
+    --focus: #8A5D00; --accent: #8A5D00; --on-accent: #FFFFFF; --usage: var(--muted);
+    --needs-bg: transparent; --running-bg: transparent; --done-bg: transparent; --failed-bg: transparent;
+    --radius: 2px; --radius-lg: 4px; --rail-w: 222px; --title-h: 38px;
+    --font-ui: "Cascadia Code", Consolas, monospace;
+    --font-code: "Cascadia Code", Consolas, monospace;
+    --font-prose: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+    --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px;
+  }
+  [data-theme="dark"] .dir-c {
+    --bg: #1E2328; --rail: #191D22; --surface: #242A30; --line: #353D45;
+    --text: #E3E1DA; --muted: #A19F97;
+    --needs: #D9A441; --running: #7FB7C9; --done: #8CC38A; --failed: #EA8A80;
+    --focus: #D9A441; --accent: #D9A441; --on-accent: #1E2328;
+  }
+
+  .app {
+    height: 100vh; height: 100dvh; overflow: hidden;
+    display: flex; flex-direction: column;
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-ui); font-size: var(--fs-sm); line-height: 1.4;
+  }
+
+  .titlebar {
+    flex: 0 0 var(--title-h); height: var(--title-h);
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--rail); border-bottom: 1px solid var(--line);
+    padding-left: 14px; user-select: none;
+  }
+  .titlebar-title { font-size: var(--fs-xs); font-weight: 600; }
+  .win-controls { display: flex; height: 100%; }
+  .win-btn {
+    width: 44px; height: 100%; display: grid; place-items: center;
+    border: 0; background: none; color: var(--muted); cursor: pointer;
+  }
+  .win-btn:hover { background: var(--surface); color: var(--text); }
+  .win-btn.close:hover { background: var(--failed); color: var(--bg); }
+
+  .workspace { flex: 1 1 auto; min-height: 0; display: flex; }
+
+  .rail {
+    width: var(--rail-w); flex: 0 0 var(--rail-w);
+    background: var(--rail); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 2px;
+    padding: 10px 8px; min-height: 0;
+  }
+  .rail-nav { display: flex; flex-direction: column; gap: 1px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 7px 8px; border: 0; border-radius: var(--radius);
+    background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm);
+    text-align: left; cursor: pointer;
+  }
+  .nav-item:hover { background: var(--surface); color: var(--text); }
+  .nav-item[aria-current="page"] { background: var(--surface); color: var(--text); font-weight: 600; }
+  .nav-item svg { flex: 0 0 16px; }
+  .rail-label {
+    margin: 14px 8px 4px; font-size: var(--fs-xs); color: var(--muted);
+  }
+  .project-nav .nav-item { justify-content: space-between; }
+  .project-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .project-count { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .running-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--running); flex: 0 0 6px; }
+  .new-session {
+    margin: 8px 0 0; display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--surface); color: var(--text); font: inherit;
+    font-size: var(--fs-sm); cursor: pointer;
+  }
+  .new-session:hover { border-color: var(--muted); }
+  .rail-foot {
+    margin-top: auto; display: flex; flex-direction: column; gap: 6px;
+    padding-top: 10px; border-top: 1px solid var(--line);
+  }
+  .connection { display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted); font-size: var(--fs-xs); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; }
+  .dot.done { background: var(--done); }
+
+  .main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .screen { display: none; flex: 1 1 auto; min-height: 0; min-width: 0; }
+  .screen.is-active { display: flex; flex-direction: column; overflow: hidden; }
+  .screen.home.is-active { display: flex; flex-direction: column; }
+
+  .commandbar { display: none; flex: 0 0 auto; align-items: center; gap: 8px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); }
+  .dir-c .commandbar { display: flex; }
+  .commandbar .hint-key { margin-left: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 1px 6px; font-size: var(--fs-xs); }
+
+  .proto-toolbar {
+    position: fixed; top: 6px; right: 146px; z-index: 60;
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 6px; border: 1px solid #C9CED4; border-radius: 8px;
+    background: #FFFFFF; color: #1B1F24;
+    font: 11px/1.2 "Segoe UI", sans-serif;
+  }
+  [data-theme="dark"] .proto-toolbar { background: #22262B; border-color: #3C434B; color: #E6E9EE; }
+  .pt-group { display: flex; border: 1px solid #D6DAE0; border-radius: 6px; overflow: hidden; }
+  [data-theme="dark"] .pt-group { border-color: #414851; }
+  .pt-group button { padding: 4px 7px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .pt-group button[aria-pressed="true"] { background: #1B1F24; color: #FFFFFF; }
+  [data-theme="dark"] .pt-group button[aria-pressed="true"] { background: #E6E9EE; color: #15191E; }
+  .pt-group button:focus-visible { outline: 2px solid #2F6FED; outline-offset: -2px; }
+
+  .home { min-height: 0; overflow: hidden; }
+  .home-head { flex: 0 0 auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .eyebrow { margin: 0 0 2px; color: var(--muted); font-size: var(--fs-xs); }
+  .page-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.15; }
+  .board { display: grid; min-height: 0; flex: 1 1 auto; overflow: hidden; }
+  .lane { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .lane-head { display: flex; align-items: baseline; gap: 8px; flex: 0 0 auto; }
+  .lane-head h2 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
+  .lane-count { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+  .lane-needs { --lane-color: var(--needs); }
+  .lane-running { --lane-color: var(--running); }
+  .lane-finished { --lane-color: var(--done); }
+  .rows { list-style: none; margin: 0; padding: 0; overflow: hidden; min-height: 0; flex: 1 1 auto; }
+  .row { --state: var(--muted); }
+  .row-needs { --state: var(--needs); }
+  .row-running { --state: var(--running); }
+  .row-done { --state: var(--done); }
+  .row-failed { --state: var(--failed); }
+  .glyph { display: none; color: var(--state); flex: 0 0 16px; }
+  .glyph svg { display: block; width: 16px; height: 16px; }
+  .row-title { font-weight: 600; line-height: 1.35; }
+  .row-title code { font-family: var(--font-code); font-size: 0.92em; font-weight: 400; }
+  .more-row { display: none; align-items: center; gap: 6px; padding: 4px 9px; color: var(--muted); font-size: var(--fs-xs); flex: 0 0 auto; }
+  .more-row.is-shown { display: flex; }
+  .more-row::before { content: "+"; color: var(--lane-color, var(--muted)); }
+  .row-detail { color: var(--muted); line-height: 1.35; }
+  .row-meta { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: var(--fs-xs); min-width: 0; }
+  .kind { color: var(--state); font-weight: 600; white-space: nowrap; }
+  .kind::after { content: " ·"; color: var(--muted); font-weight: 400; }
+  .project { white-space: nowrap; }
+  .row-end { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .row-note { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .hint { display: none; }
+  .choices { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+  .status { font-size: var(--fs-xs); }
+  .status.ok { color: var(--done); }
+  .status.fail { color: var(--failed); }
+  .status.none { color: var(--muted); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: transparent; color: var(--text); font-family: inherit;
+    font-size: var(--fs-xs); line-height: 1.1; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--muted); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn-primary:hover { border-color: var(--accent); filter: brightness(1.06); }
+
+  .home-foot {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; border-top: 1px solid var(--line); color: var(--muted);
+  }
+  .projects { display: flex; align-items: center; gap: 16px; min-width: 0; flex-wrap: wrap; }
+  .proj { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: var(--fs-xs); }
+  .proj-name { color: var(--text); }
+  .proj-state { color: var(--muted); }
+  .usage { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+  .usage-bar { width: 112px; height: 4px; background: var(--line); border-radius: 1px; overflow: hidden; flex: 0 0 auto; }
+  .usage-fill { display: block; height: 100%; width: 34%; background: var(--usage); }
+
+  .dir-a .home { padding: 12px 16px; gap: 10px; }
+  .dir-a .home-head { padding-bottom: 2px; }
+  .dir-a .board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .dir-a .lane { border-top: 3px solid var(--lane-color); }
+  .dir-a .lane-head {
+    justify-content: space-between; padding: 7px 2px;
+    border-bottom: 1px solid var(--line);
+  }
+  .dir-a .lane-count { margin-left: auto; }
+  .dir-a .row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px;
+    align-items: start; padding: 6px 2px; min-height: 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  .dir-a .row:last-child { border-bottom: 0; }
+  .dir-a .row-meta { margin-bottom: 2px; }
+  .dir-a .row-title { font-size: var(--fs-sm); }
+  .dir-a .row-detail { font-size: var(--fs-xs); margin-top: 2px; }
+  .dir-a .row-end { flex-direction: column; align-items: flex-end; gap: 4px; }
+  .dir-a .row-actions { gap: 4px; }
+  .dir-a .row .btn { padding: 3px 7px; }
+  .dir-a .more-row { padding: 6px 2px; }
+  .dir-a .row-meta { overflow: hidden; }
+  .dir-a .lane-needs .row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .dir-a .lane-needs .row-end { flex-direction: row; align-items: center; justify-content: flex-start; }
+  .dir-a .home-foot { padding-top: 8px; }
+  .dir-a .usage-bar { width: 96px; }
+  .dir-a .choice-btn { padding: 3px 7px; }
+
+  .dir-b .screen.home.is-active {
+    width: 100%; max-width: 1100px; margin: 8px auto;
+    flex: 1 1 auto; min-height: 0;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 24px; overflow: hidden;
+  }
+  .dir-b .home { gap: 8px; }
+  .dir-b .home-head { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .dir-b .eyebrow { font-size: var(--fs-sm); }
+  .dir-b .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "needs needs" "running finished"; gap: 12px 40px; }
+  .dir-b .lane-needs { grid-area: needs; }
+  .dir-b .lane-running { grid-area: running; }
+  .dir-b .lane-finished { grid-area: finished; }
+  .dir-b .lane { border-top: 1px solid var(--line); padding-top: 8px; }
+  .dir-b .lane-head { justify-content: space-between; margin-bottom: 1px; }
+  .dir-b .lane-head h2 { font-size: var(--fs-sm); }
+  .dir-b .row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 184px; gap: 16px;
+    align-items: start; padding: 7px 0; border-bottom: 1px solid var(--line);
+    min-height: 36px;
+  }
+  .dir-b .lane-needs .rows { max-height: 46vh; }
+  .dir-b .board { min-height: 0; }
+  .dir-b .lane:not(.lane-needs) .row { grid-template-columns: minmax(0, 1fr) auto; }
+  .dir-b .row:last-child { border-bottom: 0; }
+  .dir-b .row-main { max-width: 64ch; }
+  .dir-b .row-meta { font-size: var(--fs-xs); gap: 8px; }
+  .dir-b .row-needs .kind { background: var(--needs-bg); color: var(--needs); padding: 1px 8px; border-radius: 999px; }
+  .dir-b .row-needs .kind::after { content: none; }
+  .dir-b .status { display: inline-block; padding: 1px 9px; border-radius: 999px; }
+  .dir-b .status.ok { background: var(--done-bg); color: var(--done); }
+  .dir-b .status.fail { background: var(--failed-bg); color: var(--failed); }
+  .dir-b .status.none { background: transparent; padding: 0; }
+  .dir-b .row-running .row-detail {
+    display: inline-block; width: auto; padding: 1px 9px; border-radius: 999px;
+    background: var(--running-bg); color: var(--running);
+  }
+  .dir-b .row-title { font-family: var(--font-prose); font-size: var(--fs-md); margin-top: 2px; }
+  .dir-b .lane:not(.lane-needs) .row-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .dir-b .lane:not(.lane-needs) .row-meta { flex: none; }
+  .dir-b .lane:not(.lane-needs) .row-title { font-family: var(--font-ui); font-size: var(--fs-sm); margin: 0; }
+  .dir-b .lane:not(.lane-needs) .row-detail { width: 100%; }
+  .dir-b .row-detail { font-size: var(--fs-xs); margin-top: 2px; }
+  .dir-b .row-end { width: 184px; align-items: flex-start; }
+  .dir-b .lane:not(.lane-needs) .row-end { width: auto; align-items: baseline; }
+  .dir-b .row-actions { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+  .dir-b .row-actions .btn { padding: 5px 10px; font-size: var(--fs-xs); }
+  .dir-b .choices { margin-top: 5px; }
+  .dir-b .more-row { padding: 6px 0; }
+  .dir-b .home-foot { padding-top: 8px; font-size: var(--fs-xs); }
+  .dir-b .projects { gap: 22px; }
+  .dir-b .usage-bar { width: 128px; height: 3px; }
+
+  .dir-c .home { padding: 10px 14px; gap: 8px; }
+  .dir-c .home-head { align-items: baseline; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .dir-c .home-head .page-title { font-size: var(--fs-lg); font-weight: 600; }
+  .dir-c .board { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 8px 4px; }
+  .dir-c .lane { flex: 0 1 auto; }
+  .dir-c .lane .rows { flex: 1 1 auto; }
+  .dir-c .lane-head { padding: 4px 4px 2px; gap: 4px; }
+  .dir-c .lane-head h2 { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); text-transform: lowercase; }
+  .dir-c .lane-count { font-size: var(--fs-sm); }
+  .dir-c .lane-count::before { content: "("; }
+  .dir-c .lane-count::after { content: ")"; }
+  .dir-c .row {
+    display: flex; align-items: center; gap: 10px; padding: 1px 4px;
+    min-height: 26px; border-bottom: 1px solid var(--line);
+  }
+  .dir-c .lane .row:last-child { border-bottom: 0; }
+  .dir-c .glyph { display: inline-flex; }
+  .dir-c .row-main { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+  .dir-c .row-meta { flex: 0 0 86px; gap: 0; }
+  .dir-c .kind { display: none; }
+  .dir-c .project { overflow: hidden; text-overflow: ellipsis; }
+  .dir-c .row-title { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dir-c .row-detail { flex: 0 1 auto; font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 38%; }
+  .dir-c .row-end { flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; }
+  .dir-c .lane-needs .row { align-items: start; padding: 3px 4px; }
+  .dir-c .lane-needs .row-main { flex-wrap: wrap; align-items: baseline; }
+  .dir-c .lane-needs .row-title { flex: 1 1 100%; }
+  .dir-c .lane-needs .row-detail { flex: 1 1 100%; max-width: 100%; }
+  .dir-c .lane-needs .choices { flex: 1 1 100%; }
+  .dir-c .row-actions .btn { height: 20px; padding: 1px 6px; font-size: var(--fs-xs); }
+  .dir-c .choices { margin-top: 2px; flex-wrap: wrap; }
+  .dir-c .choices .btn { height: 20px; padding: 1px 6px; }
+  .dir-c .hint { display: inline-block; border: 1px solid var(--line); border-radius: var(--radius); padding: 1px 5px; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+  .dir-c .home-foot { display: grid; gap: 2px; padding-top: 4px; }
+  .dir-c .projects { gap: 16px; }
+  .dir-c .usage-bar { width: 92px; }
+
+  .conv { flex: 1 1 auto; min-height: 0; min-width: 0; display: grid; background: var(--bg); }
+  .thread { min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .thread-inner { min-width: 0; }
+  .thread-head { display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 16px; }
+  .thread-head .project { color: var(--muted); font-size: var(--fs-xs); }
+  .thread-head h1 { font-size: var(--fs-md); font-weight: 600; }
+  .msg { margin-bottom: 16px; }
+  .msg-role { color: var(--muted); font-size: var(--fs-xs); margin-bottom: 4px; }
+  .msg p { font-size: var(--fs-sm); line-height: 1.55; overflow-wrap: break-word; }
+  .tool-row {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
+    padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: transparent; color: var(--muted); font-size: var(--fs-xs);
+    font-family: inherit; cursor: pointer;
+  }
+  .tool-row:hover { color: var(--text); border-color: var(--muted); }
+  .tool-row svg { flex: 0 0 16px; }
+
+  .decision {
+    min-width: 0; display: flex; flex-direction: column; gap: 7px;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius-lg); padding: 10px 12px;
+  }
+  .decision-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); }
+  .decision-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--needs); flex: 0 0 7px; }
+  .decision-label { font-weight: 600; }
+  .decision-status { color: var(--muted); }
+  .decision-summary { font-size: var(--fs-xs); line-height: 1.45; }
+  .steps { list-style: none; counter-reset: step; display: grid; gap: 2px; }
+  .steps li { counter-increment: step; display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 7px; font-size: var(--fs-xs); line-height: 1.5; }
+  .steps li::before { content: counter(step); color: var(--needs); font-family: var(--font-code); font-size: 11px; line-height: 1.75; }
+  .decision-files { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: var(--fs-xs); min-width: 0; }
+  .files-label { color: var(--muted); }
+  .decision-files code { font-family: var(--font-code); font-size: 11px; color: var(--text); overflow-wrap: anywhere; }
+  .decision-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .decision-keys { display: none; }
+
+  .composer { flex: 0 0 auto; padding: 10px 24px 18px; }
+  .composer-box {
+    display: flex; flex-direction: column; gap: 6px;
+    border: 1px solid var(--line); border-radius: var(--radius-lg);
+    background: var(--surface); padding: 8px 10px;
+  }
+  .composer-box:focus-within { border-color: var(--focus); }
+  .composer textarea {
+    width: 100%; border: 0; outline: none; resize: none; background: transparent;
+    color: var(--text); font-family: inherit; font-size: var(--fs-sm);
+    line-height: 1.5; min-height: 38px; padding: 2px 0;
+  }
+  .composer textarea::placeholder { color: var(--muted); }
+  .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .seg button { padding: 3px 9px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+  .composer-right { display: flex; align-items: center; gap: 4px; }
+  .icon-btn { width: 26px; height: 26px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); border-radius: var(--radius); cursor: pointer; }
+  .icon-btn:hover { color: var(--text); background: var(--bg); }
+  .model { display: inline-flex; align-items: center; gap: 3px; padding: 3px 5px; border: 0; background: transparent; color: var(--muted); font-family: var(--font-code); font-size: var(--fs-xs); cursor: pointer; }
+  .send { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); cursor: pointer; }
+  .send:hover { filter: brightness(1.06); }
+
+  .workpane {
+    min-height: 0; min-width: 0; display: flex; flex-direction: column;
+    background: var(--surface); border-left: 1px solid var(--line); overflow: hidden;
+  }
+  .tabs { flex: 0 0 auto; display: flex; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .tab {
+    padding: 4px 8px; border: 0; border-bottom: 2px solid transparent;
+    background: transparent; color: var(--muted); font: inherit;
+    font-size: var(--fs-xs); cursor: pointer;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.is-active { color: var(--text); border-bottom-color: var(--text); }
+  .pane-head {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; border-bottom: 1px solid var(--line);
+    font-family: var(--font-code); font-size: var(--fs-xs); color: var(--muted);
+  }
+  .pane-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .diffstat { flex: 0 0 auto; }
+  .diff { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 7px 0; font-family: var(--font-code); font-size: 12px; line-height: 1.65; }
+  .dl { white-space: pre; padding: 0 10px; border-left: 2px solid transparent; }
+  .dl.ctx { color: var(--muted); }
+  .dl.hunk { color: var(--muted); }
+  .dl.add { color: var(--done); border-left-color: var(--done); }
+  .dl.del { color: var(--failed); border-left-color: var(--failed); }
+
+  .dir-a .conv { grid-template-columns: minmax(0, 1fr) 40%; grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "thread work" "decision work" "composer work"; }
+  .dir-a .thread { grid-area: thread; padding: 16px 24px 4px; }
+  .dir-a .thread-inner { max-width: 72ch; margin: 0 auto; }
+  .dir-a .decision { grid-area: decision; width: 100%; max-width: 72ch; margin: 0 auto 8px; border-left: 3px solid var(--needs); }
+  .dir-a .composer { grid-area: composer; padding: 0 24px 16px; }
+  .dir-a .composer-box { max-width: 72ch; margin: 0 auto; }
+  .dir-a .workpane { grid-area: work; }
+  .dir-a .send { background: var(--text); color: var(--bg); }
+  .dir-a .thread-head h1 { font-size: var(--fs-md); }
+  .dir-a .msg-ai p { font-size: var(--fs-sm); }
+  .dir-a .msg-user .msg-role { color: var(--text); }
+
+  .dir-b .conv { grid-template-columns: minmax(0, 1fr) 38%; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "thread decision" "thread work" "composer work"; }
+  .dir-b .thread { grid-area: thread; margin: 14px 0 10px 16px; padding: 18px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  .dir-b .thread-inner { max-width: 68ch; margin: 0 auto; }
+  .dir-b .thread-head { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 18px; }
+  .dir-b .thread-head h1 { font-size: var(--fs-md); font-family: var(--font-ui); }
+  .dir-b .msg { margin-bottom: 18px; }
+  .dir-b .msg-user { border-left: 2px solid var(--accent); padding-left: 14px; margin-left: 6px; }
+  .dir-b .msg-user p { font-family: var(--font-ui); font-size: var(--fs-sm); }
+  .dir-b .msg-ai p { font-family: var(--font-prose); font-size: var(--fs-md); line-height: 1.65; }
+  .dir-b .tool-row { font-family: var(--font-ui); }
+  .dir-b .decision {
+    grid-area: decision; margin: 14px 14px 0 12px; border-left: 2px solid var(--accent);
+    box-shadow: 0 6px 18px rgba(24, 32, 44, 0.10); padding: 12px 16px;
+  }
+  .dir-b .decision-summary { font-size: var(--fs-sm); }
+  .dir-b .steps li { font-size: var(--fs-xs); }
+  .dir-b .composer { grid-area: composer; padding: 0 16px 14px; }
+  .dir-b .composer-box { margin: 0 auto; width: 100%; max-width: 68ch; }
+  .dir-b .workpane { grid-area: work; margin: 10px 14px 14px 12px; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); }
+  .dir-b .tab.is-active { border-bottom-color: var(--accent); }
+  .dir-b .send { background: var(--accent); color: var(--on-accent); }
+  .dir-b .seg button[aria-pressed="true"] { background: var(--running-bg); color: var(--accent); }
+
+  .dir-c .conv { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto 30%; grid-template-areas: "thread" "decision" "composer" "work"; }
+  .dir-c .thread { grid-area: thread; padding: 10px 14px 2px; }
+  .dir-c .thread-inner { max-width: none; }
+  .dir-c .thread-head { padding-bottom: 6px; margin-bottom: 10px; }
+  .dir-c .msg { margin-bottom: 10px; }
+  .dir-c .msg p { font-family: var(--font-prose); font-size: var(--fs-md); line-height: 1.5; }
+  .dir-c .msg-role { font-family: var(--font-code); }
+  .dir-c .tool-row { font-family: var(--font-code); border-radius: var(--radius); }
+  .dir-c .decision {
+    grid-area: decision; margin: 0 14px 8px; display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-areas: "head head" "summary summary" "steps files" "actions keys";
+    gap: 3px 18px; border-radius: var(--radius); padding: 7px 10px;
+  }
+  .dir-c .decision-head { grid-area: head; }
+  .dir-c .decision-summary { grid-area: summary; }
+  .dir-c .steps { grid-area: steps; gap: 0; }
+  .dir-c .steps li { grid-template-columns: 14px minmax(0, 1fr); line-height: 1.4; }
+  .dir-c .steps li::before { font-size: 11px; line-height: 1.8; }
+  .dir-c .decision-files { grid-area: files; align-content: start; }
+  .dir-c .decision-files code { font-size: 11px; }
+  .dir-c .decision-actions { grid-area: actions; }
+  .dir-c .decision-keys { grid-area: keys; display: block; align-self: center; justify-self: end; font-size: var(--fs-xs); color: var(--muted); white-space: pre; }
+  .dir-c .composer { grid-area: composer; padding: 0 14px 10px; }
+  .dir-c .composer-box { max-width: none; }
+  .dir-c .workpane { grid-area: work; border-left: 0; border-top: 1px solid var(--line); }
+  .dir-c .send { background: var(--accent); color: var(--on-accent); }
+  .dir-c .tab.is-active { border-bottom-color: var(--accent); }
+
+  @media (max-width: 1100px) {
+    .dir-b .conv { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "thread" "decision" "composer"; }
+    .dir-b .decision { margin: 8px 16px; }
+    .dir-b .workpane { display: none; }
+  }
+
+  /* Phone width (the browser build on a phone): one column, the rail and the
+     work pane step aside, and Home may scroll. */
+  @media (max-width: 720px) {
+    .rail { display: none; }
+    .screen.home.is-active { overflow-y: auto; }
+    .dir-a .board, .dir-b .board { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "needs" "running" "finished"; }
+    .rows { overflow: visible; flex: 0 0 auto; }
+    .board, .lane { flex: 0 0 auto; height: auto; min-height: 0; overflow: visible; }
+    .dir-b .lane-needs .row { grid-template-columns: minmax(0, 1fr); }
+    .dir-b .row-actions, .dir-b .row-end { justify-content: flex-start; }
+    .dir-c .row-end .row-note { white-space: normal; }
+    .dir-a .conv, .dir-b .conv, .dir-c .conv { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "thread" "decision" "composer"; }
+    .workpane { display: none; }
+    .dir-b .decision { margin: 8px 12px; }
+    .dir-c .decision { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "summary" "steps" "files" "actions"; }
+    .dir-c .decision-keys { display: none; }
+    .decision { max-height: 46vh; overflow-y: auto; }
+    .home-foot { flex-direction: column; align-items: flex-start; gap: 6px; padding-bottom: 8px; }
+    .projects { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .dir-c .row { flex-wrap: wrap; padding: 4px; }
+    .dir-c .row-main { flex: 1 1 0; min-width: 0; flex-wrap: wrap; gap: 2px 10px; }
+    .dir-c .row-end { padding-left: 26px; }
+    .dir-c .row-meta { flex: 0 0 auto; }
+    .dir-c .row-title { flex: 1 1 100%; white-space: normal; }
+    .dir-c .row-detail { max-width: none; white-space: normal; }
+    .dir-c .row-end { flex: 1 1 100%; justify-content: flex-start; flex-wrap: wrap; }
+    .dir-c .hint { display: none; }
+  }
+
+  .btn:focus-visible, .nav-item:focus-visible, .tab:focus-visible, .icon-btn:focus-visible,
+  .model:focus-visible, .send:focus-visible, .tool-row:focus-visible, .new-session:focus-visible,
+  .win-btn:focus-visible, .seg button:focus-visible, .composer textarea:focus-visible, .pt-group button:focus-visible {
+    outline: 2px solid var(--focus); outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="proto-toolbar" id="proto-toolbar" role="toolbar" aria-label="Prototype controls">
+  <div class="pt-group" role="group" aria-label="Direction">
+    <button type="button" data-set="dir" data-value="a" aria-pressed="true" title="A Dispatch" aria-label="A Dispatch">A</button>
+    <button type="button" data-set="dir" data-value="b" aria-pressed="false" title="B Notebook" aria-label="B Notebook">B</button>
+    <button type="button" data-set="dir" data-value="c" aria-pressed="false" title="C Console" aria-label="C Console">C</button>
+  </div>
+  <div class="pt-group" role="group" aria-label="Theme">
+    <button type="button" data-set="theme" data-value="light" aria-pressed="false">Light</button>
+    <button type="button" data-set="theme" data-value="dark" aria-pressed="true">Dark</button>
+  </div>
+  <div class="pt-group" role="group" aria-label="Screen">
+    <button type="button" data-set="screen" data-value="home" aria-pressed="true">Home</button>
+    <button type="button" data-set="screen" data-value="conversation" aria-pressed="false">Conversation</button>
+  </div>
+</div>
+
+<div class="app dir-a" id="frame">
+  <header class="titlebar">
+    <span class="titlebar-title">CreateCode</span>
+    <div class="win-controls">
+      <button type="button" class="win-btn" aria-label="Minimise" title="Minimise">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 8h10"/></svg>
+      </button>
+      <button type="button" class="win-btn" aria-label="Maximise" title="Maximise">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>
+      </button>
+      <button type="button" class="win-btn close" aria-label="Close" title="Close">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="rail">
+      <nav class="rail-nav" aria-label="Main">
+        <button type="button" class="nav-item" data-for="home" aria-current="page">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5 8 2.5l5.5 5"/><path d="M4 6.5V13h8V6.5"/></svg>
+          Home
+        </button>
+        <button type="button" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4"/><path d="m10 10 3.5 3.5"/></svg>
+          Search
+        </button>
+      </nav>
+      <p class="rail-label">Projects</p>
+      <nav class="rail-nav project-nav" aria-label="Projects">
+        <button type="button" class="nav-item">
+          <span class="project-name">Gradebook</span>
+          <span class="project-count">2</span>
+        </button>
+        <button type="button" class="nav-item">
+          <span class="project-name">StudyPlanner</span>
+          <span class="project-count">1</span>
+        </button>
+        <button type="button" class="nav-item" data-for="conversation">
+          <span class="project-name"><span class="running-dot" aria-hidden="true"></span>PochePass</span>
+          <span class="project-count">3</span>
+        </button>
+      </nav>
+      <button type="button" class="new-session">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>
+        New session
+      </button>
+      <div class="rail-foot">
+        <button type="button" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M8 2v1.8M8 12.2V14M2 8h1.8M12.2 8H14M3.8 3.8l1.3 1.3M10.9 10.9l1.3 1.3M12.2 3.8l-1.3 1.3M5.1 10.9l-1.3 1.3"/></svg>
+          Settings
+        </button>
+        <div class="connection"><span class="dot done" aria-hidden="true"></span>Server connected</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="commandbar" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4"/><path d="m10 10 3.5 3.5"/></svg>
+        <span>Type a command or search…</span>
+        <span class="hint-key">Ctrl K</span>
+      </div>
+
+      <section class="screen home" data-screen="home">
+        <header class="home-head">
+          <div>
+            <p class="eyebrow">Sunday, 6 December</p>
+            <h1 class="page-title">Today</h1>
+          </div>
+        </header>
+
+        <div class="board">
+          <section class="lane lane-needs" aria-labelledby="lane-needs-title">
+            <header class="lane-head">
+              <h2 id="lane-needs-title">Needs you</h2>
+              <span class="lane-count">3</span>
+            </header>
+            <ul class="rows">
+              <li class="row row-needs">
+                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2.8v6"/><circle cx="8" cy="12.2" r=".9" fill="currentColor" stroke="none"/></svg></span>
+                <div class="row-main">
+                  <div class="row-meta"><span class="kind">Plan waiting</span><span class="project">PochePass</span></div>
+                  <p class="row-title">Add LINE login to the member page</p>
+                  <p class="row-detail">Plan v2 · 5 steps · asks to change packages/types</p>
+                </div>
+                <div class="row-end">
+                  <div class="row-actions"><button type="button" class="btn">Review plan</button></div>
+                  <span class="hint">A review</span>
+                </div>
+              </li>
+              <li class="row row-needs">
+                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2.8v6"/><circle cx="8" cy="12.2" r=".9" fill="currentColor" stroke="none"/></svg></span>
+                <div class="row-main">
+                  <div class="row-meta"><span class="kind">Command approval</span><span class="project">Gradebook</span></div>
+                  <p class="row-title">Run <code>pnpm --filter api run deploy</code></p>
+                  <p class="row-detail">Deploy to production · requested 4 min ago</p>
+                </div>
+                <div class="row-end">
+                  <div class="row-actions">
+                    <button type="button" class="btn">Allow once</button>
+                    <button type="button" class="btn">Deny</button>
+                  </div>
+                  <span class="hint">A allow</span>
+                </div>
+              </li>
+              <li class="row row-needs">
+                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2.8v6"/><circle cx="8" cy="12.2" r=".9" fill="currentColor" stroke="none"/></svg></span>
+                <div class="row-main">
+                  <div class="row-meta"><span class="kind">Question</span><span class="project">StudyPlanner</span></div>
+                  <p class="row-title">Which breakpoint should the lesson list use?</p>
+                  <div class="choices">
+                    <button type="button" class="btn choice-btn">375px only</button>
+                    <button type="button" class="btn choice-btn">375px and 768px</button>
+                  </div>
+                </div>
+                <div class="row-end">
+                  <span class="hint">1 or 2</span>
+                </div>
+              </li>
+            </ul>
+            <div class="more-row" data-lane-more>0 more</div>
+          </section>
+
+          <section class="lane lane-running" aria-labelledby="lane-running-title">
+            <header class="lane-head">
+              <h2 id="lane-running-title">Running</h2>
+              <span class="lane-count">2</span>
+            </header>
+            <ul class="rows">
+              <li class="row row-running">
+                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg></span>
+                <div class="row-main">
+                  <div class="row-meta"><span class="project">StudyPlanner</span></div>
+                  <p class="row-title">Fix the lesson list at 375px</p>
+                  <p class="row-detail">Step 3 of 5 · Run the check</p>
+                </div>
+                <div class="row-end">
+                  <span class="row-note">6 min</span>
+                  <span class="hint">Enter open</span>
+                </div>
+              </li>
+              <li class="row row-running">
+                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg></span>
+                <div class="row-main">
+                  <div class="row-meta"><span class="project">PochePass</span></div>
+                  <p class="row-title">Write tests for the stamp card API</p>
+                  <p class="row-detail">Step 1 of 4 · Read the routes</p>
+                </div>
+                <div class="row-end">
+                  <span class="row-note">1 min</span>
+                  <span class="hint">Enter open</span>
+                </div>
+              </li>
+            </ul>
+            <div class="more-row" data-lane-more>0 more</div>
+          </section>
+
+          <section class="lane lane-finished" aria-labelledby="lane-finished-title">
+            <header class="lane-head">
+              <h2 id="lane-finished-title">Finished today</h2>
+              <span class="lane-count">4</span>
+            </header>
+            <ul class="rows">
+              <li class="row row-done">
+                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg></span>
+                <div class="row-main">
+                  <div class="row-meta"><span class="project">Gradebook</span></div>
+                  <p class="row-title">Migrate the D1 schema for attendance</p>
+                  <p class="row-detail"><span class="status ok">Checks passed</span></p>
+                </div>
+                <div class="row-end">
+                  <span class="row-note">09:42</span>
+                  <span class="hint">Enter open</span>
+                </div>
+              </li>
+              <li class="row row-done">
+                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg></span>
+                <div class="row-main">
+                  <div class="row-meta"><span class="project">PochePass</span></div>
+                  <p class="row-title">Fix the safe-area padding on iOS</p>
+                  <p class="row-detail"><span class="status ok">Checks passed</span></p>
+                </div>
+                <div class="row-end">
+                  <span class="row-note">08:15</span>
+                  <span class="hint">Enter open</span>
+                </div>
+              </li>
+              <li class="row row-done">
+                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg></span>
+                <div class="row-main">
+                  <div class="row-meta"><span class="project">StudyPlanner</span></div>
+                  <p class="row-title">Update the handover document</p>
+                  <p class="row-detail"><span class="status none">No checks</span></p>
+                </div>
+                <div class="row-end">
+                  <span class="row-note">Yesterday 22:10</span>
+                  <span class="hint">Enter open</span>
+                </div>
+              </li>
+              <li class="row row-failed">
+                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></span>
+                <div class="row-main">
+                  <div class="row-meta"><span class="project">Gradebook</span></div>
+                  <p class="row-title">Bump wrangler to 4.2</p>
+                  <p class="row-detail"><span class="status fail">1 check failed</span></p>
+                </div>
+                <div class="row-end">
+                  <span class="row-note">Yesterday 19:03</span>
+                  <span class="hint">Enter open</span>
+                </div>
+              </li>
+            </ul>
+            <div class="more-row" data-lane-more>0 more</div>
+          </section>
+        </div>
+
+        <footer class="home-foot">
+          <div class="projects">
+            <span class="proj"><span class="dot" style="background: var(--needs)" aria-hidden="true"></span><span class="proj-name">Gradebook</span><span class="proj-state">main · 2 files uncommitted</span></span>
+            <span class="proj"><span class="dot" style="background: var(--running)" aria-hidden="true"></span><span class="proj-name">StudyPlanner</span><span class="proj-state">fix/lesson-375 · 1 commit not pushed</span></span>
+            <span class="proj"><span class="dot" style="background: var(--done)" aria-hidden="true"></span><span class="proj-name">PochePass</span><span class="proj-state">main · clean</span></span>
+          </div>
+          <div class="usage">
+            <span>1.2M tokens · $3.40 of $10 daily limit</span>
+            <span class="usage-bar" role="img" aria-label="34 percent of the daily limit used"><span class="usage-fill"></span></span>
+          </div>
+        </footer>
+      </section>
+
+      <section class="screen conversation" data-screen="conversation">
+        <div class="conv">
+          <div class="thread" role="log" aria-label="Conversation">
+            <div class="thread-inner">
+              <header class="thread-head">
+                <span class="project">PochePass</span>
+                <h1>Add LINE login</h1>
+              </header>
+              <article class="msg msg-user">
+                <div class="msg-role">You</div>
+                <p>Add LINE login to the member page. Follow the plan rules in CLAUDE.md and write the plan to docs/ first.</p>
+              </article>
+              <article class="msg msg-ai">
+                <div class="msg-role">CreateCode · deepseek-v4.1</div>
+                <p>I read CLAUDE.md, the member page and the auth routes. The plan is below; nothing is changed until you approve it.</p>
+                <button type="button" class="tool-row">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+                  Tool activity · read 6 files, searched 2 times
+                </button>
+              </article>
+            </div>
+          </div>
+
+          <aside class="decision" aria-label="Plan v2 awaiting approval">
+            <div class="decision-head">
+              <span class="decision-dot" aria-hidden="true"></span>
+              <span class="decision-label">Plan v2</span>
+              <span class="decision-status">Awaiting your approval</span>
+            </div>
+            <p class="decision-summary">Add LINE login with the existing session table; no new secrets in files.</p>
+            <ol class="steps">
+              <li>Add the LINE provider to packages/types</li>
+              <li>Add /auth/line routes in the API (Hono)</li>
+              <li>Add the button to the member page (SvelteKit)</li>
+              <li>Store the channel secret with wrangler secret put</li>
+              <li>Check at 375px and run /pochepass-check</li>
+            </ol>
+            <div class="decision-files">
+              <span class="files-label">Files</span>
+              <code>packages/types/src/auth.ts</code>
+              <code>apps/api/src/routes/auth.ts</code>
+              <code>apps/web/src/routes/member/+page.svelte</code>
+            </div>
+            <div class="decision-actions">
+              <button type="button" class="btn btn-primary">Approve plan</button>
+              <button type="button" class="btn">Request changes</button>
+              <button type="button" class="btn">Reject</button>
+            </div>
+            <p class="decision-keys">A approve   R request changes   X reject</p>
+          </aside>
+
+          <div class="composer">
+            <div class="composer-box">
+              <textarea rows="2" placeholder="Describe a task or ask a question…" aria-label="Message"></textarea>
+              <div class="composer-bar">
+                <div class="seg" role="group" aria-label="Mode">
+                  <button type="button" aria-pressed="true">Plan</button>
+                  <button type="button" aria-pressed="false">Build</button>
+                </div>
+                <div class="composer-right">
+                  <button type="button" class="icon-btn" aria-label="Attach a file" title="Attach a file">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.6 4.9 5.9 8.6a1.9 1.9 0 0 0 2.7 2.7l3.9-3.9A3 3 0 0 0 8.3 3l-4 4a4.1 4.1 0 0 0 5.8 5.8l2.9-2.9"/></svg>
+                  </button>
+                  <button type="button" class="model" aria-label="Model, deepseek v4.1">
+                    deepseek-v4.1
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+                  </button>
+                  <button type="button" class="send" aria-label="Send" title="Send">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12.5v-9"/><path d="M4.5 7 8 3.5 11.5 7"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="workpane" aria-label="Work pane">
+            <div class="tabs" role="tablist" aria-label="Work pane">
+              <button type="button" class="tab" role="tab" aria-selected="false">Files</button>
+              <button type="button" class="tab" role="tab" aria-selected="false">Terminal</button>
+              <button type="button" class="tab" role="tab" aria-selected="false">Git</button>
+              <button type="button" class="tab is-active" role="tab" aria-selected="true">Diff</button>
+            </div>
+            <div class="pane-head">
+              <span class="pane-path">apps/web/src/routes/member/+page.svelte</span>
+              <span class="diffstat">+4 −1</span>
+            </div>
+            <div class="diff" aria-label="Unified diff">
+              <div class="dl hunk">@@ -12,7 +12,9 @@</div>
+              <div class="dl ctx">   &lt;section class="member"&gt;</div>
+              <div class="dl del">-    &lt;h1&gt;Welcome back&lt;/h1&gt;</div>
+              <div class="dl add">+    &lt;h1&gt;Welcome back, {member.name}&lt;/h1&gt;</div>
+              <div class="dl add">+    &lt;button class="line" onclick={signInWithLine}&gt;</div>
+              <div class="dl add">+      Continue with LINE</div>
+              <div class="dl add">+    &lt;/button&gt;</div>
+              <div class="dl ctx">     &lt;p class="muted"&gt;Members can book lessons.&lt;/p&gt;</div>
+              <div class="dl ctx">   &lt;/section&gt;</div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var frame = document.getElementById('frame');
+    var toolbar = document.getElementById('proto-toolbar');
+    var params = new URLSearchParams(window.location.search);
+    var dirParam = params.get('dir') || '';
+    var dir = /^[abc]$/.test(dirParam) ? dirParam : 'a';
+    var theme = params.get('theme');
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = dir === 'b' ? 'light' : 'dark';
+    }
+    var screen = params.get('screen') === 'conversation' ? 'conversation' : 'home';
+    var chrome = params.get('chrome') !== '0';
+
+    function capLanes() {
+      var lanes = document.querySelectorAll('.lane');
+      for (var l = 0; l < lanes.length; l++) {
+        var lane = lanes[l];
+        var list = lane.querySelector('.rows');
+        var more = lane.querySelector('[data-lane-more]');
+        if (!list || !more) continue;
+        var rows = list.querySelectorAll('.row');
+        var hidden = 0;
+        var i;
+        for (i = 0; i < rows.length; i++) rows[i].style.display = '';
+        more.classList.remove('is-shown');
+        // At phone width Home scrolls, so nothing is capped.
+        if (window.matchMedia('(max-width: 720px)').matches) continue;
+
+        var overflow = function () { return list.scrollHeight > list.clientHeight + 1; };
+
+        while (overflow() && rows.length - hidden > 1) {
+          rows[rows.length - 1 - hidden].style.display = 'none';
+          hidden++;
+        }
+        if (hidden > 0) {
+          more.classList.add('is-shown');
+          more.textContent = hidden + ' more';
+          while (overflow() && rows.length - hidden > 1) {
+            rows[rows.length - 1 - hidden].style.display = 'none';
+            hidden++;
+            more.textContent = hidden + ' more';
+          }
+        }
+      }
+    }
+
+    function render() {
+      frame.className = 'app dir-' + dir;
+      root.setAttribute('data-theme', theme);
+
+      var screens = document.querySelectorAll('[data-screen]');
+      for (var i = 0; i < screens.length; i++) {
+        screens[i].classList.toggle('is-active', screens[i].getAttribute('data-screen') === screen);
+      }
+
+      var navs = document.querySelectorAll('.nav-item[data-for]');
+      for (var n = 0; n < navs.length; n++) {
+        if (navs[n].getAttribute('data-for') === screen) navs[n].setAttribute('aria-current', 'page');
+        else navs[n].removeAttribute('aria-current');
+      }
+
+      toolbar.hidden = !chrome;
+
+      var buttons = toolbar.querySelectorAll('[data-set]');
+      for (var j = 0; j < buttons.length; j++) {
+        var button = buttons[j];
+        var key = button.getAttribute('data-set');
+        var value = button.getAttribute('data-value');
+        var active = key === 'dir' ? value === dir : key === 'theme' ? value === theme : value === screen;
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+
+      var query = new URLSearchParams();
+      query.set('dir', dir);
+      query.set('theme', theme);
+      query.set('screen', screen);
+      if (!chrome) query.set('chrome', '0');
+      try {
+        window.history.replaceState(null, '', '?' + query.toString());
+      } catch (error) {}
+
+      if (screen === 'home') {
+        capLanes();
+        window.requestAnimationFrame(capLanes);
+      }
+    }
+
+    var pending = 0;
+    window.addEventListener('resize', function () {
+      window.cancelAnimationFrame(pending);
+      pending = window.requestAnimationFrame(capLanes);
+    });
+
+    toolbar.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-set]');
+      if (!button) return;
+      var key = button.getAttribute('data-set');
+      var value = button.getAttribute('data-value');
+      if (key === 'dir') dir = value;
+      else if (key === 'theme') theme = value;
+      else if (key === 'screen') screen = value;
+      render();
+    });
+
+    document.querySelector('.seg').addEventListener('click', function (event) {
+      var button = event.target.closest('button');
+      if (!button) return;
+      var siblings = this.querySelectorAll('button');
+      for (var i = 0; i < siblings.length; i++) {
+        siblings[i].setAttribute('aria-pressed', siblings[i] === button ? 'true' : 'false');
+      }
+    });
+
+    document.querySelector('.tabs').addEventListener('click', function (event) {
+      var button = event.target.closest('button');
+      if (!button) return;
+      var siblings = this.querySelectorAll('button');
+      for (var i = 0; i < siblings.length; i++) {
+        siblings[i].setAttribute('aria-selected', siblings[i] === button ? 'true' : 'false');
+        siblings[i].classList.toggle('is-active', siblings[i] === button);
+      }
+    });
+
+    render();
+  })();
+</script>
+</body>
+</html>

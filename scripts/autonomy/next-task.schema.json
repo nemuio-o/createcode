@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision", "reason", "taskId", "task"],
+  "properties": {
+    "decision": { "type": "string", "enum": ["accept_continue", "accept_stop", "return", "hold"] },
+    "reason": { "type": "string" },
+    "taskId": { "type": "string" },
+    "task": { "type": "string" }
+  }
+}

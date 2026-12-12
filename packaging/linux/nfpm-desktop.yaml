@@ -1,0 +1,47 @@
+name: createcode-desktop
+arch: amd64
+platform: linux
+version: ${VERSION}
+version_schema: semver
+section: devel
+priority: optional
+maintainer: CreateCode contributors
+vendor: CreateCode contributors
+homepage: https://github.com/nemuio-o/createcode
+license: AGPL-3.0-only
+description: |-
+  CreateCode desktop app.
+  CreateCode is an open-source coding agent that works in your local folders.
+  It reads and edits files, runs commands, and asks for approval before risky
+  actions. This package installs the desktop window; it connects to the local
+  server from the createcode package (`createcode serve`).
+
+overrides:
+  deb:
+    depends:
+      - libwebkit2gtk-4.1-0
+  rpm:
+    depends:
+      - libwebkit2gtk-4.1.so.0()(64bit)
+
+contents:
+  - src: desktop/dist/CreateCode
+    dst: /usr/bin/createcode-desktop
+    file_info:
+      mode: 0755
+  - src: packaging/linux/createcode-desktop.desktop
+    dst: /usr/share/applications/createcode-desktop.desktop
+    file_info:
+      mode: 0644
+  - src: desktop/frontend/public/icons/icon-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/createcode.png
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/licenses/createcode-desktop/LICENSE
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/createcode-desktop/copyright
+    file_info:
+      mode: 0644

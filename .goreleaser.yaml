@@ -1,0 +1,178 @@
+version: 2
+
+project_name: createcode
+
+before:
+  hooks:
+    - go mod download
+    - sh -c "test -f desktop/frontend/dist/index.html && test -f desktop/frontend/dist/sw.js && test -f desktop/frontend/dist/manifest.webmanifest"
+
+builds:
+  - id: createcode
+    main: ./cmd/createcode
+    binary: createcode
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    ldflags:
+      - -s -w
+      - -X main.buildVersion={{ .Version }}
+      - -X main.buildCommit={{ .ShortCommit }}
+      - -X main.buildDate={{ .Date }}
+      - -X github.com/nemuio-o/createcode/internal/buildinfo.Version={{ .Version }}
+
+  - id: createcode-server
+    main: ./cmd/createcode-server
+    binary: createcode-server
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    ldflags:
+      - -s -w
+      - -X github.com/nemuio-o/createcode/internal/buildinfo.Version={{ .Version }}
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    wrap_in_directory: false
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - src: desktop/frontend/dist/*
+        dst: web
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  github:
+    owner: nemuio-o
+    name: createcode
+  draft: true
+  prerelease: auto
+  mode: keep-existing
+
+nfpms:
+  - id: packages
+    ids:
+      - createcode
+      - createcode-server
+    formats:
+      - deb
+      - rpm
+    package_name: createcode
+    file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    vendor: CreateCode contributors
+    maintainer: CreateCode contributors
+    homepage: https://github.com/nemuio-o/createcode
+    license: AGPL-3.0-only
+    description: |-
+      CreateCode is an open-source coding agent that works in your local folders.
+      It reads and edits files, runs commands, and asks for approval before risky
+      actions. This package installs the CLI and the local HTTP server together
+      with the shared web UI.
+    bindir: /usr/lib/createcode
+    contents:
+      - src: desktop/frontend/dist
+        dst: /usr/lib/createcode/web
+        type: tree
+      - src: /usr/lib/createcode/createcode
+        dst: /usr/bin/createcode
+        type: symlink
+      - src: /usr/lib/createcode/createcode-server
+        dst: /usr/bin/createcode-server
+        type: symlink
+      - src: LICENSE
+        dst: /usr/share/licenses/createcode/LICENSE
+      - src: LICENSE
+        dst: /usr/share/doc/createcode/copyright
+
+homebrew_casks:
+  - name: createcode
+    repository:
+      owner: nemuio-o
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/nemuio-o/createcode
+    description: Local-first coding agent for your terminal and desktop
+    license: AGPL-3.0-only
+    binaries:
+      - createcode
+      - createcode-server
+    caveats: |
+      CreateCode is not code-signed or notarized yet.
+      On first launch macOS blocks it: open System Settings > Privacy & Security,
+      click "Open Anyway" next to the CreateCode message, then launch it again.
+      For the CLI binaries, the same applies; you can also remove the quarantine
+      attribute yourself with:
+        xattr -d com.apple.quarantine /path/to/createcode
+    skip_upload: '{{ if or (not (index .Env "HOMEBREW_TAP_GITHUB_TOKEN")) (ne (index .Env "PUBLISH_PACKAGE_INDEXES") "true") }}true{{ end }}'
+
+scoops:
+  - name: createcode
+    repository:
+      owner: nemuio-o
+      name: scoop-bucket
+      token: "{{ .Env.SCOOP_BUCKET_GITHUB_TOKEN }}"
+    homepage: https://github.com/nemuio-o/createcode
+    description: Local-first coding agent for your terminal and desktop
+    license: AGPL-3.0-only
+    skip_upload: '{{ if or (not (index .Env "SCOOP_BUCKET_GITHUB_TOKEN")) (ne (index .Env "PUBLISH_PACKAGE_INDEXES") "true") }}true{{ end }}'
+
+winget:
+  - name: CreateCode
+    publisher: nemuio-o
+    package_identifier: nemuio-o.CreateCode
+    license: AGPL-3.0-only
+    short_description: Local-first coding agent for your terminal and desktop
+    homepage: https://github.com/nemuio-o/createcode
+    repository:
+      owner: nemuio-o
+      name: winget-pkgs
+      token: "{{ .Env.WINGET_GITHUB_TOKEN }}"
+      pull_request:
+        enabled: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
+    skip_upload: '{{ if or (not (index .Env "WINGET_GITHUB_TOKEN")) (ne (index .Env "PUBLISH_PACKAGE_INDEXES") "true") }}true{{ end }}'

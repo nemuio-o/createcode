@@ -1,0 +1,31 @@
+:root[data-chrome="windows"],
+:root[data-chrome="windows"] body,
+:root[data-chrome="windows"] .app-shell { background: transparent; }
+:root[data-chrome="windows"] .app { background: var(--cc-bg); }
+:root[data-chrome="windows"] .titlebar {
+  flex-basis: var(--cc-titlebar-windows);
+  padding-left: var(--cc-space-4);
+  background: var(--cc-titlebar-mica);
+}
+:root[data-chrome="windows"] .titlebar button { height: 28px; }
+:root[data-chrome="windows"] .titlebar-brand { font-size: var(--cc-type-sm); font-weight: var(--cc-weight-regular); }
+:root[data-chrome="windows"] .window-controls { align-self: stretch; margin-left: var(--cc-space-4); }
+:root[data-chrome="windows"] .window-controls button {
+  width: var(--cc-caption-button-width);
+  flex-basis: var(--cc-caption-button-width);
+  height: 100%;
+  border-radius: 0;
+}
+
+:root[data-chrome="mac"] .titlebar {
+  flex-basis: var(--cc-titlebar-mac);
+  padding-left: var(--cc-traffic-lights-inset);
+}
+:root[data-chrome="mac"] .window-controls { display: none; }
+
+:root[data-chrome="linux"] .titlebar {
+  --wails-draggable: no-drag;
+  flex-basis: var(--cc-titlebar-linux);
+}
+:root[data-chrome="linux"] .titlebar-brand,
+:root[data-chrome="linux"] .window-controls { display: none; }

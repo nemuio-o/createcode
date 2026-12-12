@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CreateCode
+Comment=Local-first coding agent for your terminal and desktop
+Exec=CreateCode
+Icon=createcode
+Terminal=false
+Categories=Development;
+StartupWMClass=CreateCode

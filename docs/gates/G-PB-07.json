@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "gate": "G-PB-07",
+  "history": [
+    {
+      "gate": "G-PB-07",
+      "recordedAtUtc": "2026-10-24T23:38:24.2025585Z",
+      "head": {
+        "commit": "b5980449e7b5fcbb0da3aead697db935be5314cb",
+        "tree": "5cfd9a38c6748199b9ae913496575e4543d7947c",
+        "branch": "unit/final2",
+        "dirty": false
+      },
+      "commands": [
+        {
+          "command": "go test ./cmd/createcode -run TestRunJSON$ -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:08.5277162Z",
+          "finishedAtUtc": "2026-10-24T23:38:16.3789454Z",
+          "seconds": 7.8512292
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestRunJSONAutoContinueEvents$ -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:16.3794491Z",
+          "finishedAtUtc": "2026-10-24T23:38:24.1660823Z",
+          "seconds": 7.7866332
+        },
+        {
+          "command": "findstr /C:--json cmd\\createcode\\main.go",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:24.1668279Z",
+          "finishedAtUtc": "2026-10-24T23:38:24.2025585Z",
+          "seconds": 0.0357306
+        }
+      ],
+      "result": "pass",
+      "note": "Offline verification only: fake-provider tests assert a single JSON object from run --json; no real provider/API call. This CLI does not implement run --help (unknown flag), so createcode help plus a source flag check were used for help/flag presence."
+    },
+    {
+      "gate": "G-PB-07",
+      "recordedAtUtc": "2026-10-25T09:49:04.1717756Z",
+      "head": {
+        "commit": "533258f1e8d9d51a03b38d260319e084bcb5b749",
+        "tree": "56a7990e0ea3cbf890ccf239502208adb083e871",
+        "branch": "unit/finalverify",
+        "dirty": false
+      },
+      "commands": [
+        {
+          "command": "findstr /C:--json cmd\\createcode\\main.go",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:48:41.5437093Z",
+          "finishedAtUtc": "2026-10-25T09:48:41.581027Z",
+          "seconds": 0.0373177
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestRunJSON -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:48:41.5815335Z",
+          "finishedAtUtc": "2026-10-25T09:48:56.3487475Z",
+          "seconds": 14.767214
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestRunJSONAutoContinueEvents -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:48:56.3497654Z",
+          "finishedAtUtc": "2026-10-25T09:49:04.1717756Z",
+          "seconds": 7.8220102
+        }
+      ],
+      "result": "pass",
+      "note": "Offline: --json flag wiring check plus run --json unit tests with a fake provider; no real provider or network."
+    },
+    {
+      "gate": "G-PB-07",
+      "recordedAtUtc": "2026-12-05T16:31:23.2173708Z",
+      "head": {
+        "commit": "6afbf9f467e0ff87e42e1ee160f6e677603617b3",
+        "tree": "f5ace7aa1ea8d216866ca3a61c1e74fdd6634d2c",
+        "branch": "r2/gate-evidence",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "go test ./cmd/createcode -run TestRunJSON -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-12-05T16:31:14.0279872Z",
+          "finishedAtUtc": "2026-12-05T16:31:23.2173708Z",
+          "seconds": 9.1893836
+        }
+      ],
+      "result": "pass",
+      "note": "Headless JSON output; no screen needed."
+    }
+  ]
+}

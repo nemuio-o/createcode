@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "gate": "G-PB-12",
+  "history": [
+    {
+      "gate": "G-PB-12",
+      "recordedAtUtc": "2026-10-24T23:38:51.3417916Z",
+      "head": {
+        "commit": "b5980449e7b5fcbb0da3aead697db935be5314cb",
+        "tree": "5cfd9a38c6748199b9ae913496575e4543d7947c",
+        "branch": "unit/final2",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "go test ./internal/attach -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:46.330297Z",
+          "finishedAtUtc": "2026-10-24T23:38:51.270324Z",
+          "seconds": 4.940027
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestRunImagePartsReachProvider|TestRunImageErrors|TestAttachmentsRenderImageParts|TestChatImagePartsReachProvider -count=1",
+          "exitCode": 255,
+          "startedAtUtc": "2026-10-24T23:38:51.2708329Z",
+          "finishedAtUtc": "2026-10-24T23:38:51.3067193Z",
+          "seconds": 0.0358864
+        },
+        {
+          "command": "findstr /C:--image cmd\\createcode\\main.go",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:51.3072281Z",
+          "finishedAtUtc": "2026-10-24T23:38:51.3417916Z",
+          "seconds": 0.0345635
+        }
+      ],
+      "result": "fail",
+      "note": "Image load/type/size/workspace-confinement and resize tests pass; run/chat/serve attachment wiring tests pass against a local fake provider. No real provider, network, or GUI used."
+    },
+    {
+      "gate": "G-PB-12",
+      "recordedAtUtc": "2026-10-24T23:39:20.2048144Z",
+      "head": {
+        "commit": "b5980449e7b5fcbb0da3aead697db935be5314cb",
+        "tree": "5cfd9a38c6748199b9ae913496575e4543d7947c",
+        "branch": "unit/final2",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "go test ./internal/attach -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:38:59.7662877Z",
+          "finishedAtUtc": "2026-10-24T23:39:04.6757625Z",
+          "seconds": 4.9094748
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestRunImagePartsReachProvider -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:39:04.6762652Z",
+          "finishedAtUtc": "2026-10-24T23:39:08.6490431Z",
+          "seconds": 3.9727779
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestRunImageErrors -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:39:08.6494518Z",
+          "finishedAtUtc": "2026-10-24T23:39:12.2731842Z",
+          "seconds": 3.6237323999999997
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestAttachmentsRenderImageParts -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:39:12.2747546Z",
+          "finishedAtUtc": "2026-10-24T23:39:16.0195021Z",
+          "seconds": 3.7447475
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestChatImagePartsReachProvider -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:39:16.0200058Z",
+          "finishedAtUtc": "2026-10-24T23:39:20.1502387Z",
+          "seconds": 4.1302329
+        },
+        {
+          "command": "findstr /C:--image cmd\\createcode\\main.go",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-24T23:39:20.151294Z",
+          "finishedAtUtc": "2026-10-24T23:39:20.2048144Z",
+          "seconds": 0.0535204
+        }
+      ],
+      "result": "pass",
+      "note": "Image load/type/size/workspace-confinement and resize tests pass; run/chat/serve attachment wiring tests pass against a local fake provider. No real provider, network, or GUI used. Re-recorded with one -run per command after the first attempt lost embedded quotes and cmd.exe split the regex on pipes."
+    },
+    {
+      "gate": "G-PB-12",
+      "recordedAtUtc": "2026-10-25T09:49:49.062497Z",
+      "head": {
+        "commit": "533258f1e8d9d51a03b38d260319e084bcb5b749",
+        "tree": "56a7990e0ea3cbf890ccf239502208adb083e871",
+        "branch": "unit/finalverify",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "findstr /C:--image cmd\\createcode\\main.go",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:28.2970755Z",
+          "finishedAtUtc": "2026-10-25T09:49:28.332872Z",
+          "seconds": 0.0357965
+        },
+        {
+          "command": "go test ./internal/attach -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:28.3349683Z",
+          "finishedAtUtc": "2026-10-25T09:49:33.3466924Z",
+          "seconds": 5.0117241
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestRunImagePartsReachProvider -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:33.3472045Z",
+          "finishedAtUtc": "2026-10-25T09:49:37.3241382Z",
+          "seconds": 3.9769337
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestRunImageErrors -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:37.3246419Z",
+          "finishedAtUtc": "2026-10-25T09:49:41.1465616Z",
+          "seconds": 3.8219197
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestAttachmentsRenderImageParts -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:41.1470666Z",
+          "finishedAtUtc": "2026-10-25T09:49:45.0730936Z",
+          "seconds": 3.926027
+        },
+        {
+          "command": "go test ./cmd/createcode -run TestChatImagePartsReachProvider -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-10-25T09:49:45.0735973Z",
+          "finishedAtUtc": "2026-10-25T09:49:49.062497Z",
+          "seconds": 3.9888997
+        }
+      ],
+      "result": "pass",
+      "note": "Offline: attach image tests plus run/serve wiring tests against a local fake provider; no real provider, network, or GUI."
+    },
+    {
+      "gate": "G-PB-12",
+      "recordedAtUtc": "2026-12-05T16:31:40.2326694Z",
+      "head": {
+        "commit": "6afbf9f467e0ff87e42e1ee160f6e677603617b3",
+        "tree": "f5ace7aa1ea8d216866ca3a61c1e74fdd6634d2c",
+        "branch": "r2/gate-evidence",
+        "dirty": true
+      },
+      "commands": [
+        {
+          "command": "go test ./internal/attach -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-12-05T16:31:30.2947519Z",
+          "finishedAtUtc": "2026-12-05T16:31:35.9931433Z",
+          "seconds": 5.6983914
+        },
+        {
+          "command": "go test ./cmd/createcode -run \"TestRunImage|TestChatImage\" -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-12-05T16:31:35.9983815Z",
+          "finishedAtUtc": "2026-12-05T16:31:37.717985Z",
+          "seconds": 1.7196034999999998
+        },
+        {
+          "command": "go test ./internal/provider -run TestOpenAIRejects -count=1",
+          "exitCode": 0,
+          "startedAtUtc": "2026-12-05T16:31:37.72268Z",
+          "finishedAtUtc": "2026-12-05T16:31:40.2326694Z",
+          "seconds": 2.5099894000000003
+        }
+      ],
+      "result": "pass",
+      "note": "Browser check: docs/archive/createcode-r2-plan-2026-12.md chapter 6 (2026-12-06, isolated env, loopback fake provider). Non-vision model blocks with a message; vision model receives 1 image part."
+    }
+  ]
+}

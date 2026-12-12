@@ -1,0 +1,153 @@
+.conversation {
+  container-type: size;
+  container-name: conversation;
+}
+
+.conversation > .composer-area,
+.conversation > .composer-area:has(> .decision-dock.is-expanded) {
+  max-height: calc((100cqh - 44px) * 0.6);
+}
+
+.conversation > .composer-area > .decision-dock {
+  max-height: none;
+}
+
+:where(:root[data-short], :root[data-narrow]) .conversation > .composer-area:has(> .decision-dock),
+:where(:root[data-short], :root[data-narrow]) .conversation > .composer-area:has(> .decision-dock.is-expanded) {
+  max-height: calc((100cqh - 44px) * 0.7);
+}
+
+.conversation > .composer-area > :is(.composer-connection, .field-error) {
+  flex: 0 100 auto;
+
+  min-height: calc(var(--cc-type-md) * 1.7);
+  min-height: 1lh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.conversation > .composer-area > .field-error {
+  min-height: calc(var(--cc-type-md) * 1.7 + 2 * var(--cc-space-8));
+  min-height: calc(1lh + 2 * var(--cc-space-8));
+}
+
+.conversation > .composer-area > .field-error > p {
+  margin-block: 0;
+}
+
+.conversation > .composer-area > .plan-steps-card {
+  max-height: min(150px, calc((100cqh - 44px) * 0.18));
+}
+
+.conversation .composer-row > textarea {
+  max-height: min(240px, calc((100cqh - 44px) * 0.25));
+}
+
+.app.work-overlay {
+  position: relative;
+}
+
+.app.work-overlay-open .workspace {
+  display: flex;
+  position: absolute;
+  z-index: 20;
+  inset: 0 0 0 auto;
+  width: min(var(--workspace-width, 420px), calc(100% - 48px));
+  max-width: calc(100% - 48px);
+  border-left: 1px solid var(--cc-border);
+
+  background: var(--cc-elevated);
+  box-shadow: var(--cc-shadow-pane);
+}
+
+.work-overlay-scrim {
+  position: absolute;
+  z-index: 19;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--cc-scrim);
+  cursor: default;
+}
+
+.conversation .decision-dock .plan-approval-card.is-embedded > .plan-summary {
+  flex: 0 1 auto;
+  min-height: 1.5em;
+  overflow: auto;
+}
+
+.conversation .decision-dock .plan-approval-card.is-embedded > .plan-body,
+.conversation .decision-dock .approval-dock-item > pre {
+  min-height: 0;
+}
+
+.stopped-run {
+  width: min(var(--cc-conversation-column), 100%);
+  margin: var(--cc-gap-group) auto;
+  padding: var(--cc-pad-card);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  font-size: var(--cc-type-md);
+}
+
+.stopped-run-heading {
+  margin: 0 0 var(--cc-space-8);
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-strong);
+}
+
+.stopped-run-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--cc-space-8) var(--cc-space-24);
+}
+
+.stopped-run-column h4 {
+  margin: 0 0 var(--cc-space-4);
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  font-weight: var(--cc-weight-strong);
+}
+
+.stopped-run-column ul {
+  display: grid;
+  gap: var(--cc-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stopped-run-column li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cc-space-8);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.stopped-run-column li > svg {
+  flex: none;
+  align-self: center;
+  color: var(--cc-muted);
+}
+
+.stopped-run-column li > svg.stopped-run-done { color: var(--cc-state-done); }
+.stopped-run-column li > svg.stopped-run-failed { color: var(--cc-state-failed); }
+.stopped-run-column li > svg.stopped-run-unknown { color: var(--cc-warn); }
+
+.stopped-run-note {
+  margin: 0;
+  color: var(--cc-muted);
+}
+
+.stopped-run-retry {
+  padding: var(--cc-space-4) var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  font-size: var(--cc-type-sm);
+}

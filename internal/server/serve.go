@@ -1118,12 +1118,14 @@ func (s *server) idempotency(next http.Handler) http.Handler {
 		}
 		claimed, cerr := s.ledger.IdemClaim(settle, scope, key, reqHash, now)
 		if cerr != nil {
+			log.Printf("api fault status=%d title=%q requestId=%s detail=%q", http.StatusServiceUnavailable, "idempotency state unavailable", w.Header().Get("X-Request-Id"), cerr.Error())
 			writeProblem(w, http.StatusServiceUnavailable, "idempotency state unavailable", "the request was not executed because its safety record could not be stored")
 			return
 		}
 		if !claimed {
 			rec, gerr := s.ledger.IdemGet(r.Context(), scope, key, now)
 			if gerr != nil {
+				log.Printf("api fault status=%d title=%q requestId=%s detail=%q", http.StatusServiceUnavailable, "idempotency state unavailable", w.Header().Get("X-Request-Id"), gerr.Error())
 				writeProblem(w, http.StatusServiceUnavailable, "idempotency state unavailable", "the request was not executed because its safety record could not be checked")
 				return
 			}
@@ -2151,7 +2153,10 @@ func Serve(args []string) error {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				_, _ = RunDueSchedules(s.askContext(ctx))
+				// Use the server's own store: opening a second handle on the
+				// same file (and migrating it) every tick locks the database
+				// and fails concurrent API requests with SQLITE_BUSY.
+				_, _ = runDueSchedulesWith(s.askContext(ctx), st)
 				_, _ = s.runQueuedJobs(s.askContext(ctx), st, ledger)
 			}
 		}

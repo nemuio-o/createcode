@@ -89,7 +89,13 @@ func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", path)
+	// busy_timeout and foreign_keys are per-connection settings. database/sql
+	// replaces a connection the driver reports as bad (for example after a
+	// statement was interrupted because its request was cancelled), so they go
+	// in the DSN, which the driver applies to every new connection; set only
+	// once by migrate, a replacement connection would fail at once with
+	// SQLITE_BUSY and silently skip ON DELETE CASCADE.
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
 	}

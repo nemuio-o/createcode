@@ -91,9 +91,12 @@ ships with a SHA-256 checksum and a GitHub Artifact Attestation.
   (RFC 8707) and dynamic client registration (RFC 7591); full-command consent
   before a local MCP server starts; plugin trust with cross-process locking.
 - **Native desktop on three operating systems**: Windows 11 title bar and
-  Mica, macOS menu bar and traffic-light layout, Linux GTK4 header bar with an
-  automatic GPU policy for the Nvidia proprietary driver; one PTY layer
-  (ConPTY / Unix PTY) for the terminal pane.
+  Mica, macOS menu bar and traffic-light layout, a Linux GTK3 window with the
+  app menu and an automatic GPU policy for the Nvidia proprietary driver; one
+  PTY layer (ConPTY / Unix PTY) for the terminal pane.
+- **Linux desktop packages**: `createcode-desktop` `.deb` and `.rpm` that
+  depend on the system WebKitGTK 4.1, and a thin AppImage that bundles no
+  libraries and uses the system WebKitGTK 4.1.
 - **CLI**: token-by-token streaming, `/rewind`, `/tree`, `/fork`, `/retry`,
   `/timeout`, and a shared picker for agent questions.
 - **Web (desktop browser) and experimental mobile**: `createcode serve --web`
@@ -105,6 +108,8 @@ ships with a SHA-256 checksum and a GitHub Artifact Attestation.
   confirmation for destructive actions.
 - `createcode update` verifies the release archive SHA-256 before replacing
   the CLI and server binaries.
+- `createcode serve --help` prints usage, and `createcode serve` rejects
+  unknown flags instead of ignoring them.
 
 ### Known limitations
 

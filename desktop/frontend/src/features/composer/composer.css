@@ -176,8 +176,8 @@
   flex: 1 1 0;
   width: auto;
   min-width: 0;
-
-  min-height: var(--cc-control-h-lg);
+  /* Two lines tall at rest, so the message box reads as the main input, not a toolbar. */
+  min-height: max(var(--cc-control-h-lg), calc(3.2em + var(--cc-space-16)));
   max-height: min(40vh, 240px);
   overflow-y: auto;
   padding: var(--cc-space-8) var(--cc-space-4);

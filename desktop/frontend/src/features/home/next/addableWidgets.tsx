@@ -246,7 +246,7 @@ function restoreView(data: NextHomeData, size: WidgetSize, actions: NextHomeActi
 
 function shortcutsView(data: NextHomeData, size: WidgetSize, actions: NextHomeActions, t: Translate): WidgetView {
   const items = [
-    ...data.sessions.filter((session) => session.pinned && !session.archived).map((session) => ({ key: `s-${session.id}`, name: session.title?.trim() || t("Untitled section", "無題のセクション"), kind: t("Conversation", "会話"), open: () => actions.openSession(session.id) })),
+    ...data.sessions.filter((session) => session.pinned && !session.archived).map((session) => ({ key: `s-${session.id}`, name: session.title?.trim() || t("Untitled thread", "無題のスレッド"), kind: t("Conversation", "会話"), open: () => actions.openSession(session.id) })),
     ...data.projects.filter((project) => project.favorite).map((project) => ({ key: `p-${projectKey(project.path)}`, name: project.name || project.path, kind: t("Project", "プロジェクト"), open: () => actions.openProject?.(project.path) })),
   ];
   const answer = String(items.length);

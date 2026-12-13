@@ -92,6 +92,7 @@ import type { UISettings } from "./features/home/homeSettingsModel";
 import { saveSettingsOnConnection } from "./features/home/settingsSave";
 import { projectDisplayName } from "./features/app/projectName";
 import { readDeepLink, registerServiceWorker, uploadToSession, withLinkedSessions, type DeepLink } from "./features/app/pwa";
+import { isTemporaryWorkspace, withThreadTitles } from "./features/app/threadTitle";
 import { approvalDecisionOutcome } from "./features/conversation/approvalModel";
 import { watchVisualViewport } from "./features/app/viewport";
 import { WebConnectionSettings } from "./features/settings/WebConnectionSettings";
@@ -152,7 +153,6 @@ const Workspace = lazy(() => import("./features/workspace/Workspace"));
 const NextHome = lazy(() => import("./features/home/next/NextHome"));
 import HomeProjectActions from "./features/home/HomeProjectActions";
 import FirstRunGuide, { shouldShowFirstRunGuide } from "./features/home/FirstRunGuide";
-import RecoveryPanel from "./features/home/RecoveryPanel";
 import { RestrictedModeNotice, useWorkspaceRestricted } from "./features/conversation/RestrictedModeNotice";
 import { SandboxFallbackNotice, SandboxSettings, sandboxFallback, useSandboxStatus } from "./features/conversation/SandboxNotice";
 import RunTimeLimitSettings, { runTimeoutSeconds } from "./features/settings/RunTimeLimitSettings";
@@ -185,7 +185,7 @@ const SearchView = lazy(() => import("./features/search/SearchView").then((modul
 
 const WEB_LIVE_INSTRUCTION_NOTICE = (t: (en: string, ja: string) => string) => t(
   "In the browser, new messages wait until this Run finishes. To change its direction now, stop the Run or use the desktop app.",
-  "ブラウザでは、このRunが終わってから次のメッセージを送れます。今すぐ方針を変えるには、Runを停止するかデスクトップアプリを使ってください。",
+  "ブラウザでは、この実行が終わってから次のメッセージを送れます。今すぐ方針を変えるには、実行を停止するかデスクトップアプリを使ってください。",
 );
 
 type ComposerImageAttachment = { path: string; preview: string; inlineData?: { mediaType: string; data: string }; pendingFile?: File };
@@ -471,7 +471,7 @@ export default function App() {
     approvals,
     prefs: notificationPrefs,
     onOpen: (id) => openSession(id),
-    titleOf: (id) => sessions.find((session) => session.id === id)?.title || t("A session", "セッション"),
+    titleOf: (id) => sessions.find((session) => session.id === id)?.title || t("A thread", "スレッド"),
   });
   const [canAutoReconnect, setCanAutoReconnect] = useState(false);
   const [sendTarget, setSendTarget] = useState<{ text: string } | null>(null);
@@ -920,7 +920,7 @@ export default function App() {
         sequence !== refreshSequence.current
       )
         return false;
-      if (s.status === "fulfilled") setSessions(withLinkedSessions(s.value, linkedSessions.current));
+      if (s.status === "fulfilled") setSessions(withThreadTitles(withLinkedSessions(s.value, linkedSessions.current)));
       if (p.status === "fulfilled") {
         setProjects(p.value);
         setProjectsLoaded(true);
@@ -1205,7 +1205,7 @@ export default function App() {
 
       setLiveInjectionRecoveryError(conn.web
         ? WEB_LIVE_INSTRUCTION_NOTICE(t)
-        : t(`Secure live-instruction recovery is unavailable. Sending to an active Run is disabled to avoid losing or duplicating work. ${errorText(reason)}`, `指示の安全な復元を利用できません。作業の消失や重複を防ぐため、実行中のRunへの送信を停止しています。${errorText(reason)}`));
+        : t(`Secure live-instruction recovery is unavailable. Sending to an active Run is disabled to avoid losing or duplicating work. ${errorText(reason)}`, `指示の安全な復元を利用できません。作業の消失や重複を防ぐため、現在の実行への送信を停止しています。${errorText(reason)}`));
     });
     return () => { alive = false; };
   }, [conn.connected, conn.baseURL, conn.recoveryScope, conn.web, connectionVersion]);
@@ -1627,7 +1627,7 @@ export default function App() {
     }).catch((reason) => {
       if (reason instanceof APIError && reason.status === 404) {
         setDeepLink((current) => current?.session === link.session ? null : current);
-        setError(t("The session for this notification is no longer available. Pending approvals are listed on Home.", "この通知のセッションはもうありません。承認待ちはホームに表示されています。"));
+        setError(t("The thread for this notification is no longer available. Pending approvals are listed on Home.", "この通知のスレッドはもうありません。承認待ちはホームに表示されています。"));
         return;
       }
 
@@ -2086,7 +2086,7 @@ export default function App() {
       const current = await request(`/sessions/${encodeURIComponent(session.id)}`);
       const result = await request(`/sessions/${encodeURIComponent(session.id)}`, "PATCH", { pinned }, { "If-Match": current.headers.ETag || current.headers.etag || "" });
       const updated = JSON.parse(result.body) as Session;
-      setSessions((value) => value.map((item) => item.id === updated.id ? updated : item));
+      setSessions((value) => withThreadTitles(value.map((item) => item.id === updated.id ? updated : item)));
     } catch (reason) {
       setSessions((value) => value.map((item) => item.id === session.id ? { ...item, pinned: session.pinned } : item));
       setError(errorText(reason));
@@ -2169,9 +2169,9 @@ export default function App() {
         if (pendingWrite) await pendingWrite.catch(() => {});
         const stored = newSectionRecoveryRecords.current.get(closing.sectionId) || newSectionRecoveries[closing.sectionId];
         const current = stored?.record;
-        if (current && current.phase !== "draft") { setError(t("This New section has an unresolved operation and cannot be closed safely.", "未確認の操作があるため、この新しいセクションを安全に閉じられません。")); return; }
+        if (current && current.phase !== "draft") { setError(t("This New thread has an unresolved operation and cannot be closed safely.", "未確認の操作があるため、この新しいスレッドを安全に閉じられません。")); return; }
         if (meaningful) {
-          if (newSectionRecoveryState !== "ready") { setError(t("This New section cannot close until encrypted recovery is available.", "安全な下書き復元を利用できるまで、この新しいセクションは閉じられません。")); return; }
+          if (newSectionRecoveryState !== "ready") { setError(t("This New thread cannot close until encrypted recovery is available.", "安全な下書き復元を利用できるまで、この新しいスレッドは閉じられません。")); return; }
           const record: NewSectionRecovery = {
             version: 1,
             sectionId: closing.sectionId,
@@ -2244,7 +2244,7 @@ export default function App() {
   }
   async function inspectLiveInjection(entry: LiveInjectionRecoveryEntry) {
     if (liveInjectionOutcomeExpired(entry.record.startedAt)) {
-      setError(t("This instruction’s idempotency status has expired. Review the Run history before sending it again.", "この指示の重複防止期限が切れています。再送する前にRunの履歴を確認してください。"));
+      setError(t("This instruction’s idempotency status has expired. Review the Run history before sending it again.", "この指示の重複防止期限が切れています。再送する前に実行の履歴を確認してください。"));
       return "expired" as const;
     }
     const status = await json<{ state: string; httpStatus?: number }>(`/operations/inject/${encodeURIComponent(entry.record.key)}`);
@@ -2253,7 +2253,7 @@ export default function App() {
     if (status.httpStatus >= 200 && status.httpStatus < 300) {
       await removeLiveInjectionRecovery(entry);
       setDrafts((value) => value[draftKeyForSession] === entry.record.text ? { ...value, [draftKeyForSession]: "" } : value);
-      setComposerNotices((value) => ({ ...value, [draftKeyForSession]: t("The active Run accepted this instruction. Check its history if the Run ended before the next model request.", "実行中のRunがこの指示を受け付けました。次のモデル呼び出し前にRunが終了した場合は履歴を確認してください。") }));
+      setComposerNotices((value) => ({ ...value, [draftKeyForSession]: t("The active Run accepted this instruction. Check its history if the Run ended before the next model request.", "現在の実行がこの指示を受け付けました。次のモデル呼び出し前に実行が終了した場合は履歴を確認してください。") }));
       void refreshRunState();
       void reloadConversation(entry.record.sessionID);
       return "accepted" as const;
@@ -2270,8 +2270,8 @@ export default function App() {
     setError("");
     try {
       const outcome = await inspectLiveInjection(entry);
-      if (outcome === "rejected") setError(t("The earlier instruction was rejected. Its text is retained; review the active Run before trying again.", "先の指示は拒否されました。文章は保持されています。再試行する前に実行中のRunを確認してください。"));
-      else if (outcome === "unknown" || outcome === "in-progress") setError(t("The instruction outcome is not confirmed. Keep it unchanged and inspect its original Run before continuing.", "指示の結果は未確認です。文章を変えず、続ける前に元のRunを確認してください。"));
+      if (outcome === "rejected") setError(t("The earlier instruction was rejected. Its text is retained; review the active Run before trying again.", "先の指示は拒否されました。文章は保持されています。再試行する前に現在の実行を確認してください。"));
+      else if (outcome === "unknown" || outcome === "in-progress") setError(t("The instruction outcome is not confirmed. Keep it unchanged and inspect its original Run before continuing.", "指示の結果は未確認です。文章を変えず、続ける前に元の実行を確認してください。"));
     } catch (reason) {
       setError(t(`The instruction status could not be checked. Its encrypted recovery record is retained. ${errorText(reason)}`, `指示の状態を確認できませんでした。暗号化された復元記録は保持されています。${errorText(reason)}`));
     } finally {
@@ -2293,7 +2293,7 @@ export default function App() {
     const serverScope = conn.recoveryScope || conn.baseURL;
     const persisted = liveInjectionRecoveries[sessionID] || [];
     if (persisted.length > 1) {
-      setError(t("This session has conflicting encrypted live-instruction recovery records. Review the Run history before sending more work.", "このセッションには競合する指示復元記録があります。追加送信する前にRunの履歴を確認してください。"));
+      setError(t("This thread has conflicting encrypted live-instruction recovery records. Review the Run history before sending more work.", "このスレッドには競合する指示復元記録があります。追加送信する前に実行の履歴を確認してください。"));
       return;
     }
     const runtimePending = pendingLiveInjection.current?.sessionID === sessionID && pendingLiveInjection.current.server === serverScope ? pendingLiveInjection.current : null;
@@ -2311,21 +2311,21 @@ export default function App() {
     let injectionKey = "";
     if (previousInjection && previousEntry) {
       if (liveInjectionOutcomeExpired(previousInjection.startedAt)) {
-        setError(t("This instruction’s idempotency status has expired. Review the Run history before sending it again.", "この指示の重複防止期限が切れています。再送する前にRunの履歴を確認してください。"));
+        setError(t("This instruction’s idempotency status has expired. Review the Run history before sending it again.", "この指示の重複防止期限が切れています。再送する前に実行の履歴を確認してください。"));
         return;
       }
       let outcome: "accepted" | "rejected" | "unknown" | "in-progress" | "expired";
       try { outcome = await inspectLiveInjection(previousEntry); }
       catch (reason) {
-        setError(t(`The earlier live instruction is unresolved. Keep its exact text and check the original Run before continuing. ${errorText(reason)}`, `先に送った実行中の指示は未確認です。元のRunを確認するまで文章を変えずに保管してください。${errorText(reason)}`));
+        setError(t(`The earlier live instruction is unresolved. Keep its exact text and check the original Run before continuing. ${errorText(reason)}`, `先に送った実行中の指示は未確認です。元の実行を確認するまで文章を変えずに保管してください。${errorText(reason)}`));
         return;
       }
       if (outcome === "accepted") {
         if (outgoing === previousInjection.text) return;
-        setComposerNotices((value) => ({ ...value, [activeDraftKey]: t("A previous instruction was accepted by its Run. Its result is recorded in that Run’s history.", "先の指示はRunに受け付けられました。結果はそのRunの履歴に記録されています。") }));
+        setComposerNotices((value) => ({ ...value, [activeDraftKey]: t("A previous instruction was accepted by its Run. Its result is recorded in that Run’s history.", "先の指示は実行に受け付けられました。結果はその実行の履歴に記録されています。") }));
       } else if (outcome === "rejected") {
         if (outgoing === previousInjection.text) {
-          setError(t("The earlier instruction was rejected. Its text is retained; review the active Run before trying again.", "先の指示は拒否されました。文章は保持されています。再試行する前に実行中のRunを確認してください。"));
+          setError(t("The earlier instruction was rejected. Its text is retained; review the active Run before trying again.", "先の指示は拒否されました。文章は保持されています。再試行する前に現在の実行を確認してください。"));
           return;
         }
       } else if (outcome === "unknown" && sameInjection) {
@@ -2333,17 +2333,17 @@ export default function App() {
       } else {
         setError(outcome === "in-progress"
           ? t("The earlier instruction request is still in progress. Wait for its status before sending more work.", "先に送った指示の要求が処理中です。結果が出るまで追加送信を待ってください。")
-          : t("The earlier instruction has no confirmed outcome. Restore its exact text and original Run to retry safely, or inspect that Run before continuing.", "先の指示の結果を確認できません。安全に再試行するには元の文章とRunに戻るか、そのRunを確認してください。"));
+          : t("The earlier instruction has no confirmed outcome. Restore its exact text and original Run to retry safely, or inspect that Run before continuing.", "先の指示の結果を確認できません。安全に再試行するには元の文章と実行に戻るか、その実行を確認してください。"));
         return;
       }
     }
     if (injectableRun) {
       if (liveInjectionRecoveryState !== "ready") {
-        setError(liveInjectionRecoveryError || t("Encrypted recovery is still being checked. Wait before adding an instruction to this Run.", "暗号化された復元情報を確認中です。Runに指示を追加する前にお待ちください。"));
+        setError(liveInjectionRecoveryError || t("Encrypted recovery is still being checked. Wait before adding an instruction to this Run.", "暗号化された復元情報を確認中です。実行に指示を追加する前にお待ちください。"));
         return;
       }
       if (selectedImageAttachments.length > 0) {
-        setError(t("Images cannot be added to a running instruction. Wait for the Run to finish before sending these attachments.", "実行中の指示には画像を追加できません。添付画像を送るにはRunの終了を待ってください。"));
+        setError(t("Images cannot be added to a running instruction. Wait for the Run to finish before sending these attachments.", "実行中の指示には画像を追加できません。添付画像を送るには実行の終了を待ってください。"));
         return;
       }
       const key = injectionKey || crypto.randomUUID();
@@ -2365,7 +2365,7 @@ export default function App() {
         await removeLiveInjectionRecovery(entry);
         setInjectVersion((value) => value + 1);
         setDrafts((value) => value[activeDraftKey] === rawOutgoing ? { ...value, [activeDraftKey]: "" } : value);
-        setComposerNotices((value) => ({ ...value, [activeDraftKey]: t(`The active Run accepted this instruction (${result.pending} waiting). It joins the conversation before the next model request. Check the Run history if it ends first.`, `実行中のRunが指示を受け付けました（未処理 ${result.pending} 件）。次のモデル呼び出し前に会話へ追加されます。先にRunが終了した場合は履歴を確認してください。`) }));
+        setComposerNotices((value) => ({ ...value, [activeDraftKey]: t(`The active Run accepted this instruction (${result.pending} waiting). It joins the conversation before the next model request. Check the Run history if it ends first.`, `現在の実行が指示を受け付けました（未処理 ${result.pending} 件）。次のモデル呼び出し前に会話へ追加されます。先に実行が終了した場合は履歴を確認してください。`) }));
         await refreshRunState();
         await reloadConversation(sessionID);
       } catch (reason) {
@@ -2377,12 +2377,12 @@ export default function App() {
           const status = await inspectLiveInjection(entry!);
           if (status === "accepted") return;
           if (status === "rejected") {
-            setError(t("The active Run rejected this instruction. Your draft is retained; review the Run before retrying.", "実行中のRunはこの指示を拒否しました。下書きは保持されています。再試行する前にRunを確認してください。"));
+            setError(t("The active Run rejected this instruction. Your draft is retained; review the Run before retrying.", "現在の実行はこの指示を拒否しました。下書きは保持されています。再試行する前に実行を確認してください。"));
             return;
           }
-          setError(t(`The instruction outcome is unknown. Its text and idempotency key are saved securely; retry only on the same Run before the key expires. ${errorText(reason)}`, `指示の結果を確認できません。文章と冪等キーは暗号化して保存しました。期限内に同じRunでだけ再試行してください。${errorText(reason)}`));
+          setError(t(`The instruction outcome is unknown. Its text and idempotency key are saved securely; retry only on the same Run before the key expires. ${errorText(reason)}`, `指示の結果を確認できません。文章と冪等キーは暗号化して保存しました。期限内に同じ実行でだけ再試行してください。${errorText(reason)}`));
         } catch (statusError) {
-          setError(t(`The instruction outcome is unknown. Its text and idempotency key are saved securely; do not send it to another Run. ${errorText(reason)}; status check: ${errorText(statusError)}`, `指示の結果を確認できません。文章と冪等キーは暗号化して保存しました。別のRunへ送らないでください。${errorText(reason)}（状態確認: ${errorText(statusError)}）`));
+          setError(t(`The instruction outcome is unknown. Its text and idempotency key are saved securely; do not send it to another Run. ${errorText(reason)}; status check: ${errorText(statusError)}`, `指示の結果を確認できません。文章と冪等キーは暗号化して保存しました。別の実行へ送らないでください。${errorText(reason)}（状態確認: ${errorText(statusError)}）`));
         }
       } finally {
         setSending(false);
@@ -2390,7 +2390,7 @@ export default function App() {
       return;
     }
     if (sendBlockedByRun) {
-      setError(t("This Run is waiting to start or is a queued job. Wait for it to finish before sending another prompt.", "このRunは開始待ちかキュー実行中です。別の指示はRunの完了後に送ってください。"));
+      setError(t("This Run is waiting to start or is a queued job. Wait for it to finish before sending another prompt.", "この実行は開始待ちかキュー実行中です。別の指示は実行の完了後に送ってください。"));
       return;
     }
     const goalError = goalPlanError(sessionGoalPlan);
@@ -2662,7 +2662,7 @@ export default function App() {
       if (!chosen.length) return;
       const relativePaths = chosen.map((path) => workspaceRelativeAttachmentPath(path, selected.cwd));
       if (relativePaths.some((path) => path === null)) {
-        setComposerNotices((value) => ({ ...value, [activeDraftKey]: t("Choose files inside this session's workspace. Files outside it cannot be attached.", "このセッションの作業フォルダ内のファイルを選択してください。フォルダ外のファイルは添付できません。") }));
+        setComposerNotices((value) => ({ ...value, [activeDraftKey]: t("Choose files inside this thread's workspace. Files outside it cannot be attached.", "このスレッドの作業フォルダ内のファイルを選択してください。フォルダ外のファイルは添付できません。") }));
         return;
       }
       const paths = [...new Set([...attachPaths, ...relativePaths as string[]])];
@@ -2910,13 +2910,13 @@ export default function App() {
     }
   }
   function sessionAttachBlockedReason(): string {
-    if (!selected) return t("Select a section before attaching files.", "セクションを選択してからファイルを添付してください。");
+    if (!selected) return t("Select a thread before attaching files.", "スレッドを選択してからファイルを添付してください。");
     if (sending) return t("Wait for this message to finish before attaching files.", "送信が完了してからファイルを添付してください。");
     if (attaching) return t("Files are already being read. Wait before attaching more.", "ファイルを読み込み中です。完了してから追加してください。");
     return "";
   }
   function newSectionAttachBlockedReason(): string {
-    if (!activeTab || activeTab.kind !== "new" || !activeNewDraft) return t("Open a New section to attach files.", "新しいセクションを開いてからファイルを添付してください。");
+    if (!activeTab || activeTab.kind !== "new" || !activeNewDraft) return t("Open a New thread to attach files.", "新しいスレッドを開いてからファイルを添付してください。");
     if (sending) return t("Wait for this task to start before attaching files.", "タスクの開始を待ってからファイルを添付してください。");
     if (attaching) return t("Files are already being read. Wait before attaching more.", "ファイルを読み込み中です。完了してから追加してください。");
     const conflict = newSectionRecoveryConflicts[activeTab.sectionId];
@@ -3026,7 +3026,7 @@ export default function App() {
       await json(`/runs/${encodeURIComponent(runId)}/cancel`, "POST", {});
       await refreshRunState();
     } catch (e) {
-      setError(t(`Stopping the run failed. ${errorText(e)}`, `Runを停止できませんでした。${errorText(e)}`));
+      setError(t(`Stopping the run failed. ${errorText(e)}`, `実行を停止できませんでした。${errorText(e)}`));
       await refreshRunState();
     }
   }
@@ -3092,8 +3092,8 @@ export default function App() {
     requestAnimationFrame(() => composerRef.current?.focus());
   }
   async function regenerateLastReply(alreadyRewound = false): Promise<void> {
-    if (!selected) throw new Error(t("Open a section before regenerating.", "再生成するセクションを開いてください。"));
-    if (currentRun) throw new Error(t("Wait for the current run to finish before regenerating.", "再生成する前に、実行中のRunの完了を待ってください。"));
+    if (!selected) throw new Error(t("Open a thread before regenerating.", "再生成するスレッドを開いてください。"));
+    if (currentRun) throw new Error(t("Wait for the current run to finish before regenerating.", "再生成する前に、現在の実行の完了を待ってください。"));
     const plan = regeneratePlan(visibleMessages);
     if (!plan) throw new Error(t("There is no reply to regenerate.", "再生成できる回答がありません。"));
     if (plan.targetSeq === null) throw new Error(t("This is the first request, so there is nothing to rewind to.", "これが最初の依頼のため、戻せる位置がありません。"));
@@ -3129,7 +3129,7 @@ export default function App() {
   function jumpToMessage(seq: number) {
     const element = document.querySelector<HTMLElement>(`.conversation [data-message-seq="${seq}"]`);
     if (!element) {
-      setError(t("That message is no longer in this session.", "そのメッセージはこのセッションにありません。"));
+      setError(t("That message is no longer in this thread.", "そのメッセージはこのスレッドにありません。"));
       return;
     }
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -3138,7 +3138,7 @@ export default function App() {
   }
   function sendMessageToSession(target: Session) {
     if (!sendTarget) return;
-    const block = quotedBlock(selected?.title || t("this session", "このセッション"), sendTarget.text);
+    const block = quotedBlock(selected?.title || t("this thread", "このスレッド"), sendTarget.text);
     const key = draftKey(conn.baseURL, target.id);
     setDrafts((value) => ({ ...value, [key]: value[key]?.trim() ? `${value[key]}\n\n${block}` : block }));
     setSendTarget(null);
@@ -3177,7 +3177,7 @@ export default function App() {
   async function openForkedSession(newSessionID: string) {
     await refresh();
     openSession(newSessionID, selected?.cwd);
-    setComposerNotices((value) => ({ ...value, [draftKey(conn.baseURL, newSessionID)]: t("Branched into a new session.", "新しいセッションへ分岐しました。") }));
+    setComposerNotices((value) => ({ ...value, [draftKey(conn.baseURL, newSessionID)]: t("Branched into a new thread.", "新しいスレッドへ分岐しました。") }));
   }
 
   async function postApprovalDecision(id: string, action: "allow" | "allow-session" | "allow-always" | "deny") {
@@ -3306,7 +3306,7 @@ export default function App() {
     try {
       await json(`/runs/${encodeURIComponent(approval.run_id)}/cancel`, "POST", {});
     } catch (e) {
-      setError(t(`Stopping the run failed. ${errorText(e)}`, `Runを停止できませんでした。${errorText(e)}`));
+      setError(t(`Stopping the run failed. ${errorText(e)}`, `実行を停止できませんでした。${errorText(e)}`));
       return;
     } finally {
       revisingApproval.current = false;
@@ -3406,7 +3406,7 @@ export default function App() {
         {compactViewport ? (mobileNavigationOpen ? <X size={17}/> : <Menu size={17}/>) : (sidebarOpen ? <PanelLeftClose size={17}/> : <PanelLeftOpen size={17}/>)}
       </button>
       <strong className="titlebar-brand">CreateCode</strong>
-      <NotificationsPopover notices={notices} onReadNotice={readNotice} onReadAll={readAllNotifications} onCorrelate={correlateNotices} onUnlink={unlinkNoticeCorrelation} />
+      <NotificationsPopover notices={notices} onReadNotice={readNotice} onReadAll={readAllNotifications} onCorrelate={correlateNotices} onUnlink={unlinkNoticeCorrelation} threadTitle={(id) => sessions.find((item) => item.id === id)?.title || undefined} />
 
       {windowShape.navigation === "overlay" && windowShape.narrow && windowShape.shape === "tall" && !sidebarOpen && <div className="titlebar-connection">
         <ConnectionStatus
@@ -3448,12 +3448,12 @@ export default function App() {
         </nav>
         {!sidebarOpen ? <div className="sidebar-search-rail"><button className="nav" aria-label={t("Search all work", "すべての作業を検索")} title={t("Search all work", "すべての作業を検索")} onClick={() => openSearch(search)}><Search size={17}/></button></div> : <div className="sidebar-search">
           <div className="sidebar-search-row"><button className="icon search-filter-toggle" aria-label={t("Search filters","検索条件")} title={t("Search filters","検索条件")} aria-expanded={searchFilterOpen} onClick={() => setSearchFilterOpen((value) => !value)}><Filter size={14}/></button><label className="search"><Search size={15}/><input aria-label={t("Search all work", "すべての作業を検索")} placeholder={t("Search","検索")} value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) openSearch(search); }}/></label></div>
-          {searchFilterOpen && <div className="sidebar-search-filters"><select aria-label={t("Search scope","検索範囲")} value={searchFilters.scope} onChange={(event) => setSearchFilters((value) => ({ ...value, scope: event.target.value }))}><option value="all">{t("All projects", "すべてのプロジェクト")}</option><option value="project">{t("Current project", "現在のプロジェクト")}</option><option value="session">{t("Current session", "現在のセッション")}</option></select><select aria-label={t("Search type","検索対象")} value={searchFilters.kind} onChange={(event) => setSearchFilters((value) => ({ ...value, kind: event.target.value }))}><option value="all">{t("All types", "すべての種類")}</option><option value="message">{t("Messages", "メッセージ")}</option><option value="log">{t("Logs", "ログ")}</option><option value="session">{t("Sessions", "セッション")}</option></select><select aria-label={t("Search period","検索期間")} value={searchFilters.period} onChange={(event) => setSearchFilters((value) => ({ ...value, period: event.target.value }))}><option value="all">{t("Any time", "すべての期間")}</option><option value="24h">{t("Past 24 hours", "過去24時間")}</option><option value="7d">{t("Past 7 days", "過去7日間")}</option><option value="30d">{t("Past 30 days", "過去30日間")}</option></select></div>}
+          {searchFilterOpen && <div className="sidebar-search-filters"><select aria-label={t("Search scope","検索範囲")} value={searchFilters.scope} onChange={(event) => setSearchFilters((value) => ({ ...value, scope: event.target.value }))}><option value="all">{t("All projects", "すべてのプロジェクト")}</option><option value="project">{t("Current project", "現在のプロジェクト")}</option><option value="session">{t("Current thread", "現在のスレッド")}</option></select><select aria-label={t("Search type","検索対象")} value={searchFilters.kind} onChange={(event) => setSearchFilters((value) => ({ ...value, kind: event.target.value }))}><option value="all">{t("All types", "すべての種類")}</option><option value="message">{t("Messages", "メッセージ")}</option><option value="log">{t("Logs", "ログ")}</option><option value="session">{t("Threads", "スレッド")}</option></select><select aria-label={t("Search period","検索期間")} value={searchFilters.period} onChange={(event) => setSearchFilters((value) => ({ ...value, period: event.target.value }))}><option value="all">{t("Any time", "すべての期間")}</option><option value="24h">{t("Past 24 hours", "過去24時間")}</option><option value="7d">{t("Past 7 days", "過去7日間")}</option><option value="30d">{t("Past 30 days", "過去30日間")}</option></select></div>}
         </div>}
         <div className="sidebar-body">
           <div className="sidebar-navigation-content">
           <div className="section-label">{t("WORKSPACE", "ワークスペース")}</div>
-          <button className="nav" onClick={createNewSection} aria-label={t("Create new section", "新しいセクションを作成")} title={t("New section", "新しいセクション")}><Plus size={16}/><span>{t("New section", "新しいセクション")}</span></button>
+          <button className="nav" onClick={createNewSection} aria-label={t("Create new thread", "新しいスレッドを作成")} title={t("New thread", "新しいスレッド")}><Plus size={16}/><span>{t("New thread", "新しいスレッド")}</span></button>
           <select
             aria-label={t("Project scope", "プロジェクトの範囲")}
             value={scope}
@@ -3470,13 +3470,13 @@ export default function App() {
             ))}
           </select>
           <div className="section-label section-label--with-filter">
-            <span className="section-label-text"><span className="section-label-word">{t("SECTIONS", "セクション")}</span> <span className="section-label-count">{sideSessions.length}</span></span>
+            <span className="section-label-text"><span className="section-label-word">{t("THREADS", "スレッド")}</span> <span className="section-label-count">{sideSessions.length}</span></span>
             <ShowFilterControl compact value={sidebarShow} onChange={changeSidebarShow} />
           </div>
-          {groupingError && <p className="sidebar-empty" role="status">{t("Some project links are unavailable. Sections use their working folder until links load.", "一部のプロジェクト関連付けを取得できません。読み込まれるまでセクションを作業フォルダにまとめます。")}</p>}
+          {groupingError && <p className="sidebar-empty" role="status">{t("Some project links are unavailable. Threads use their working folder until links load.", "一部のプロジェクト関連付けを取得できません。読み込まれるまでスレッドを作業フォルダにまとめます。")}</p>}
           <SidebarSessions sessions={sideSessions} projects={search ? projects.filter((project) => sideSessions.some((session) => (sessionProjects[session.id] || session.cwd) === project.path)) : projects} associations={sessionProjects} runs={runs} notices={notices} approvals={approvals} show={sidebarShow} activeSessionID={activeSessionId} onOpenSession={openSession} onOpenProject={openProject} onPin={(session) => void togglePinned(session)} />
           {conn.connected && !sideSessions.length && sidebarShow === "all" && (
-            <p className="sidebar-empty">{search ? t("No matching sections.", "一致するセクションはありません。") : t("Your sections will appear here.", "セクションがここに表示されます。")}</p>
+            <p className="sidebar-empty">{search ? t("No matching threads.", "一致するスレッドはありません。") : t("Your threads will appear here.", "スレッドがここに表示されます。")}</p>
           )}
           </div>
         </div>
@@ -3515,9 +3515,9 @@ export default function App() {
             {prefs.appTabs.map((tab, index) => {
               const title = tab.kind === "home"
                 ? t("Home", "ホーム")
-                : tab.kind === "search" ? t("Search", "検索") : tab.kind === "new" ? t("New section", "新しいセクション") : tab.kind === "project"
+                : tab.kind === "search" ? t("Search", "検索") : tab.kind === "new" ? t("New thread", "新しいスレッド") : tab.kind === "project"
                   ? projects.find((project) => project.path === tab.path)?.name || tab.path.split(/[\\/]/).at(-1) || tab.path
-                  : sessions.find((session) => session.id === tab.sessionId)?.title || t("Section", "セクション");
+                  : sessions.find((session) => session.id === tab.sessionId)?.title || t("Thread", "スレッド");
               const tabStatus = tab.kind === "session" ? sessionStatus(tab.sessionId, { runs, notices, approvals }) : null;
               const tabStatusLabel = tabStatus && tabStatus.status !== "idle" ? sessionStatusLabel(tabStatus.status, tabStatus.approvalCount, t) : "";
               const accessibleTitle = sessionStatusTabTitle(title, tabStatus, t);
@@ -3555,7 +3555,7 @@ export default function App() {
                       }
                     }}
                   >
-                    {tab.kind === "home" ? <Home size={15} /> : tab.kind === "search" ? <Search size={15}/> : tab.kind === "new" ? null : tab.kind === "project" ? <Folder size={15} /> : tabStatus && tabStatus.status !== "idle" ? <SessionStatusIcon status={tabStatus.status} approvalCount={tabStatus.approvalCount} decorative /> : <Circle size={9} />}
+                    {tab.kind === "home" ? <Home size={15} /> : tab.kind === "search" ? <Search size={15}/> : tab.kind === "new" ? null : tab.kind === "project" ? <Folder size={15} /> : <SessionStatusIcon status={tabStatus?.status || "idle"} approvalCount={tabStatus?.approvalCount || 0} decorative />}
                     <span>{title}</span>
                     {tabStatusLabel && <span className="sr-only"> — {tabStatusLabel}</span>}
                   </button>
@@ -3567,7 +3567,7 @@ export default function App() {
                 </div>
               );
             })}
-            <button className="icon tab-add" aria-label={t("Create new section", "新しいセクションを作成")} title={t("New section", "新しいセクション")} onClick={createNewSection}><Plus size={17}/></button>
+            <button className="icon tab-add" aria-label={t("Create new thread", "新しいスレッドを作成")} title={t("New thread", "新しいスレッド")} onClick={createNewSection}><Plus size={17}/></button>
           </div>
         </div>
         {groupMenu && <div className="tab-context-menu" role="menu" style={{ left: groupMenu.x, top: groupMenu.y }} onKeyDown={(event) => { if (event.key === "Escape") setGroupMenu(null); }}>
@@ -3618,7 +3618,7 @@ export default function App() {
                 else setError(t("This project search result is no longer available. No other project was opened.", "この検索結果のプロジェクトは利用できません。別のプロジェクトは開いていません。"));
                 return;
               }
-              if (!hit.sessionId || !sessions.some((session) => session.id === hit.sessionId)) { setError(t("This session search result is no longer available. No other session was opened.", "この検索結果のセッションは利用できません。別のセッションは開いていません。")); return; }
+              if (!hit.sessionId || !sessions.some((session) => session.id === hit.sessionId)) { setError(t("This thread search result is no longer available. No other thread was opened.", "この検索結果のスレッドは利用できません。別のスレッドは開いていません。")); return; }
               const exactEvent = hit.kind === "log" && Number.isSafeInteger(hit.eventId);
               const exactIntent = hit.kind === "log" && !!hit.intentId && !!hit.runId;
               if ((hit.kind === "message" && (!Number.isSafeInteger(hit.seq) || hit.seq! < 0)) || (hit.kind === "log" && !exactEvent && !exactIntent)) {
@@ -3644,7 +3644,7 @@ export default function App() {
           <div className="new-section-view">
             <div className="new-section-card">
               <div className="new-section-intro">
-                <p className="breadcrumb">{t("New section", "新しいセクション")}</p>
+                <p className="breadcrumb">{t("New thread", "新しいスレッド")}</p>
                 <h1>{t("What would you like to work on?", "何に取り組みたいですか？")}</h1>
                 {activeNewDraft?.cwd ? <p className="new-section-project-context">{t("This conversation will use the selected project folder:", "この会話では選択中のプロジェクトフォルダーを使います：")} <code title={activeNewDraft.cwd}>{activeNewDraft.cwd}</code></p> : <p>{t("A private workspace is created when you send. You can choose a project later.", "送信時に作業スペースを作成します。プロジェクトは後から選べます。")}</p>}
               </div>
@@ -3653,7 +3653,7 @@ export default function App() {
               {!conn.connected && desktopBridgeState === "available" && !canAutoReconnect && <button className="secondary" onClick={() => { setSettingsCategory("Connection"); setSettings(true); }}>{t("Open connection settings", "接続設定を開く")}</button>}
               {conn.connected && newSectionRecoveryState === "checking" && <p role="status" className="recovery-checking">{t("Checking encrypted draft recovery…", "下書きの安全な復元を確認しています…")}</p>}
               {conn.connected && newSectionRecoveryState === "unavailable" && <div role="alert" className="field-error"><p>{t("Sending is disabled because secure draft recovery is unavailable. Restart the app and try again.", "下書きの安全な復元を利用できないため、送信できません。アプリを再起動してもう一度お試しください。")}</p>{newSectionRecoveryError && <details><summary>{t("Details", "詳細")}</summary><p>{newSectionRecoveryError}</p></details>}</div>}
-              {newSectionRecoveries[activeTab.sectionId]?.record.warning && <div role="alert" className="field-error"><p>{t(newSectionRecoveries[activeTab.sectionId].record.warning!, newSectionRecoveries[activeTab.sectionId].record.warning === "The server confirmed that no session was created. Review the draft and submit again." ? "サーバーはセッション未作成を確認しました。下書きを確認して、もう一度送信してください。" : newSectionRecoveries[activeTab.sectionId].record.warning === "The server confirmed no session was created. Review the draft and submit again." ? "サーバーはセッション未作成を確認しました。下書きを確認して、もう一度送信してください。" : newSectionRecoveries[activeTab.sectionId].record.warning === "Session creation has no confirmed result. Automatic creation is stopped." ? "セッション作成の結果を確認できません。自動作成を停止しています。" : newSectionRecoveries[activeTab.sectionId].record.warning!)}</p>{newSectionRecoveries[activeTab.sectionId].record.diagnostics?.length ? <button className="secondary" onClick={() => void navigator.clipboard.writeText(JSON.stringify({ version: 1, diagnostics: newSectionRecoveries[activeTab.sectionId].record.diagnostics }, null, 2)).catch((error: unknown) => setError(errorText(error)))}>{t("Copy diagnostic details", "診断情報をコピー")}</button> : null}</div>}
+              {newSectionRecoveries[activeTab.sectionId]?.record.warning && <div role="alert" className="field-error"><p>{t(newSectionRecoveries[activeTab.sectionId].record.warning!, newSectionRecoveries[activeTab.sectionId].record.warning === "The server confirmed that no session was created. Review the draft and submit again." ? "サーバーはスレッド未作成を確認しました。下書きを確認して、もう一度送信してください。" : newSectionRecoveries[activeTab.sectionId].record.warning === "The server confirmed no session was created. Review the draft and submit again." ? "サーバーはスレッド未作成を確認しました。下書きを確認して、もう一度送信してください。" : newSectionRecoveries[activeTab.sectionId].record.warning === "Session creation has no confirmed result. Automatic creation is stopped." ? "スレッド作成の結果を確認できません。自動作成を停止しています。" : newSectionRecoveries[activeTab.sectionId].record.warning!)}</p>{newSectionRecoveries[activeTab.sectionId].record.diagnostics?.length ? <button className="secondary" onClick={() => void navigator.clipboard.writeText(JSON.stringify({ version: 1, diagnostics: newSectionRecoveries[activeTab.sectionId].record.diagnostics }, null, 2)).catch((error: unknown) => setError(errorText(error)))}>{t("Copy diagnostic details", "診断情報をコピー")}</button> : null}</div>}
               {newSectionRecoveryConflicts[activeTab.sectionId] && <p role="alert" className="field-error">{newSectionRecoveryConflicts[activeTab.sectionId]}</p>}
               {agentLoadError && <p role="status" className="recovery-checking">Agent profiles are unavailable. {agentLoadError}</p>}
               {activeNewDraft?.files.trim() && (!activeNewDraft.cwd.trim() || newSectionAttachmentPaths(activeNewDraft.files).some((path) => !isSafeNewSectionAttachmentPath(path))) && <div role="alert" className="field-error"><p>{t("These saved file references need a project folder and must stay inside it. Select the original project or remove the references before sending.", "保存されたファイル参照にはプロジェクトフォルダーが必要で、その中に置く必要があります。元のプロジェクトを選ぶか、送信前に参照を削除してください。")}</p><button className="secondary" disabled={sending || newSectionRecoveryState !== "ready"} onClick={() => setNewDrafts((value) => ({ ...value, [activeTab.sectionId]: { ...activeNewDraft!, files: "" } }))}>{t("Remove files", "ファイルを削除")}</button></div>}
@@ -3780,7 +3780,7 @@ export default function App() {
                 ? serverBusyText(serverBusy.status, busySecondsLeft(serverBusy.retryAt, busyClock), t)
                 : canAutoReconnect && conn.errorCode === "server_unavailable"
                 ? t("CreateCode is retrying the connection automatically. Your workspace data stays on the server.", "CreateCodeが自動で再接続を試みています。作業データはサーバーに保存されています。")
-                : t("Connect to your CreateCode server to pick up your sections, follow running tasks, and work with your files.", "CreateCodeサーバーに接続して、セクションを開き、実行中のタスクを確認し、ファイルを操作します。")}
+                : t("Connect to your CreateCode server to pick up your threads, follow running tasks, and work with your files.", "CreateCodeサーバーに接続して、スレッドを開き、実行中のタスクを確認し、ファイルを操作します。")}
             </p>
             {!canAutoReconnect && apiState !== "auth-error" && desktopBridgeState !== "unavailable" && <p className="capability-note">{t("The desktop connects to a CreateCode server that is already running. It does not install or start the server.", "Desktopは起動済みのCreateCodeサーバーに接続します。サーバーのインストールや起動は行いません。")}</p>}
             {apiState === "auth-error" && <p role="alert" className="field-error">{t("Authentication failed. Check your server token, then reconnect.", "認証に失敗しました。サーバートークンを確認して再接続してください。")}</p>}
@@ -3799,7 +3799,6 @@ export default function App() {
               serverURL={conn.baseURL}
               data={{ approvals, questions, runs, sessions, projects, notices, sessionProjects, loading, runState, connected: apiState === "online" || apiState === "partial" }}
               actions={{ openSession, newSection: () => { createNewSection(); }, refresh: () => { void refresh(); }, stopRun: (run) => { void cancelRun(run.ID); }, openProject: (path) => { openProject(path); }, addProject: () => setAddProjectOpen(true), openNotice: (notice) => { void readNotice(notice); }, readAllNotices: () => { void readAllNotifications(); }, openSettings: () => { setSettingsCategory("Connection"); setSettings(true); } }}
-              top={activeTab?.kind === "project" ? undefined : <RecoveryPanel key={`${conn.baseURL}:recovery`} serverURL={conn.baseURL} refreshKey={connectionVersion} projectScope="" sessions={sessions} sessionProjects={sessionProjects} onOpenSession={openSession} />}
               firstRun={activeTab?.kind !== "project" && shouldShowFirstRunGuide({ connected: apiState === "online", ready: runState === "ready" && !loading, projectView: false, editingHome: false, hasSections: sessions.length > 0 || prefs.appTabs.some((tab) => tab.kind === "new"), hasWork: !!(projects.length || sessions.length || runs.length || notices.length || approvals.length) })
                 ? <FirstRunGuide onAddProject={() => setAddProjectOpen(true)} onCreateSection={() => { createNewSection(); }} providerSetupNeeded={providerSetupNeeded} onOpenProviderSetup={() => { setSettingsCategory("Models"); setSettings(true); }} />
                 : undefined}
@@ -3809,13 +3808,13 @@ export default function App() {
           <div className="conversation">
             <header className="conversation-heading">
 
-              <h1 className="sr-only">{selected?.title || t("Section", "セクション")}</h1>
+              <h1 className="sr-only">{selected?.title || t("Thread", "スレッド")}</h1>
               <StatusStrip runs={sessionRuns} approvals={sessionApprovals} questionCount={sessionQuestionCount} sessionID={activeSessionId} onActivate={scrollToStatusTarget} />
               <div className="conversation-options" ref={sessionOptionsRef}>
                 <button
                   className="icon conversation-options-trigger"
                   type="button"
-                  aria-label={t("Session options", "セッションのオプション")}
+                  aria-label={t("Thread options", "スレッドのオプション")}
                   aria-haspopup="dialog"
                   aria-expanded={sessionOptionsOpen}
                   aria-controls="conversation-options-popover"
@@ -3824,7 +3823,7 @@ export default function App() {
                   <MoreHorizontal size={18} />
                 </button>
                 {sessionOptionsOpen && (
-                  <div id="conversation-options-popover" className="conversation-options-popover" role="dialog" aria-label={t("Session options", "セッションのオプション")}>
+                  <div id="conversation-options-popover" className="conversation-options-popover" role="dialog" aria-label={t("Thread options", "スレッドのオプション")}>
                     <label className="association-control">
                       <span>{t("Associated project", "関連プロジェクト")}</span>
                       <select aria-label={t("Associated project", "関連プロジェクト")} disabled={associationLoading || associationSaving || !!currentRun || activeTab?.kind !== "session"} value={associatedProject} onChange={(event) => void changeProjectAssociation(event.target.value)}>
@@ -3832,16 +3831,16 @@ export default function App() {
                         {associatedProject && !projects.some((project) => project.path === associatedProject) && <option value={associatedProject}>{associatedProject}</option>}
                         {projects.map((project) => <option key={project.path} value={project.path}>{project.name || project.path}</option>)}
                       </select>
-                      <small>{t("Association does not move files or change this session’s workspace.", "関連付けを変更しても、ファイルや作業フォルダは移動しません。")}</small>
+                      <small>{t("Association does not move files or change this thread’s workspace.", "関連付けを変更しても、ファイルや作業フォルダは移動しません。")}</small>
                       {associationError && <small role="status">{associationError}</small>}
                     </label>
                     <div className="conversation-session-info">
-                      <span className="conversation-session-info-row"><span className="conversation-session-info-label">{t("Folder", "フォルダー")}</span><span className="conversation-session-info-value" title={selected?.cwd || undefined}>{selected?.cwd}</span></span>
-                      <span className="conversation-session-info-row"><span className="conversation-session-info-label">{t("Session ID", "セッションID")}</span><span className="conversation-session-info-value conversation-session-info-id">{selected?.id}</span></span>
+                      <span className="conversation-session-info-row"><span className="conversation-session-info-label">{t("Folder", "フォルダー")}</span><span className="conversation-session-info-value" title={selected?.cwd || undefined}>{isTemporaryWorkspace(selected?.cwd) ? t("Temporary workspace", "一時ワークスペース") : selected?.cwd}</span></span>
+                      
                     </div>
                     <CompactControl
                       sessionID={activeSessionId}
-                      disabledReason={currentRun ? t("Wait for the current Run to finish.", "現在のRunが終了するまでお待ちください。") : undefined}
+                      disabledReason={currentRun ? t("Wait for the current Run to finish.", "現在の実行が終了するまでお待ちください。") : undefined}
                       compact={compactConversation}
                     />
                   </div>
@@ -3851,8 +3850,8 @@ export default function App() {
               <ContextPanelButton sessionID={activeSessionId} disabled={activeSessionId === "home"} />
               <button
                 className="icon conversation-search-button"
-                aria-label={t("Search this session", "このセッションを検索")}
-                data-tooltip={t("Search this session · ", "このセッションを検索 · ") + shortcutLabel("Mod+F", inputPlatform)}
+                aria-label={t("Search this thread", "このスレッドを検索")}
+                data-tooltip={t("Search this thread · ", "このスレッドを検索 · ") + shortcutLabel("Mod+F", inputPlatform)}
                 onClick={() => startSearch({ originTabId: activeTab?.id || "home", scope: "session", sessionId: activeSessionId, projectPath: selected?.cwd || cwd })}
               >
                 <Search size={16} />
@@ -3892,7 +3891,7 @@ export default function App() {
               onLoadExpiredApprovals={() => items<Approval>("/approvals?status=expired&limit=500", approvalOriginRef.current)}
               jumpTarget={conversationTarget?.sessionId === activeSessionId ? conversationTarget : null}
               onJumpHandled={(found) => {
-                if (!found) setError(t("The original search result is no longer available in this session.", "このセッションでは元の検索結果を表示できません。"));
+                if (!found) setError(t("The original search result is no longer available in this thread.", "このスレッドでは元の検索結果を表示できません。"));
                 setConversationTarget(null);
               }}
               empty={<Empty title={t("Describe a task", "何に取り組みますか？")} text={t("Describe the outcome you want. Start in Plan mode to explore your approach.", "実現したいことを入力してください。計画モードで進め方を検討できます。")} />}
@@ -3905,19 +3904,19 @@ export default function App() {
                 <p>{unresolvedFirstPromptRecovery.record.warning === "First-message status expired. It will not be submitted again automatically."
                   ? t("The first message’s status has expired. Its result is still unknown; verify whether it ran before sending again.", "最初のメッセージの確認期限が切れました。結果は未確認です。実行済みか確認するまで再送しないでください。")
                   : unresolvedFirstPromptRecovery.record.warning === "The first message is not confirmed. Review the session before sending again."
-                    ? t("The first message is not confirmed. Review the session before sending again.", "最初のメッセージの結果は未確認です。セッションを確認するまで再送しないでください。")
+                    ? t("The first message is not confirmed. Review the thread before sending again.", "最初のメッセージの結果は未確認です。スレッドを確認するまで再送しないでください。")
                     : unresolvedFirstPromptRecovery.record.warning}</p>
                 {unresolvedFirstPromptRecovery.record.diagnostics?.length ? <button className="secondary" onClick={() => void navigator.clipboard.writeText(JSON.stringify({ version: 1, diagnostics: unresolvedFirstPromptRecovery.record.diagnostics }, null, 2)).catch((error: unknown) => setError(errorText(error)))}>{t("Copy diagnostic details", "診断情報をコピー")}</button> : null}
               </div>}
               {liveInjectionRecoveryState === "checking" && injectableRun && <p className="composer-connection" role="status">{t("Checking encrypted instruction recovery…", "指示の暗号化された復元情報を確認しています…")}</p>}
               {liveInjectionRecoveryState === "unavailable" && injectableRun && conn.web && <p className="composer-connection" role="status">{WEB_LIVE_INSTRUCTION_NOTICE(t)}</p>}
-              {liveInjectionRecoveryState === "unavailable" && injectableRun && !conn.web && <div role="alert" className="field-error"><p>{liveInjectionRecoveryError || t("Encrypted instruction recovery is unavailable. Wait before adding text to this Run.", "指示の暗号化された復元機能を利用できません。このRunへの追加はお待ちください。")}</p></div>}
-              {unresolvedLiveInjectionRecovery.length > 1 && <div role="alert" className="field-error"><p>{t("Several unconfirmed instructions are saved for this session. Review the Run history before sending more work.", "このセッションには未確認の指示が複数保存されています。追加送信する前にRunの履歴を確認してください。")}</p></div>}
+              {liveInjectionRecoveryState === "unavailable" && injectableRun && !conn.web && <div role="alert" className="field-error"><p>{liveInjectionRecoveryError || t("Encrypted instruction recovery is unavailable. Wait before adding text to this Run.", "指示の暗号化された復元機能を利用できません。この実行への追加はお待ちください。")}</p></div>}
+              {unresolvedLiveInjectionRecovery.length > 1 && <div role="alert" className="field-error"><p>{t("Several unconfirmed instructions are saved for this thread. Review the Run history before sending more work.", "このスレッドには未確認の指示が複数保存されています。追加送信する前に実行の履歴を確認してください。")}</p></div>}
               {unresolvedLiveInjectionRecovery.length === 1 && (() => {
                 const entry = unresolvedLiveInjectionRecovery[0];
                 const restoredDraft = draft === entry.record.text;
                 return <div role="alert" className="field-error">
-                  <p>{t(`An instruction for Run ${entry.record.runID} has an unconfirmed result. Its text and retry key are encrypted on this device.`, `Run ${entry.record.runID}に追加した指示の結果が未確認です。文章と再試行キーはこの端末で暗号化して保存しています。`)}</p>
+                  <p>{t(`An instruction for Run ${entry.record.runID} has an unconfirmed result. Its text and retry key are encrypted on this device.`, `実行 ${entry.record.runID}に追加した指示の結果が未確認です。文章と再試行キーはこの端末で暗号化して保存しています。`)}</p>
                   <button className="secondary" disabled={sending || liveInjectionRecoveryState !== "ready"} onClick={() => restoredDraft
                     ? void checkRecoveredLiveInjection(entry)
                     : setDrafts((value) => ({ ...value, [activeDraftKey]: entry.record.text }))}>{restoredDraft ? t("Check instruction status", "指示の状態を確認") : t("Restore exact instruction", "元の指示を復元")}</button>
@@ -3928,8 +3927,8 @@ export default function App() {
               {workspaceRestricted === true && <RestrictedModeNotice onReview={() => { setSettingsCategory("Memory and folder modes"); setSettings(true); }} />}
               {sandbox && sandboxFallback(sandbox) && <SandboxFallbackNotice status={sandbox} onReview={() => { setSettingsCategory("Memory and folder modes"); setSettings(true); }} />}
               <DecisionDock restricted={workspaceRestricted === true} plan={sessionPlan} planBusy={planBusy} planError={planError} onPlanDecide={decidePlan} onSwitchToBuild={switchPlanToBuild} canSwitchToBuild={mode !== "build"} onAskForRevision={askPlanRevision} approvals={sessionApprovals} onApprovalDecide={decide} onApprovalVerify={verifyApproval} approvalBusyID={decidingApproval} approvalUncertainID={uncertainApproval} questions={sessionQuestions} onQuestionAnswer={answerQuestion} onApprovalRevise={stopAndReviseApproval} />
-              {injectableRun && selectedImageAttachments.length > 0 && <p className="composer-connection" role="status">{t("Images cannot be added while a Run is active. Wait for it to finish before sending the attachments.", "Runの実行中は画像を追加できません。添付画像を送るには終了を待ってください。")}</p>}
-              {currentRun && !injectableRun && <p className="composer-connection" role="status">{currentRun.Status === "running" ? t("A queued job is running. Wait for it to finish before sending another prompt.", "キュー内のジョブが実行中です。別の指示は完了後に送ってください。") : t("This Run has not started yet. You can send another prompt after it finishes.", "このRunはまだ開始していません。別の指示は完了後に送ってください。")}</p>}
+              {injectableRun && selectedImageAttachments.length > 0 && <p className="composer-connection" role="status">{t("Images cannot be added while a Run is active. Wait for it to finish before sending the attachments.", "実行中は画像を追加できません。添付画像を送るには実行の終了を待ってください。")}</p>}
+              {currentRun && !injectableRun && <p className="composer-connection" role="status">{currentRun.Status === "running" ? t("A queued job is running. Wait for it to finish before sending another prompt.", "キュー内のジョブが実行中です。別の指示は完了後に送ってください。") : t("This Run has not started yet. You can send another prompt after it finishes.", "この実行はまだ開始していません。別の指示は完了後に送ってください。")}</p>}
               {resyncing && <p className="composer-connection" role="status">{t("Synchronizing saved conversation and run state…", "会話と実行状態を同期しています…")}</p>}
               {apiState === "offline" && <p className="composer-connection offline" role="status">{t("Connection unavailable. Your draft is retained; check the connection before sending.", "接続できません。下書きは保持されています。送信前に接続を確認してください。")}</p>}
               {composerNotices[activeDraftKey] && <p className="composer-connection" role="status">{composerNotices[activeDraftKey]}</p>}
@@ -3999,8 +3998,8 @@ export default function App() {
                   lockedByRun={!!currentRun}
                   onChange={(plan) => setGoalPlansBySession((value) => ({ ...value, [activeDraftKey]: plan }))}
                 />}
-                {sessionModelLoading && <p className="composer-connection" role="status">{t("Checking the effective session model…", "セッションの実効モデルを確認中…")}</p>}
-                {sessionModelFailed && <p className="composer-connection" role="alert">{t("The effective session model could not be confirmed. Reconnect before sending or attaching images.", "セッションの実効モデルを確認できません。再接続してから送信・画像添付してください。")}</p>}
+                {sessionModelLoading && <p className="composer-connection" role="status">{t("Checking the effective thread model…", "スレッドの実効モデルを確認中…")}</p>}
+                {sessionModelFailed && <p className="composer-connection" role="alert">{t("The effective thread model could not be confirmed. Reconnect before sending or attaching images.", "スレッドの実効モデルを確認できません。再接続してから送信・画像添付してください。")}</p>}
                 {selectedAgentModelBlocked && <p className="composer-connection" role="status">{t(`Agent “${selectedAgent.name}” requests ${selectedAgent.model}, but the server override keeps this conversation on ${selectedModelID}. The Agent instructions are selected; its model override is not applied.`, `Agent「${selectedAgent.name}」のモデルは${selectedAgent.model}ですが、サーバー上書きによりこの会話では${selectedModelID}を使います。Agentの指示は適用されますが、Agentのモデル上書きは適用されません。`)}</p>}
                 {sessionModelSaving && <p className="composer-connection" role="status">{t("Saving the model selection…", "モデルの選択を保存中…")}</p>}
                 <div className="composer-row">
@@ -4137,9 +4136,9 @@ export default function App() {
                   />
                   <SendButton
                     state={sending ? "sending" : (currentRun && !(injectableRun && draft.trim())) ? "running" : "idle"}
-                    label={injectableRun ? t("Add instruction to current run", "実行中のRunに指示を追加") : t("Send message", "メッセージを送信")}
+                    label={injectableRun ? t("Add instruction to current run", "現在の実行に指示を追加") : t("Send message", "メッセージを送信")}
                     stopLabel={t("Stop", "止める")}
-                    title={injectableRun ? t("Add instruction to the active Run", "実行中のRunに指示を追加") : undefined}
+                    title={injectableRun ? t("Add instruction to the active Run", "現在の実行に指示を追加") : undefined}
                     disabled={sending || attaching || sessionModelLoading || sessionModelFailed || sessionModelSaving || imageModelUnsupported || sendBlockedByRun || (injectableRun !== null && selectedImageAttachments.length > 0) || (injectableRun === null && !!goalPlanError(sessionGoalPlan)) || (!draft.trim() && selectedImageAttachments.length === 0) || !selected}
                     onSend={() => void send()}
                     onStop={() => { if (currentRun) void cancelRun(currentRun.ID); }}
@@ -4150,7 +4149,7 @@ export default function App() {
               <SchedulePromptControl ref={scheduleRef} hideTrigger onActiveCountChange={setScheduleCount} sessionID={selected?.id || ""} cwd={selected?.cwd || ""} prompt={draft} mode={mode} model={selectedModelID} agentName={prefs.agentsBySession[`${conn.baseURL}::${activeSessionId}`] || ""} hasAttachments={attachPaths.length > 0 || selectedImageAttachments.length > 0 || selectedPDFPreviews.length > 0} attachmentFingerprint={JSON.stringify([...attachPaths, ...selectedImageAttachments.map((image) => image.path), ...selectedPDFPreviews.map((pdf) => pdf.path)])} disabled={sending || attaching || sessionModelLoading || sessionModelFailed || sessionModelSaving || !selected} />
               <TriggerControl ref={triggerRef} hideTrigger onActiveCountChange={setTriggerCount} sessionID={selected?.id || ""} cwd={selected?.cwd || ""} disabled={sending || attaching || sessionModelLoading || sessionModelFailed || sessionModelSaving || !selected} />
               <div className="composer-meta">
-                {sessionModelOverridden && <ModelOverrideNote explanation={t(`The server ${sessionModelResolution?.source} override is active: ${selectedModelID}. Session model changes cannot override it.`, `サーバーの${sessionModelResolution?.source}上書きが有効です: ${selectedModelID}。セッション側では変更できません。`)} />}
+                {sessionModelOverridden && <ModelOverrideNote explanation={t(`The server ${sessionModelResolution?.source} override is active: ${selectedModelID}. Thread model changes cannot override it.`, `サーバーの${sessionModelResolution?.source}上書きが有効です: ${selectedModelID}。スレッド側では変更できません。`)} />}
                 <span className="composer-mode"><select
                   className="composer-mode-select"
                   aria-label={t("Execution mode","実行モード")}
@@ -4259,7 +4258,7 @@ export default function App() {
               return !recovered || JSON.stringify(recovered.draft) !== JSON.stringify(draft);
             });
             if (sendingNewSectionId || unsavedNewSection) {
-              setError(t("Save or safely resolve open New section drafts before changing servers.", "サーバーを変更する前に、開いているセクションの下書きを保存するか安全に解決してください。"));
+              setError(t("Save or safely resolve open New thread drafts before changing servers.", "サーバーを変更する前に、開いているスレッドの下書きを保存するか安全に解決してください。"));
               return false;
             }
             setCanAutoReconnect(false);
@@ -4422,17 +4421,16 @@ function SettingsDialog({
   const [agentsVisited, setAgentsVisited] = useState(false);
   const [extensionsVisited, setExtensionsVisited] = useState(false);
   const [modelsVisited, setModelsVisited] = useState(false);
-  const categories = ["Connection", "Appearance", "Updates", "Home and notifications", "Sessions and data", "Agents", "MCP and plugins", "Models", "Usage and storage", "Web search", "Editor and handover", "Memory and folder modes", "Folder access", "Desktop and power", "Diagnostics"];
+  const categories = ["Connection", "Appearance", "Updates", "Home and notifications", "Sessions and data", "Agents", "MCP and plugins", "Models", "Web search", "Editor and handover", "Memory and folder modes", "Folder access", "Desktop and power", "Diagnostics"];
   const settingLabels: Record<string, string[]> = {
     Connection: ["server url", "access token", "サーバー", "接続", "トークン"],
     Appearance: ["theme", "language", "言語", "日本語", "テーマ", "外観"],
     Updates: ["update", "release", "version", "更新", "リリース", "バージョン"],
     "Home and notifications": ["home sections", "notification retention", "news feed", "restore tabs", "desktop notifications", "os notifications", "run finished", "approval needed", "ホーム", "通知", "ニュース", "タブ", "デスクトップ通知", "承認"],
-    "Sessions and data": ["active sessions", "archive sessions", "restore sessions", "trash sessions", "セッション", "アーカイブ", "ゴミ箱", "復元"],
+    "Sessions and data": ["active threads", "archive threads", "restore threads", "trash threads", "スレッド", "アーカイブ", "ゴミ箱", "復元", "database size", "storage usage", "message content", "reclaimable space", "usage", "storage", "使用量", "容量", "データベース", "ストレージ", "メッセージ", "回収可能"],
     Agents: ["agent definitions", "model id", "default workspace", "system instructions", "エージェント", "モデル", "作業場所", "指示"],
     "MCP and plugins": ["mcp servers", "claude plugins", "plugin trust", "hooks", "extensions", "プラグイン", "サーバー", "フック", "信頼"],
     Models: ["models", "providers", "model availability", "provider connection", "authentication", "モデル", "プロバイダー", "認証", "接続"],
-    "Usage and storage": ["database size", "storage usage", "message content", "reclaimable space", "使用量", "容量", "データベース", "ストレージ", "メッセージ", "回収可能"],
     "Web search": ["searxng", "search connection", "search url", "websearch", "検索", "接続確認", "ウェブ検索"],
     "Editor and handover": ["editor command", "open in editor", "handover", "handover files", "エディタ", "コマンド", "引き継ぎ", "文書"],
     "Memory and folder modes": ["memory", "memory suggestions", "folder modes", "default mode", "メモリ", "提案", "フォルダ", "モード", "既定"],
@@ -4440,30 +4438,30 @@ function SettingsDialog({
     "Desktop and power": ["keep awake", "sleep", "desktop control", "allowed apps", "close", "tray", "quit", "スリープ", "デスクトップ操作", "許可", "閉じる", "トレイ", "終了"],
     Diagnostics: ["api logs", "server logs", "request id", "診断", "APIログ", "サーバーログ", "通信"],
   };
-  const categoryLabels: Record<string, string> = { Connection: t("Connection", "接続"), Appearance: t("Appearance", "外観"), Updates: t("Updates", "更新"), "Home and notifications": t("Home and notifications", "ホームと通知"), "Sessions and data": t("Sessions and data", "セッションとデータ"), Agents: t("Agents", "エージェント"), "MCP and plugins": t("MCP and plugins", "MCPとプラグイン"), Models: t("Models", "モデル"), "Usage and storage": t("Usage and storage", "使用量とストレージ"), "Web search": t("Web search", "ウェブ検索"), "Editor and handover": t("Editor and handover", "エディタと引き継ぎ"), "Memory and folder modes": t("Memory and folder modes", "メモリとフォルダごとのモード"), "Folder access": t("Folder access", "フォルダのアクセス"), "Desktop and power": t("Desktop and power", "デスクトップと電源"), Diagnostics: t("Diagnostics", "診断") };
+  const categoryLabels: Record<string, string> = { Connection: t("Connection", "接続"), Appearance: t("Appearance", "外観"), Updates: t("Updates", "更新"), "Home and notifications": t("Home and notifications", "ホームと通知"), "Sessions and data": t("Threads and data", "スレッドとデータ"), Agents: t("Agents", "エージェント"), "MCP and plugins": t("MCP and plugins", "MCPとプラグイン"), Models: t("Models", "モデル"), "Web search": t("Web search", "ウェブ検索"), "Editor and handover": t("Editor and handover", "エディタと引き継ぎ"), "Memory and folder modes": t("Memory and folder modes", "メモリとフォルダごとのモード"), "Folder access": t("Folder access", "フォルダのアクセス"), "Desktop and power": t("Desktop and power", "デスクトップと電源"), Diagnostics: t("Diagnostics", "診断") };
   const categoryDescriptions: Record<string, string> = {
     Connection: t("Connect this desktop to the server that stores your work.", "作業データを保存するサーバーにこのアプリを接続します。"),
     Appearance: t("Choose the language and theme used across the app.", "アプリ全体で使う言語とテーマを選びます。"),
     Updates: t("Check for a newer CreateCode release and install it from a terminal.", "新しいCreateCodeリリースを確認し、ターミナルからインストールします。"),
     "Home and notifications": t("Choose what appears on Home and how read notifications are kept.", "ホームに表示する内容と既読通知の保存期間を設定します。"),
-    "Sessions and data": t("Review active sessions and restore archived or deleted work.", "実行中のセッションや、アーカイブ・削除した作業を管理します。"),
+    "Sessions and data": t("Manage active, archived and deleted threads, and see how much storage they use.", "実行中・アーカイブ・削除したスレッドと、その使用容量を管理します。"),
     Agents: t("Manage agent definitions and their workspace behavior.", "エージェントの定義と作業場所の動作を管理します。"),
     "MCP and plugins": t("Connect MCP services and review installed plugins.", "MCPサービスへの接続とインストール済みプラグインを管理します。"),
     Models: t("Review configured models and check provider availability.", "設定済みモデルとプロバイダーの利用状況を確認します。"),
-    "Usage and storage": t("Inspect measured database and message storage.", "データベースやメッセージの計測済み使用量を確認します。"),
     "Web search": t("Point the websearch tool at a SearXNG server and check the connection.", "websearchツールの接続先SearXNGを設定し、接続を確認します。"),
-    "Editor and handover": t("Choose the editor command and the handover documents sessions read.", "エディタのコマンドと、セッションが読む引き継ぎ文書を設定します。"),
+    "Editor and handover": t("Choose the editor command and the handover documents threads read.", "エディタのコマンドと、スレッドが読む引き継ぎ文書を設定します。"),
     "Memory and folder modes": t("Review memory suggestions and set a default mode per folder.", "メモリの提案を確認し、フォルダごとの既定モードを設定します。"),
     "Folder access": t("Let the agent use folders outside the working folder.", "作業フォルダの外のフォルダをエージェントに使わせます。"),
     "Desktop and power": t("Choose what closing the window does, keep the computer awake during runs, and allow desktop control for named apps.", "ウィンドウを閉じたときの動作、実行中のスリープ防止、指定したアプリのデスクトップ操作を設定します。"),
     Diagnostics: t("Review desktop and server records when troubleshooting.", "問題の調査に使うデスクトップとサーバーの記録を確認します。"),
   };
-  const categoryIcons: Record<string, typeof Server> = { Connection: Server, Appearance: Palette, Updates: RefreshCw, "Home and notifications": Home, "Sessions and data": Folder, Agents: Bot, "MCP and plugins": Puzzle, Models: Cpu, "Usage and storage": Database, "Web search": Search, "Editor and handover": FileCode2, "Memory and folder modes": Brain, "Folder access": FolderLock, "Desktop and power": Monitor, Diagnostics: Activity };
+  const categoryIcons: Record<string, typeof Server> = { Connection: Server, Appearance: Palette, Updates: RefreshCw, "Home and notifications": Home, "Sessions and data": Folder, Agents: Bot, "MCP and plugins": Puzzle, Models: Cpu, "Web search": Search, "Editor and handover": FileCode2, "Memory and folder modes": Brain, "Folder access": FolderLock, "Desktop and power": Monitor, Diagnostics: Activity };
   const categoryGroups = [
-    { label: t("General", "一般"), items: ["Connection", "Appearance", "Updates"] },
-    { label: t("Workspace", "作業環境"), items: ["Home and notifications", "Sessions and data", "Editor and handover"] },
-    { label: t("AI and integrations", "AIと連携"), items: ["Agents", "MCP and plugins", "Models", "Web search", "Memory and folder modes", "Folder access"] },
-    { label: t("Advanced", "詳細"), items: ["Usage and storage", "Desktop and power", "Diagnostics"] },
+    { label: t("General", "一般"), items: ["Connection", "Appearance", "Updates", "Desktop and power"] },
+    { label: t("Work", "作業"), items: ["Home and notifications", "Sessions and data", "Editor and handover"] },
+    { label: t("Projects and folders", "プロジェクトとフォルダ"), items: ["Memory and folder modes", "Folder access"] },
+    { label: t("AI and integrations", "AIと連携"), items: ["Models", "Agents", "MCP and plugins", "Web search"] },
+    { label: t("Advanced", "詳細"), items: ["Diagnostics"] },
   ];
   const queryText = filter.trim().toLowerCase();
   const visibleCategories = categories.filter((item) => !queryText || item.toLowerCase().includes(queryText) || categoryLabels[item].toLowerCase().includes(queryText) || settingLabels[item].some((label) => label.includes(queryText)));
@@ -4504,6 +4502,10 @@ function SettingsDialog({
     <Dialog title={t("Settings", "設定")} className="settings-dialog" onClose={onClose}>
       <div className="settings-layout" data-layout={settingsLayout} data-view={settingsLayout === "switch" ? (settingsListOpen ? "list" : "body") : undefined}>
         <aside className="settings-sidebar">
+          <label className="settings-search">
+            <Search size={14} aria-hidden="true" />
+            <input aria-label={t("Search all settings", "すべての設定を検索")} type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("Search all settings", "すべての設定を検索")} />
+          </label>
           <div className="settings-categories">
 
             <div
@@ -4540,6 +4542,11 @@ function SettingsDialog({
                 {visibleCategories.map((item) => <option key={item} value={item}>{categoryLabels[item]}</option>)}
               </select>
             </label>
+            {/* Shown only where the category sidebar (and its search) is hidden. */}
+            {settingsLayout !== "switch" && <label className="settings-search">
+              <Search size={14} aria-hidden="true" />
+              <input aria-label={t("Search all settings", "すべての設定を検索")} type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("Search all settings", "すべての設定を検索")} />
+            </label>}
           </div>
           <div className="settings-toolbar">
             {settingsLayout === "switch" && <button type="button" className="settings-back" onClick={() => {
@@ -4550,9 +4557,6 @@ function SettingsDialog({
               <span className="settings-category-icon"><SelectedIcon size={15} aria-hidden="true" /></span>
               <h3>{selectedGroup?.label && <span className="settings-group-label">{selectedGroup.label}</span>}{categoryLabels[selectedCategory]}</h3>
             </div>}
-            <label className="settings-search">
-              <input aria-label={t("Find a setting", "設定を検索")} type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("Search available settings", "設定を検索")} />
-            </label>
             {selectedCategory && <p className="settings-main-description" title={categoryDescriptions[selectedCategory]}>{categoryDescriptions[selectedCategory]}</p>}
           </div>
           {!visibleCategories.length && <p className="settings-no-results">{t("No settings match this search.", "該当する設定がありません。")}</p>}
@@ -4679,9 +4683,9 @@ function SettingsDialog({
       {selectedCategory === "Sessions and data" && (
         initial.connected ? (
           <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><SessionManagement activeSessions={sessions} sessionsLoading={sessionsLoading} runningSessionIds={runningSessionIds} onSessionsChanged={onSessionsChanged} /></Suspense>
-        ) : connectHint(t("Connect to a server to manage archived and trashed sessions.", "アーカイブやゴミ箱のセッションを管理するにはサーバーに接続してください。"))
+        ) : connectHint(t("Connect to a server to manage archived and trashed threads.", "アーカイブやゴミ箱のスレッドを管理するにはサーバーに接続してください。"))
       )}
-      {selectedCategory === "Usage and storage" && (
+      {selectedCategory === "Sessions and data" && (
         initial.connected ? <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><StorageOverview /></Suspense> : connectHint(t("Connect to a server to view storage measurements.", "ストレージを表示するにはサーバーに接続してください。"))
       )}
       {selectedCategory === "Web search" && (

@@ -15,16 +15,16 @@ const session = (id: string, title: string, cwd: string, extra: Partial<Session>
   ...extra,
 });
 
-test("quotedBlock prefixes every line and names the source session", () => {
-  assert.equal(quotedBlock("First session", "one\ntwo\n\nthree"), "From First session:\n> one\n> two\n>\n> three");
+test("quotedBlock prefixes every line and names the source thread", () => {
+  assert.equal(quotedBlock("First thread", "one\ntwo\n\nthree"), "From First thread:\n> one\n> two\n>\n> three");
 });
 
 test("quotedBlock trims trailing blank lines and normalizes CRLF", () => {
   assert.equal(quotedBlock("  Source  ", "a\r\nb\r\n"), "From Source:\n> a\n> b");
-  assert.equal(quotedBlock("", "x"), "From untitled session:\n> x");
+  assert.equal(quotedBlock("", "x"), "From untitled thread:\n> x");
 });
 
-test("filterSendTargets excludes the current and archived sessions", () => {
+test("filterSendTargets excludes the current and archived threads", () => {
   const sessions = [
     session("a", "Alpha", "C:/work"),
     session("b", "Beta", "C:/other"),
@@ -58,7 +58,7 @@ test("clampTargetIndex keeps the highlight inside the list", () => {
   assert.equal(clampTargetIndex(4, 0), 0);
 });
 
-test("filterSendTargets puts pinned and recently used sessions first", () => {
+test("filterSendTargets puts pinned and recently used threads first", () => {
   const sessions = [
     session("old", "Old", "", { updated_at: 1 }),
     session("new", "New", "", { updated_at: 10 }),

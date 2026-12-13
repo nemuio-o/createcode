@@ -77,7 +77,7 @@ test("memory dismissal removes a suggestion without saving", async () => {
   } finally { globalThis.fetch = originalFetch; view.cleanup(); }
 });
 
-test("memory explains an empty state when no session is open", async () => {
+test("memory explains an empty state when no thread is open", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("network should not be called"); };
   const view = setup();

@@ -69,7 +69,7 @@ export default function RewindPicker({
           }}
         />
       ) : busy ? (
-        <p className="subtle" role="status">{t("Stop the current run before rewinding.", "巻き戻す前に、実行中のRunを止めてください。")}</p>
+        <p className="subtle" role="status">{t("Stop the current run before rewinding.", "巻き戻す前に、現在の実行を止めてください。")}</p>
       ) : points.length === 0 ? (
         <p className="subtle">{t("There is no earlier request to rewind to.", "巻き戻せる以前の依頼はありません。")}</p>
       ) : (

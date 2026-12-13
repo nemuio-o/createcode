@@ -12,7 +12,7 @@ const autoRegistered = (): Project[] => [
   project("C:\\x\\mainhome\\ws", "ws"),
 ];
 
-test("a session at the project root shows the project name without a sub-folder", () => {
+test("a thread at the project root shows the project name without a sub-folder", () => {
   const result = projectLabel("C:\\work\\CreateCode", "", [project("C:\\work\\CreateCode", "CreateCode")]);
   assert.deepEqual(result, { kind: "project", projectName: "CreateCode", subPath: "" });
 });
@@ -37,7 +37,7 @@ test("an associated project wins and reports the sub-folder inside it", () => {
   assert.deepEqual(result, { kind: "project", projectName: "elsewhere", subPath: "deep" });
 });
 
-test("a session outside every project falls back to the last two segments", () => {
+test("a thread outside every project falls back to the last two segments", () => {
   assert.deepEqual(projectLabel("/tmp/scratch/notes", "", [project("/work/app", "App")], "Other folder"), { kind: "other", label: "Other folder", path: "scratch/notes" });
 });
 

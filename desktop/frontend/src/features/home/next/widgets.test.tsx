@@ -39,12 +39,12 @@ test("waiting never shows 0 when the server is not connected", () => {
   assert.equal(view.answer, undefined);
 });
 
-test("running separates running and queued, and is empty with a next step when nothing runs", () => {
+test("running separates running and queued, and is empty without a duplicate New thread action", () => {
   const busy = widgetView("running", "medium", { ...base, runs: [run("a", "running"), run("b", "queued"), run("c", "completed")] }, actions, t);
   assert.equal(busy.answer, "1 running, 1 queued");
   const idle = widgetView("running", "medium", base, actions, t);
   assert.equal(idle.state, "empty");
-  assert.equal(idle.action?.label, "New section");
+  assert.equal(idle.action, undefined);
 });
 
 test("running says it failed, with a retry, when runs could not be read", () => {
@@ -73,7 +73,7 @@ test("resume answers with the time of the last conversation and is empty with a 
   assert.equal(view.answer, "3 min ago");
   const empty = widgetView("resume", "medium", base, actions, t);
   assert.equal(empty.state, "empty");
-  assert.equal(empty.action?.label, "New section");
+  assert.equal(empty.action?.label, "New thread");
 });
 
 test("projects counts one folder once whatever the slashes, and flags waiting decisions", () => {

@@ -10,7 +10,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.window.document, H
 const response = (payload: unknown) => new Response(JSON.stringify(payload), { status: 200 });
 async function flush() { await act(async () => new Promise((resolve) => setTimeout(resolve, 0))); }
 
-test("workflows list their steps and a run reports status, run id and opens the session", async () => {
+test("workflows list their steps and a run reports status, run id and opens the thread", async () => {
   const originalFetch = globalThis.fetch;
   const posts: Array<{ path: string; body?: string }> = [];
   globalThis.fetch = async (_input, init) => {
@@ -42,7 +42,7 @@ test("workflows list their steps and a run reports status, run id and opens the 
     assert.deepEqual(JSON.parse(posts[0].body || "{}"), { confirm: true });
     assert.match(container.textContent || "", /All 2 step\(s\) passed/);
     assert.match(container.textContent || "", /Run run-42/);
-    const open = [...container.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent?.includes("Open session"));
+    const open = [...container.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent?.includes("Open thread"));
     assert.ok(open);
     await act(async () => open!.click());
     assert.deepEqual(opened, ["sess-9"]);

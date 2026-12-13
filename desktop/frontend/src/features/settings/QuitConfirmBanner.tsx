@@ -29,8 +29,8 @@ export function QuitConfirmBanner({ activeRuns, onQuit, onCancel }: QuitConfirmB
   }, [onCancel]);
 
   const message = activeRuns === 1
-    ? t("1 Run still working will stop.", "実行中のRun 1件が停止します。")
-    : t(`${activeRuns} Runs still working will stop.`, `実行中のRun ${activeRuns}件が停止します。`);
+    ? t("1 Run still working will stop.", "現在の実行 1件が停止します。")
+    : t(`${activeRuns} Runs still working will stop.`, `現在の実行 ${activeRuns}件が停止します。`);
 
   return (
     <div

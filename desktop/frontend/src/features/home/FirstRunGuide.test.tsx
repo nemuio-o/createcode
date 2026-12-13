@@ -8,7 +8,7 @@ import FirstRunGuide, { shouldShowFirstRunGuide } from "./FirstRunGuide.tsx";
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
-test("first-run visibility requires a connected, ready Home with no sections or work", () => {
+test("first-run visibility requires a connected, ready Home with no threads or work", () => {
   const base = { connected: true, ready: true, projectView: false, editingHome: false, hasSections: false, hasWork: false };
   assert.equal(shouldShowFirstRunGuide(base), true);
   assert.equal(shouldShowFirstRunGuide({ ...base, connected: false }), false);
@@ -33,7 +33,7 @@ test("first-run choices open the existing-folder and private-section flows", asy
     assert.match(container.textContent || "", /Choose where to work/);
     const buttons = [...container.querySelectorAll("button")];
     await act(async () => buttons.find((button) => button.textContent === "Add existing project")!.click());
-    await act(async () => buttons.find((button) => button.textContent === "Create a private section")!.click());
+    await act(async () => buttons.find((button) => button.textContent === "Create a private thread")!.click());
     assert.equal(addProject, 1);
     assert.equal(createSection, 1);
   } finally {

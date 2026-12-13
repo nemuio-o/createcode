@@ -201,7 +201,7 @@ export function MCPSignIn({ server, canManage, api = defaultApi, openURL = defau
   } else if (phase.kind === "timed_out") {
     statusText = t("Sign-in timed out. Try again.", "サインインがタイムアウトしました。もう一度お試しください。");
   } else if (phase.kind === "signed_in") {
-    statusText = `${t("Signed in. New Runs can use ", "サインイン済みです。新しいRunで使用できます：")}${server.name}.`;
+    statusText = `${t("Signed in. New Runs can use ", "サインイン済みです。新しい実行で使用できます：")}${server.name}.`;
     if (expiresAt) statusText += ` · ${t("expires", "有効期限")} ${formatExpiry(expiresAt, language)}`;
     statusClass += " is-signed-in";
   } else if (expired) {
@@ -242,7 +242,7 @@ export function MCPSignIn({ server, canManage, api = defaultApi, openURL = defau
           <p>
             {t(
               `Sign out of ${server.name}? Runs will not be able to use it until you sign in again.`,
-              `${server.name}からサインアウトしますか？再度サインインするまでRunでは使用できません。`,
+              `${server.name}からサインアウトしますか？再度サインインするまで実行では使用できません。`,
             )}
           </p>
           <div className="mcp-signin-actions">

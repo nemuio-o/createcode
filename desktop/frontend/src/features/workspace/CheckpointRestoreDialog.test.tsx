@@ -32,7 +32,7 @@ test("previews exact file actions and applies only the reviewed revision", async
     await act(async () => root.render(createElement(CheckpointRestoreDialog, { sessionID: "session/1", cwd: "C:/work/demo", onClose() {}, onApplied() { applied++; } })));
     await flush();
     assert.match(container.textContent || "", /src\/app\.ts/);
-    assert.match(container.textContent || "", /Delete file created by this session/);
+    assert.match(container.textContent || "", /Delete file created by this thread/);
     assert.match(container.textContent || "", /Files changed directly by shell commands are not included/);
     const apply = container.querySelector<HTMLButtonElement>(".checkpoint-restore-apply")!;
     assert.equal(apply.disabled, false);

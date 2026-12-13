@@ -32,7 +32,7 @@ test("the heading toggles the body and reports aria-expanded", async () => {
     await view.render();
     const button = view.container.querySelector<HTMLButtonElement>(".settings-fold-heading button")!;
     const body = view.container.querySelector<HTMLElement>(".settings-fold-body")!;
-    assert.equal(button.getAttribute("aria-expanded"), "true", "the section starts open");
+    assert.equal(button.getAttribute("aria-expanded"), "true", "the thread starts open");
     assert.equal(button.getAttribute("aria-controls"), body.id);
     assert.equal(body.hidden, false);
     assert.match(view.container.querySelector("h3")?.textContent ?? "", /Screens/);
@@ -66,7 +66,7 @@ test("the closed state is remembered across a remount", async () => {
   }
 });
 
-test("a fresh section defaults to open", async () => {
+test("a fresh thread defaults to open", async () => {
   localStorage.clear();
   const view = mount("notifications");
   try {

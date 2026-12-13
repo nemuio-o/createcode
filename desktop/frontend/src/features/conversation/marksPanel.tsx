@@ -83,15 +83,15 @@ export function MarksButton({
         aria-expanded={open}
         aria-controls="conversation-marks-popover"
         onClick={() => setOpen((value) => !value)}
-        title={t("Marks in this session", "このセッションのマーク")}
+        title={t("Marks in this thread", "このスレッドのマーク")}
       >
         <Bookmark size={16} aria-hidden="true" />
         <span>{t("Marks", "マーク")}</span>
         {marked.length > 0 ? <span className="marks-count">{marked.length}</span> : null}
       </button>
       {open ? (
-        <div id="conversation-marks-popover" className="marks-popover" role="dialog" aria-label={t("Marks in this session", "このセッションのマーク")} ref={panel}>
-          <h2>{t("Marks in this session", "このセッションのマーク")}</h2>
+        <div id="conversation-marks-popover" className="marks-popover" role="dialog" aria-label={t("Marks in this thread", "このスレッドのマーク")} ref={panel}>
+          <h2>{t("Marks in this thread", "このスレッドのマーク")}</h2>
           {marked.length === 0 ? (
             <p className="marks-empty">{t("Use the mark button on a message to keep it here.", "メッセージのマークボタンで、ここに残せます。")}</p>
           ) : (

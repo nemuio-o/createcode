@@ -647,7 +647,22 @@ func (s *Store) Reconcile(ctx context.Context, now int64) (runs, intents int, er
 }
 
 func (s *Store) ListUnknown(ctx context.Context) ([]Unknown, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,session_id,status FROM run WHERE status='interrupted_unknown' AND kind!='job' ORDER BY time_created`)
+	return s.listUnknown(ctx, 0)
+}
+
+func (s *Store) ListUnknownSince(ctx context.Context, sinceMs int64) ([]Unknown, error) {
+	return s.listUnknown(ctx, sinceMs)
+}
+
+func (s *Store) listUnknown(ctx context.Context, sinceMs int64) ([]Unknown, error) {
+	query := `SELECT id,session_id,status FROM run WHERE status='interrupted_unknown' AND kind!='job'`
+	var args []any
+	if sinceMs > 0 {
+		query += ` AND time_updated>=?`
+		args = append(args, sinceMs)
+	}
+	query += ` ORDER BY time_created`
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

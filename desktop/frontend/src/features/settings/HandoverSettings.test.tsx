@@ -41,7 +41,7 @@ function setup() {
   return { container, root, cleanup: () => { act(() => root.unmount()); container.remove(); } };
 }
 
-test("handover screens show file contents and load a session draft without writing it", async () => {
+test("handover screens show file contents and load a thread draft without writing it", async () => {
   const originalFetch = globalThis.fetch;
   const calls: Call[] = [];
   globalThis.fetch = async (_input, init) => {
@@ -62,7 +62,7 @@ test("handover screens show file contents and load a session draft without writi
     const area = view.container.querySelector<HTMLTextAreaElement>("textarea")!;
     assert.equal(area.value, "# Old handover");
 
-    const draftButton = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Draft from current session")!;
+    const draftButton = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Draft from current thread")!;
     await act(async () => { draftButton.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.match(area.value, /Draft body/);
     assert.match(view.container.textContent || "", /Review it before saving; nothing was written/);

@@ -310,40 +310,57 @@ function RuntimeSettingsEditor({ settings, onSaved }: { settings: Settings; onSa
     }
   }
 
+  const canEdit = !!settings.canEditUserConfig && !!settings.etag && !saving;
+  const effective: Record<EditableSetting, string> = {
+    model: settings.model || t("Not set", "未設定"),
+    baseURL: safeProviderHost(settings.baseURL),
+    budgetTokens: typeof settings.budgetTokens === "number" ? (settings.budgetTokens > 0 ? `${settings.budgetTokens.toLocaleString()} ${t("tokens", "トークン")}` : t("Unlimited", "無制限")) : t("Unavailable", "取得できません"),
+    budgetSteps: typeof settings.budgetSteps === "number" ? (settings.budgetSteps > 0 ? settings.budgetSteps.toLocaleString() : t("Task-size default", "タスクサイズ別の既定値")) : t("Unavailable", "取得できません"),
+    maxConcurrency: typeof settings.maxConcurrency === "number" ? String(settings.maxConcurrency) : t("Unavailable", "取得できません"),
+  };
+  // One list: each row is the setting itself, showing its effective value and editable in place.
   return (
-    <details className="models-overview-editor settings-disclosure">
-      <summary><ChevronRight className="settings-fold-chevron" size={14} aria-hidden="true" />{t("Edit user-level settings", "ユーザー設定を編集")}</summary>
-      <p className="models-overview-note">{t("These values are stored for this server account. Environment, project, or profile settings may take precedence. Credentials are not editable here.", "このサーバーアカウントのユーザー設定に保存します。環境変数・プロジェクト・プロファイルの設定が優先される場合があります。認証情報はここでは編集できません。")}</p>
-      <p className="models-overview-note">{t("These limits are configured on the server with CREATECODE_BUDGET / CREATECODE_STEPS or budget.tokens / budget.steps. A provider response admitted below the token threshold may exceed it; zero steps uses task-size defaults.", "上限はサーバー側でCREATECODE_BUDGET / CREATECODE_STEPSまたはbudget.tokens / budget.stepsから設定します。トークンしきい値未満で開始した要求の応答により、実使用量が上限を超える場合があります。ステップ0はタスクサイズ別の既定値を使います。")}</p>
-      {!settings.canEditUserConfig && <p role="status">{t("Admin access is required to save user settings.", "ユーザー設定の保存には管理者権限が必要です。")}</p>}
+    <section className="models-overview-editor" aria-labelledby="models-runtime-heading">
+      <h4 id="models-runtime-heading">{t("Connection and limits", "接続と上限")}</h4>
+      {!settings.canEditUserConfig && <p className="models-overview-note" role="status">{t("Admin access is required to save user settings.", "ユーザー設定の保存には管理者権限が必要です。")}</p>}
       {!settings.etag && <p role="alert">{t("The server did not return a config version. Reload settings before editing.", "サーバーから設定バージョンを取得できません。再読み込みしてください。")}</p>}
       <div className="models-overview-edit-grid">
+        <div className="models-overview-edit-field is-readonly">
+          <span className="models-overview-edit-label">{t("Server profile", "サーバーのプロファイル")}</span>
+          <span className="models-overview-edit-value">{settings.profile || t("Default", "既定")}{settings.configSources?.profile && <small className="models-overview-source">{t("Source: ", "設定元: ")}{configSourceLabel(settings.configSources.profile, language)}</small>}</span>
+        </div>
+        <div className="models-overview-edit-field is-readonly">
+          <span className="models-overview-edit-label">{t("Provider credential", "認証情報")}</span>
+          <span className="models-overview-edit-value">{settings.apiKeySet ? t("Configured on server", "サーバーに設定済み") : t("Not configured on server", "サーバーに未設定")}</span>
+        </div>
         {editableSettingFields.map(({ key, label, type, min, help }) => {
           const source = settings.configSources?.[key];
           const isOverridden = !!source && source !== "user" && source !== "default";
           const hiddenEndpoint = key === "baseURL" && !!settings.userConfig?.baseURL && /redacted/i.test(settings.userConfig.baseURL);
+          const helpID = `models-setting-help-${key}`;
+          const hasUserValue = !!settings.userConfig?.[key] || dirty.has(key);
           return (
-            <label className="models-overview-edit-field" key={key}>
-              <span>{t(label[0], label[1])}</span>
+            <label className="models-overview-edit-field" key={key} title={t(help[0], help[1])}>
+              <span className="models-overview-edit-label">{t(label[0], label[1])}</span>
               <span className="models-overview-edit-control">
-                <input aria-label={t(label[0], label[1])} type={type} min={min} step={type === "number" ? 1 : undefined} value={draft[key]} disabled={!settings.canEditUserConfig || !settings.etag || saving} placeholder={hiddenEndpoint ? t("Saved value contains hidden credentials", "保存済みの接続先には非表示の認証情報があります") : undefined} onChange={(event) => updateField(key, event.currentTarget.value)} />
-                <button type="button" disabled={!settings.canEditUserConfig || !settings.etag || saving} onClick={() => resetField(key)}>{t("Reset", "解除")}</button>
+                <input aria-label={t(label[0], label[1])} aria-describedby={helpID} type={type} min={min} step={type === "number" ? 1 : undefined} value={draft[key]} disabled={!canEdit} placeholder={hiddenEndpoint ? t("Saved value contains hidden credentials", "保存済みの接続先には非表示の認証情報があります") : effective[key]} onChange={(event) => updateField(key, event.currentTarget.value)} />
+                {hasUserValue && <button type="button" disabled={!canEdit} onClick={() => resetField(key)}>{t("Reset", "解除")}</button>}
               </span>
-              <small>{t(help[0], help[1])}</small>
+              <small className="sr-only" id={helpID}>{t(help[0], help[1])}</small>
+              <small className={isOverridden ? "models-overview-source models-overview-override" : "models-overview-source"}>{t("Current: ", "現在: ")}{effective[key]}{source && <>{" · "}{t("Source: ", "設定元: ")}{configSourceLabel(source, language)}</>}{isOverridden && t(" (takes precedence; saving here does not change it)", "（優先中のため、ここでの保存は反映されません）")}</small>
               {hiddenEndpoint && <small>{t("The saved endpoint is left untouched unless you edit or reset it.", "入力を変更または解除しない限り、保存済みの接続先は変更されません。")}</small>}
-              {isOverridden && <small className="models-overview-override">{t("Currently overridden by ", "現在の有効値は")}{configSourceLabel(source, language)}{t("; saving here will not change the active value.", "が優先されます。ここに保存しても有効値は変わりません。")}</small>}
             </label>
           );
         })}
       </div>
       {dirty.has("baseURL") && <label className="models-overview-confirm-endpoint"><input type="checkbox" checked={confirmEndpoint} onChange={(event) => setConfirmEndpoint(event.currentTarget.checked)} />{t("I confirm this endpoint change. The server may send its configured provider credential to this host on the next request.", "接続先の変更を確認しました。次の要求でサーバーに設定された認証情報がこのホストへ送信される場合があります。")}</label>}
-      <div className="models-overview-edit-actions">
+      {(dirty.size > 0 || reloadRequired) && <div className="models-overview-edit-actions">
         <button type="button" disabled={saving || (!dirty.size && !reloadRequired)} onClick={() => void reload()}>{saving ? t("Loading…", "読み込み中…") : t("Reload settings", "設定を再読み込み")}</button>
         <button type="button" disabled={saving || reloadRequired || !settings.canEditUserConfig || !settings.etag || !dirty.size || (dirty.has("baseURL") && !confirmEndpoint)} onClick={() => void save()}>{saving ? t("Saving…", "保存中…") : t("Save settings", "設定を保存")}</button>
-      </div>
+      </div>}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
-    </details>
+    </section>
   );
 }
 
@@ -373,13 +390,6 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
     const query = modelQuery.trim().toLocaleLowerCase();
     return (providerFilter === "all" || model.group === providerFilter) && (!query || `${model.name} ${model.id} ${model.group}`.toLocaleLowerCase().includes(query));
   });
-  const tokenBudget = typeof settings?.budgetTokens === "number" && Number.isFinite(settings.budgetTokens) && settings.budgetTokens > 0
-    ? `${settings.budgetTokens.toLocaleString()} ${t("tokens", "トークン")}`
-    : settings?.budgetTokens === 0 ? t("Unlimited", "無制限") : t("Unavailable", "取得できません");
-  const stepBudget = typeof settings?.budgetSteps === "number" && Number.isFinite(settings.budgetSteps) && settings.budgetSteps > 0
-    ? settings.budgetSteps.toLocaleString()
-    : settings?.budgetSteps === 0 ? t("Task-size default", "タスクサイズ別の既定値") : t("Unavailable", "取得できません");
-  const sourceNote = (source: string | undefined) => source && <small className="models-overview-source">{t("Source: ", "設定元: ")}{configSourceLabel(source, language)}</small>;
   const conversationModelSource = (source: string) => ({
     config: t("workspace or user configuration", "作業場所またはユーザー設定"),
     agent: t("selected Agent", "選択中のAgent"),
@@ -481,23 +491,15 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
       {settings && <ProviderSetup settings={settings} onSaved={setSettings} onAvailabilityChecked={(ids) => { setAvailableIDs(new Set(ids)); setLiveModelIDs(ids); }} />}
       {loading && <p role="status">{t("Loading model configuration…", "モデル設定を読み込み中…")}</p>}
       {loadError && <p role="alert">{t("Could not load all model settings.", "モデル設定の一部を読み込めませんでした。")} {loadError}</p>}
-      {settings && (
-        <dl className="models-overview-config">
-          <div><dt>{t("Provider endpoint", "プロバイダーの接続先")}</dt><dd>{safeProviderHost(settings.baseURL)}{sourceNote(settings.configSources?.baseURL)}</dd></div>
-          <div><dt>{t("Server profile", "サーバーのプロファイル")}</dt><dd>{settings.profile || t("Default", "既定")}{sourceNote(settings.configSources?.profile)}</dd></div>
-          <div><dt>{t("Configured model", "設定中のモデル")}</dt><dd>{settings.model || t("Not set", "未設定")}{sourceNote(settings.configSources?.model)}</dd></div>
-          <div><dt>{t("Provider credential", "認証情報")}</dt><dd>{settings.apiKeySet ? t("Configured on server", "サーバーに設定済み") : t("Not configured on server", "サーバーに未設定")}</dd></div>
-          <div><dt>{t("Token stop threshold", "トークン停止しきい値")}</dt><dd>{tokenBudget}{sourceNote(settings.configSources?.budgetTokens)}</dd></div>
-          <div><dt>{t("Tool and turn limit", "ツール実行・ターン上限")}</dt><dd>{stepBudget}{sourceNote(settings.configSources?.budgetSteps)}</dd></div>
-          <div><dt>{t("Concurrent run limit", "同時実行上限")}</dt><dd>{settings.maxConcurrency ?? t("Unavailable", "取得できません")}{sourceNote(settings.configSources?.maxConcurrency)}</dd></div>
-        </dl>
-      )}
+      {settings && <RuntimeSettingsEditor settings={settings} onSaved={setSettings} />}
       <details className="models-overview-about settings-disclosure">
         <summary><ChevronRight className="settings-fold-chevron" size={14} aria-hidden="true" />{t("About these values", "これらの値について")}</summary>
         <p className="models-overview-note">{t("Provider settings and connection checks on this page use the server startup context. A selected conversation can have separate workspace/profile settings, so its provider endpoint and key may differ; its effective model appears at the top. Availability checks do not validate that conversation's endpoint or credential, and do not verify tool calling.", "このページのプロバイダー設定と接続確認はサーバー起動時の設定を使います。会話には別の作業場所/プロファイル設定が適用される場合があり、接続先やAPIキーが異なることがあります。会話の実効モデルは上に表示します。利用状況の確認では会話側の接続先や認証情報を検証せず、ツール呼び出しの動作も確認しません。")}</p>
         <p className="models-overview-note">{t("Model fallback and a global effort default are not configured by this server API. The selected model remains explicit; no fallback request is started automatically.", "このサーバーでは代替モデルと共通の推論量は設定されていません。選択されたモデルが使われ、代替リクエストは自動で送信されません。")}</p>
+        <p className="models-overview-note">{t("These values are stored for this server account. Environment, project, or profile settings may take precedence. Credentials are not editable here.", "このサーバーアカウントのユーザー設定に保存します。環境変数・プロジェクト・プロファイルの設定が優先される場合があります。認証情報はここでは編集できません。")}</p>
+        <p className="models-overview-note">{t("Limits can also be set on the server with CREATECODE_BUDGET / CREATECODE_STEPS or budget.tokens / budget.steps. A provider response admitted below the token threshold may exceed it; zero steps uses task-size defaults.", "上限はサーバー側の CREATECODE_BUDGET / CREATECODE_STEPS または budget.tokens / budget.steps でも設定できます。トークンしきい値未満で開始した要求の応答により、実使用量が上限を超える場合があります。ステップ 0 はタスクサイズ別の既定値を使います。")}</p>
       </details>
-      {settings && <RuntimeSettingsEditor settings={settings} onSaved={setSettings} />}
+
       {refreshError && <p role="alert">{refreshError}</p>}
       {liveModelIDs.length > 0 && <section className="models-overview-live-models" aria-label={t("Models returned by provider", "プロバイダーが返したモデル")}>
         <h4>{t("Models returned by provider", "プロバイダーが返したモデル")}</h4>

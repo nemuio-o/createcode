@@ -26,7 +26,7 @@ test("project actions update favorites and require confirmation before removing 
     assert.deepEqual(favoriteChanges, [[project.path, true]]);
 
     await act(async () => container.querySelector<HTMLButtonElement>(".home-project-remove-trigger")!.click());
-    assert.match(container.textContent || "", /files and sessions will be kept/i);
+    assert.match(container.textContent || "", /files and threads will be kept/i);
     assert.deepEqual(removals, []);
     await act(async () => container.querySelector<HTMLButtonElement>(".home-project-remove-cancel")!.click());
     assert.equal(container.querySelector(".home-project-remove-confirm"), null);

@@ -4,6 +4,7 @@ import type { Approval, Notice, Project, Run, Session } from "../../api";
 import { dedupeProjects, normalizePath, resolveSessionProject, sameDirectory } from "../conversation/projectLabel";
 import { matchesShow, sessionStatus, sessionStatusLabel, type ShowFilter } from "./sessionStatus";
 import SessionStatusIcon from "./SessionStatusIcon";
+import { workspaceLabel } from "../app/threadTitle";
 
 export function sessionIndicator(sessionID: string, runs: Run[], notices: Notice[]) {
   return sessionStatus(sessionID, { runs, notices, approvals: [] }).status;
@@ -37,21 +38,21 @@ export default function SidebarSessions({ sessions, projects, associations, runs
   const { t } = useI18n();
   const statusFor = (session: Session) => sessionStatus(session.id, { runs, notices, approvals });
   const visibleSessions = show === "all" ? sessions : sessions.filter((session) => matchesShow(statusFor(session).status, show));
-  const emptyMessage = show === "approval" ? t("No sections are waiting for approval.", "承認待ちのセクションはありません。")
-    : show === "error" ? t("No sections have errors.", "エラーのあるセクションはありません。")
-      : show === "running" ? t("No sections are running.", "実行中のセクションはありません。")
-        : show === "unread" ? t("No sections have unread updates.", "未読の更新があるセクションはありません。")
+  const emptyMessage = show === "approval" ? t("No threads are waiting for approval.", "承認待ちのスレッドはありません。")
+    : show === "error" ? t("No threads have errors.", "エラーのあるスレッドはありません。")
+      : show === "running" ? t("No threads are running.", "実行中のスレッドはありません。")
+        : show === "unread" ? t("No threads have unread updates.", "未読の更新があるスレッドはありません。")
           : "";
   function renderSections(rows: Session[], cwd: string, projectRoot = false) {
     return <div className={`session-list ${projectRoot ? "is-project-root" : ""}`}>{[...rows].sort((a, b) => Number(b.pinned) - Number(a.pinned)).map((session) => {
       const state = statusFor(session);
       const label = sessionStatusLabel(state.status, state.approvalCount, t);
       return <div className="session-row" key={session.id}>
-        <button className={`session-link ${activeSessionID === session.id ? "active" : ""}`} title={`${session.title || t("Untitled section", "無題のセクション")}\n${cwd}\n${label}`} onClick={() => onOpenSession(session.id)}>
+        <button className={`session-link ${activeSessionID === session.id ? "active" : ""}`} title={`${session.title || t("Untitled thread", "無題のスレッド")}\n${workspaceLabel(cwd, t)}\n${label}`} onClick={() => onOpenSession(session.id)}>
           <SessionStatusIcon status={state.status} approvalCount={state.approvalCount} />
-          <span>{session.title || t("Untitled section", "無題のセクション")}</span>
+          <span>{session.title || t("Untitled thread", "無題のスレッド")}</span>
         </button>
-        <button className={`session-pin ${session.pinned ? "is-pinned" : ""}`} aria-label={t(`${session.pinned ? "Unpin" : "Pin"} ${session.title}`, `${session.title}のピンを${session.pinned ? "解除" : "固定"}`)} onClick={() => onPin(session)}><Pin size={12} /></button>
+        <button className={`session-pin ${session.pinned ? "is-pinned" : ""}`} aria-label={t(`${session.pinned ? "Unpin" : "Pin"} ${session.title || t("Untitled thread", "無題のスレッド")}`, `${session.title || t("Untitled thread", "無題のスレッド")}のピンを${session.pinned ? "解除" : "固定"}`)} onClick={() => onPin(session)}><Pin size={12} /></button>
       </div>;
     })}</div>;
   }
@@ -70,20 +71,19 @@ export default function SidebarSessions({ sessions, projects, associations, runs
     const renderFolders = () => <>
       {rootFolder && renderSections(rootFolder[1], rootFolder[0], true)}
       {nestedFolders.map(([cwd, rows]) => <details className="sidebar-folder" key={cwd} open>
-        <summary title={cwd}><span className="sidebar-disclosure-chevron" aria-hidden="true"><ChevronDown className="sidebar-chevron-open" size={12} /><ChevronRight className="sidebar-chevron-closed" size={12} /></span><Folder size={13} /><span>{cwd.split(/[\\/]/).filter(Boolean).at(-1) || t("No working folder", "作業フォルダなし")}</span><small>{t(`${rows.length} sections`, `${rows.length} セクション`)}</small></summary>
+        <summary title={cwd}><span className="sidebar-disclosure-chevron" aria-hidden="true"><ChevronDown className="sidebar-chevron-open" size={12} /><ChevronRight className="sidebar-chevron-closed" size={12} /></span><Folder size={13} /><span>{workspaceLabel(cwd, t)}</span><small aria-label={t(`${rows.length} threads`, `${rows.length} スレッド`)}>{rows.length}</small></summary>
         <div className="sidebar-folder-children">{renderSections(rows, cwd)}</div>
       </details>)}
-      {!group.folders.size && <p className="sidebar-empty">{t("No sections in this project yet", "このプロジェクトにセクションはありません")}</p>}
+      {!group.folders.size && <p className="sidebar-empty">{t("No threads yet", "スレッドはまだありません")}</p>}
     </>;
-    return <details className="sidebar-project" key={group.path} open>
-      <summary title={group.path}><span className="sidebar-disclosure-chevron" aria-hidden="true"><ChevronDown className="sidebar-chevron-open" size={13} /><ChevronRight className="sidebar-chevron-closed" size={13} /></span><Folder size={14} /><span>{group.project?.name || group.path.split(/[\\/]/).filter(Boolean).at(-1) || t("Unassigned", "未分類")}</span><small>{t(`${sectionCount} sections`, `${sectionCount} セクション`)}</small></summary>
-      {group.project ? <div className="sidebar-project-tree"><div className="sidebar-project-workspace-row">
-        <details className="sidebar-project-workspace" open>
-          <summary title={t("Open project workspace", "プロジェクトの作業場所を開く") }><span className="sidebar-disclosure-chevron" aria-hidden="true"><ChevronDown className="sidebar-chevron-open" size={12} /><ChevronRight className="sidebar-chevron-closed" size={12} /></span><Folder size={13} /><span>{t("Open project", "プロジェクトを開く")}</span></summary>
-          <div className="sidebar-project-workspace-children">{renderFolders()}</div>
-        </details>
-        <button className="icon sidebar-project-open" aria-label={t("Open project view", "プロジェクト画面を開く")} title={t("Open project view", "プロジェクト画面を開く")} onClick={() => onOpenProject(group.path)}><ArrowUpRight size={13} /></button>
-      </div></div> : <div className="sidebar-project-tree is-unassigned-tree">{renderFolders()}</div>}
-    </details>;
+    const projectName = group.project?.name || (group.path ? workspaceLabel(group.path, t) : t("Unassigned", "未分類"));
+    // One row per project: the name toggles its threads, the arrow opens the project itself.
+    return <div className={`sidebar-project-wrap ${group.project ? "has-open" : ""}`} key={group.path}>
+      <details className="sidebar-project" open>
+        <summary title={group.path}><span className="sidebar-disclosure-chevron" aria-hidden="true"><ChevronDown className="sidebar-chevron-open" size={13} /><ChevronRight className="sidebar-chevron-closed" size={13} /></span><Folder size={14} /><span>{projectName}</span><small aria-label={t(`${sectionCount} threads`, `${sectionCount} スレッド`)}>{sectionCount}</small></summary>
+        <div className="sidebar-project-tree is-unassigned-tree">{renderFolders()}</div>
+      </details>
+      {group.project && <button className="icon sidebar-project-open" aria-label={t(`Open project ${projectName}`, `プロジェクト「${projectName}」を開く`)} title={t("Open project", "プロジェクトを開く")} onClick={() => onOpenProject(group.path)}><ArrowUpRight size={13} /></button>}
+    </div>;
   })}</div>;
 }

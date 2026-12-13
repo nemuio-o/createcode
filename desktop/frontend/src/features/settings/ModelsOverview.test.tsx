@@ -283,7 +283,7 @@ test("saves typed user settings with the current ETag and surfaces runtime overr
   const view = setup();
   try {
     await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /Currently overridden by Environment variable/);
+    assert.match(view.container.textContent || "", /Source: Environment variable \(takes precedence; saving here does not change it\)/);
     assert.match(view.container.textContent || "", /server startup context currently overrides model \(Environment variable\)/);
     assert.match(view.container.textContent || "", /CREATECODE_MODEL/);
     assert.match(view.container.textContent || "", /restart the CreateCode server/i);

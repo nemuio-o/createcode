@@ -133,7 +133,7 @@ test("other errors report that nothing was changed", async () => {
   dom.window.close();
 });
 
-test("changing the session resets the result", async () => {
+test("changing the thread resets the result", async () => {
   const { dom, root } = setup();
   const compact = async () => summaryResult;
   await act(async () => root.render(<CompactControl sessionID="s1" compact={compact} />));

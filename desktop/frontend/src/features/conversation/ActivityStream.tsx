@@ -72,13 +72,12 @@ export const ActivityStream = memo(function ActivityStream({ events, messages, h
   const recordCount = rows.length + (targetIntent ? 1 : 0);
   return (
     <section className="activity-stream" aria-label={t("Run activity", "実行アクティビティ")}>
-      <h2>{t("Run activity","実行アクティビティ")}</h2>
       {historyState === "incomplete" && <p className="activity-gap" role="status">{t("Event history reached the 10,000-row paging limit. Some saved events may not be loaded.","イベント履歴が10,000件の上限に達したため、一部が未読込の可能性があります。")}</p>}
-      {historyState === "failed" && <p className="activity-gap" role="status">{t("Saved event history could not be loaded. Reconnect to resynchronize this session.","イベント履歴を読み込めませんでした。再接続して同期してください。")}</p>}
+      {historyState === "failed" && <p className="activity-gap" role="status">{t("Saved event history could not be loaded. Reconnect to resynchronize this thread.","イベント履歴を読み込めませんでした。再接続して同期してください。")}</p>}
       {hiddenCount > 0 && <p className="activity-gap">{t(`${hiddenCount} earlier loaded events are hidden to keep this view responsive.`, `表示の応答性を保つため、以前のイベント${hiddenCount}件を省略しています。`)}</p>}
       {(targetIntent || rows.length > 0) && <details className="activity-log-details">
         <summary>
-          <span>{t("Show execution records", "実行記録を表示")}</span>
+          <span>{t("Run records", "実行記録")}</span>
           <small>{countLabel(recordCount, "record", "records", t)}</small>
         </summary>
       {duplicateOutputCount > 0 && <details className="activity-gap"><summary>{t("Display details","詳細を表示")}</summary><p>{t(`${duplicateOutputCount} duplicate output ${duplicateOutputCount === 1 ? "event is" : "events are"} already shown in the conversation.`, `重複する出力${duplicateOutputCount}件は会話に表示済みです。`)}</p></details>}

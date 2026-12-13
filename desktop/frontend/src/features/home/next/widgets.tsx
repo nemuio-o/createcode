@@ -135,7 +135,7 @@ function approvalsView(data: NextHomeData, size: WidgetSize, actions: NextHomeAc
     state: "ready", ...head, light: waiting.length <= 1,
     action: actions.openAllApprovals ? { label: t("All", "すべて"), onClick: actions.openAllApprovals } : undefined,
     children: <FitList t={t} total={waiting.length} items={shown.map((item) => {
-      const title = sessionTitle(data, item.session, t("Untitled section", "無題のセクション"));
+      const title = sessionTitle(data, item.session, t("Untitled thread", "無題のスレッド"));
       const age = decisionAgeLabel(item.at, data.now, t);
       const kind = item.kind === "question" ? t("Question", "質問") : t("Approval", "承認");
       return { key: item.key, node: <button type="button" className="nh-row" title={item.label} onClick={() => actions.openSession(item.session)}>
@@ -155,7 +155,7 @@ function approvalAges(data: NextHomeData, waiting: Waiting[], size: WidgetSize, 
   const rows = waiting.slice(0, rowsFor(size, 1, 5, 10)).map((item) => ({
     key: item.key,
     label: item.label,
-    sub: sessionTitle(data, item.session, t("Untitled section", "無題のセクション")),
+    sub: sessionTitle(data, item.session, t("Untitled thread", "無題のスレッド")),
     display: item.at ? elapsed(item.at, data.now, t) : t("unknown", "不明"),
     segments: item.at ? [{ value: minutes(item), tone: "needs" as Tone }] : [],
     onClick: () => actions.openSession(item.session),
@@ -173,11 +173,11 @@ function runningView(data: NextHomeData, size: WidgetSize, actions: NextHomeActi
   const running = data.runs.filter((run) => RUNNING.has(run.Status));
   const waiting = data.runs.filter((run) => WAITING.has(run.Status));
   const answer = t(`${running.length} running, ${waiting.length} queued`, `実行中 ${running.length}、待ち ${waiting.length}`);
-  const newSection = { label: t("New section", "新しいセクション"), onClick: actions.newSection };
-  if (!running.length && !waiting.length) return { state: "empty", answer, action: newSection, light: true, message: t("Nothing is running.", "動いている実行はありません。") };
+  // "New thread" lives once in the tab bar and sidebar; this widget only reports runs.
+  if (!running.length && !waiting.length) return { state: "empty", answer, light: true, message: t("Nothing is running.", "動いている実行はありません。") };
   const all = [...running, ...waiting].sort((a, b) => ms(b.UpdatedAt) - ms(a.UpdatedAt));
   return {
-    state: "ready", answer, action: newSection, light: all.length <= 1,
+    state: "ready", answer, light: all.length <= 1,
     children: size === "small" ? null : <FitList t={t} total={all.length} items={all.slice(0, 10).map((run) => {
       const title = run.Prompt?.trim() || sessionTitle(data, run.SessionID, t("Untitled task", "無題のタスク"));
       const state = RUNNING.has(run.Status) ? "running" : "queued";
@@ -285,11 +285,11 @@ function projectName(data: NextHomeData, path: string) {
 
 function resumeView(data: NextHomeData, size: WidgetSize, actions: NextHomeActions, t: Translate): WidgetView {
   if (data.loading) return { state: "loading" };
-  const newSection = { label: t("New section", "新しいセクション"), onClick: actions.newSection };
+  const newSection = { label: t("New thread", "新しいスレッド"), onClick: actions.newSection };
   const recent = data.sessions.filter((session) => !session.archived).sort((a, b) => ms(b.updated_at) - ms(a.updated_at));
   if (!recent.length) return { state: "empty", action: newSection, message: t("No conversation yet.", "まだ会話がありません。") };
   const latest = recent[0];
-  const untitled = t("Untitled section", "無題のセクション");
+  const untitled = t("Untitled thread", "無題のスレッド");
   const rowButton = (session: Session, showProject: boolean) => <button type="button" className="nh-row" title={session.title?.trim() || untitled} onClick={() => actions.openSession(session.id)}>
     <span className="nh-row-main"><strong>{session.title?.trim() || untitled}</strong>{showProject && sessionFolder(data, session) && <small>{projectName(data, sessionFolder(data, session))}</small>}</span>
     <span className="nh-row-meta">{ago(session.updated_at, data.now, t)}</span>
@@ -301,14 +301,14 @@ function resumeView(data: NextHomeData, size: WidgetSize, actions: NextHomeActio
   const answerLabel = t(`Last conversation ${when}`, `最後の会話は ${when}`);
 
   if (size === "small") return { state: "ready", answer: latestTitle, answerNote: when, answerLabel: t(`Last conversation: ${latestTitle}, ${when}`, `最後の会話：${latestTitle}（${when}）`), children: null };
-  if (size === "medium") return { state: "ready", answer, answerLabel, action: newSection, children: <FitList t={t} total={recent.length} items={recent.slice(0, 10).map((session) => ({ key: session.id, node: rowButton(session, true) }))} /> };
+  if (size === "medium") return { state: "ready", answer, answerLabel, children: <FitList t={t} total={recent.length} items={recent.slice(0, 10).map((session) => ({ key: session.id, node: rowButton(session, true) }))} /> };
   const groups = new Map<string, Session[]>();
   for (const session of recent.slice(0, 10)) {
     const key = projectKey(sessionFolder(data, session));
     groups.set(key, [...(groups.get(key) || []), session]);
   }
   return {
-    state: "ready", answer, answerLabel, action: newSection,
+    state: "ready", answer, answerLabel,
     children: <div className="nh-groups">{[...groups].map(([key, sessions]) => <section key={key || "none"} aria-label={key ? projectName(data, sessionFolder(data, sessions[0])) : t("No project", "プロジェクトなし")}>
       <h3>{key ? projectName(data, sessionFolder(data, sessions[0])) : t("No project", "プロジェクトなし")}</h3>
       <ul className="nh-rows">{sessions.map((session) => row(session, false))}</ul>

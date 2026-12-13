@@ -31,7 +31,7 @@ test("running, queued, unread and idle follow the documented priority", () => {
   assert.equal(sessionStatus("s", { runs: [], notices: [{ ...notice(1, "completed"), session: "other" }], approvals: [] }).status, "idle");
 });
 
-test("a run for another session or a decided approval does not change the status", () => {
+test("a run for another thread or a decided approval does not change the status", () => {
   assert.equal(sessionStatus("s", { runs: [sessionRun("run", "running", 1, "other")], notices: [], approvals: [] }).status, "idle");
   assert.deepEqual(sessionStatus("s", { runs: [], notices: [], approvals: [approval("a", "s", "approved")] }), { status: "idle", approvalCount: 0 });
 });
@@ -58,14 +58,14 @@ test("status labels carry the approval count and read naturally", () => {
   assert.equal(sessionStatusLabel("idle", 0, t), "Idle");
 });
 
-test("sessions without runs are enumerated once from the provided list", () => {
+test("threads without runs are enumerated once from the provided list", () => {
   const sessions = [session("a"), session("b")];
   const runs = [sessionRun("r", "running", 1, "a")];
   const statuses = sessions.map((item) => sessionStatus(item.id, { runs, notices: [], approvals: [] }).status);
   assert.deepEqual(statuses, ["running", "idle"]);
 });
 
-test("a tab title carries the status for a session awaiting approval", () => {
+test("a tab title carries the status for a thread awaiting approval", () => {
   const t = (english: string) => english;
   const pending = sessionStatus("s", { runs: [sessionRun("r", "running")], notices: [], approvals: [approval("a")] });
   assert.equal(sessionStatusTabTitle("Fix login", pending, t), "Fix login — Waiting for your approval (1)");

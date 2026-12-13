@@ -21,7 +21,7 @@ test("opinionQuestion joins the request and the reply", () => {
   );
 });
 
-test("opinionQuestion drops blank sections", () => {
+test("opinionQuestion drops blank threads", () => {
   assert.equal(opinionQuestion("", "just the answer"), "The assistant answered:\njust the answer");
   assert.equal(opinionQuestion("only the question", "   "), "The user asked:\nonly the question");
   assert.equal(opinionQuestion("  ", "  "), "");
@@ -38,7 +38,7 @@ test("opinionRequestBody copies the model array", () => {
   assert.deepEqual(models, ["m1"]);
 });
 
-test("selectableOpinionModels hides the session's current model", () => {
+test("selectableOpinionModels hides the thread's current model", () => {
   const models = [
     { id: "a", name: "A", group: "g" },
     { id: "b", name: "B", group: "g" },

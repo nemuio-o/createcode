@@ -149,10 +149,12 @@
 }
 
 .settings-dialog .settings-search {
-  display: block;
-  flex: 0 1 240px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
   min-width: 0;
-  margin: 0;
+  margin: 0 0 var(--cc-space-8);
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
   font-weight: var(--cc-weight-medium);
@@ -161,7 +163,7 @@
 .settings-dialog .settings-search input {
   width: 100%;
   min-height: 30px;
-  padding: var(--cc-space-4) var(--cc-space-12);
+  padding: var(--cc-space-4) var(--cc-space-12) var(--cc-space-4) var(--cc-space-32);
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
   background: color-mix(in srgb, var(--cc-hover) 40%, var(--cc-bg));
@@ -459,3 +461,10 @@
 :where(:root[data-short]) .settings-dialog .dialog-header { min-height: 0; padding: var(--cc-space-8) var(--cc-pad-dialog); }
 :where(:root[data-short]) .settings-dialog .dialog-header h2 { font-size: var(--cc-type-xl); }
 :where(:root[data-short]) .settings-dialog .settings-categories { gap: var(--cc-space-4); }
+
+.settings-dialog .settings-search > svg {
+  position: absolute;
+  left: var(--cc-space-12);
+  color: var(--cc-muted);
+  pointer-events: none;
+}

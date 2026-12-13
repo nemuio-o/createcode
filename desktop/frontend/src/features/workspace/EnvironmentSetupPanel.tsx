@@ -52,10 +52,10 @@ export default function EnvironmentSetupPanel({ cwd, sessionID, canUseCommand, s
 
   return <section className="environment-setup" aria-labelledby="environment-setup-title">
     <header className="environment-setup-header">
-      <div><h3 id="environment-setup-title">{t("Environment setup", "環境セットアップ")}</h3><p>{t("Detected install steps for this session workspace.", "このセッションの作業場所で検出した準備手順です。")}</p></div>
+      <div><h3 id="environment-setup-title">{t("Environment setup", "環境セットアップ")}</h3><p>{t("Detected install steps for this thread workspace.", "このスレッドの作業場所で検出した準備手順です。")}</p></div>
       <button type="button" className="icon" aria-label={t("Refresh setup steps", "準備手順を再検出")} disabled={state === "loading"} onClick={() => setRefreshKey((value) => value + 1)}><RefreshCw size={14} /></button>
     </header>
-    {!hasWorkspace ? <p className="environment-setup-status" role="status">{t("Setup detection is available after this section has a workspace.", "このセクションに作業場所ができると、準備手順を確認できます。")}</p>
+    {!hasWorkspace ? <p className="environment-setup-status" role="status">{t("Setup detection is available after this thread has a workspace.", "このスレッドに作業場所ができると、準備手順を確認できます。")}</p>
       : state === "loading" ? <p className="environment-setup-status" role="status">{t("Checking local setup files…", "環境ファイルを確認中…")}</p>
         : state === "error" ? <p className="field-error" role="alert">{error}</p>
           : steps.length === 0 ? <p className="environment-setup-status" role="status">{t("No dependency install steps were detected.", "依存関係のインストール手順は見つかりませんでした。")}</p>

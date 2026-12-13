@@ -5,7 +5,7 @@ import type { StoredMessage } from "../../api";
 
 const message = (seq: number, role: string, content: string): StoredMessage => ({ Seq: seq, Message: { role, content } });
 
-test("marksStorageKey separates servers and sessions", () => {
+test("marksStorageKey separates servers and threads", () => {
   assert.equal(marksStorageKey("http://a", "s1"), "createcode.marks.v1:http://a:s1");
   assert.notEqual(marksStorageKey("http://a", "s1"), marksStorageKey("http://a", "s2"));
   assert.equal(marksStorageKey("", ""), "createcode.marks.v1:local:");

@@ -55,7 +55,7 @@ export default function AwaySummary({
   }, []);
 
   const titleOf = (sessionId: string) =>
-    sessions.find((session) => session.id === sessionId)?.title || t("A session", "セッション");
+    sessions.find((session) => session.id === sessionId)?.title || t("A thread", "スレッド");
 
   const data = useMemo(
     () => (since === null ? null : collectAway({ since, runs, approvals, titleOf })),

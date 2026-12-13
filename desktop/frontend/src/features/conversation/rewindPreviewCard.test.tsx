@@ -61,13 +61,13 @@ test("the preview lists removed messages and changed files, then rewinds message
 
 test("a dry-run failure shows retry instead of the choices", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => response({ status: 500, body: JSON.stringify({ detail: "session busy" }), headers: {} });
+  globalThis.fetch = async () => response({ status: 500, body: JSON.stringify({ detail: "thread busy" }), headers: {} });
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () => root.render(createElement(RewindPreviewCard, { sessionID: "s", message: 0, onCancel() {}, onDone() {} })));
     await flush();
-    assert.match(container.textContent || "", /session busy/);
+    assert.match(container.textContent || "", /thread busy/);
     assert.ok(button(container, "Retry"));
     assert.equal(button(container, "Conversation only"), undefined);
   } finally {

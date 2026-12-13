@@ -1382,7 +1382,7 @@ export default function Workspace(props: Props) {
                 type="button"
                 tabIndex={-1}
                 className="danger"
-                aria-label={t("Restore files to before this session", "ファイルをセッション開始前に戻す")}
+                aria-label={t("Restore files to before this thread", "ファイルをスレッド開始前に戻す")}
                 disabled={!props.connected || !props.cwd || !props.sessionID || busy}
                 onClick={() => {
                   setCaptionMenu(false);
@@ -1390,7 +1390,7 @@ export default function Workspace(props: Props) {
                 }}
               >
                 <Undo2 size={13} />
-                <span>{t("Restore files to before this session…", "ファイルをセッション開始前に戻す…")}</span>
+                <span>{t("Restore files to before this thread…", "ファイルをスレッド開始前に戻す…")}</span>
               </button>
             </div>
           )}
@@ -1449,7 +1449,7 @@ export default function Workspace(props: Props) {
           <h2>{t("Your workspace", "作業スペース")}</h2>
           <p>
             {props.connected
-              ? t("Select a project or open a session to explore files and changes.", "ファイルと変更を表示するには、プロジェクトを選択するかセッションを開いてください。")
+              ? t("Select a project or open a thread to explore files and changes.", "ファイルと変更を表示するには、プロジェクトを選択するかスレッドを開いてください。")
               : t("Connect a server to open your workspace.", "作業スペースを開くにはサーバーに接続してください。")}
           </p>
           {!props.connected && props.onConnect && (

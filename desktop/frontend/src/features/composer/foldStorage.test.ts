@@ -36,7 +36,7 @@ test("parseFolds tolerates missing or broken storage values", () => {
   assert.deepEqual(parseFolds("{}"), []);
 });
 
-test("foldsStorageKey scopes by server and session", () => {
+test("foldsStorageKey scopes by server and thread", () => {
   assert.equal(foldsStorageKey("https://x:session-1"), "createcode.composer.folds.v1:https://x:session-1");
   assert.equal(foldsStorageKey(""), "createcode.composer.folds.v1:local");
 });

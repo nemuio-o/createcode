@@ -34,7 +34,7 @@ export default function QueuedInstructions({ pending }: { pending: string[] | nu
           <p className="queued-instruction-text">{text}</p>
         </article>
       ))}
-      <p className="queued-instructions-note">{t("Read by the run before its next model request.", "次のモデル呼び出しの前に、実行中のRunが読み込みます。")}</p>
+      <p className="queued-instructions-note">{t("Read by the run before its next model request.", "次のモデル呼び出しの前に、現在の実行が読み込みます。")}</p>
     </section>
   );
 }

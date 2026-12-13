@@ -51,7 +51,7 @@ test("the same folder spelled with different slashes is one group and one folder
   assert.deepEqual(groups[0].folders.get("C:/x/mainhome/ws")?.map((session) => session.id), ["a", "b"]);
 });
 
-test("empty unnamed groups are dropped while named projects without sessions remain", () => {
+test("empty unnamed groups are dropped while named projects without threads remain", () => {
   const projects = [{ path: "/empty-auto", name: "", sessions: 0 }, { path: "/named", name: "Named", sessions: 0 }];
   const groups = groupProjectSessions([], projects, {});
   assert.deepEqual(groups.map((group) => group.path), ["/named"]);
@@ -84,7 +84,7 @@ function renderSidebar(overrides: Partial<Parameters<typeof SidebarSessions>[0]>
   return { container, cleanup: () => { act(() => root.unmount()); container.remove(); } };
 }
 
-test("the approval filter hides sections and projects that are not waiting", () => {
+test("the approval filter hides threads and projects that are not waiting", () => {
   const view = renderSidebar({
     sessions: [sidebarSession("waiting", "/waiting"), sidebarSession("busy", "/busy")],
     projects: [{ path: "/waiting", name: "Waiting project", sessions: 1 }, { path: "/busy", name: "Busy project", sessions: 1 }],
@@ -103,7 +103,7 @@ test("the approval filter hides sections and projects that are not waiting", () 
   }
 });
 
-test("the running filter includes queued sections", () => {
+test("the running filter includes queued threads", () => {
   const view = renderSidebar({
     sessions: [sidebarSession("queued", "/queued"), sidebarSession("idle", "/idle")],
     projects: [{ path: "/queued", name: "Queued project", sessions: 1 }, { path: "/idle", name: "Idle project", sessions: 1 }],
@@ -122,7 +122,7 @@ test("an active filter with no matches shows one empty message", () => {
   const view = renderSidebar({ sessions: [sidebarSession("idle", "/idle")], projects: [{ path: "/idle", name: "Idle", sessions: 1 }], show: "unread" });
   try {
     const message = view.container.querySelector('[role="status"]');
-    assert.equal(message?.textContent, "No sections have unread updates.");
+    assert.equal(message?.textContent, "No threads have unread updates.");
   } finally {
     view.cleanup();
   }

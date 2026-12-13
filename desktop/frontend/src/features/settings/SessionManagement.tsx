@@ -120,7 +120,7 @@ export function SessionManagement({ activeSessions, sessionsLoading = false, run
         await onSessionsChanged();
         if (confirmed) setNotice(t(`${label} completed.`, label === "Archive" ? "アーカイブしました。" : label === "Move to trash" ? "ゴミ箱へ移動しました。" : "復元しました。"));
       } catch (error) {
-        setActionError(t(`Could not refresh session data. ${error instanceof Error ? error.message : String(error)}`, `セッション情報を更新できませんでした。 ${error instanceof Error ? error.message : String(error)}`));
+        setActionError(t(`Could not refresh thread data. ${error instanceof Error ? error.message : String(error)}`, `スレッド情報を更新できませんでした。 ${error instanceof Error ? error.message : String(error)}`));
       } finally {
         setBusySession("");
       }
@@ -128,9 +128,9 @@ export function SessionManagement({ activeSessions, sessionsLoading = false, run
   }
 
   return (
-    <section className="session-management" aria-label={t("Session management", "セッション管理")}>
-      <h3>{t("Organize sessions", "セッションの整理")}</h3>
-      <p>{t("Archive sessions to keep them out of the main list. Move sessions to the trash for soft deletion. Restoring keeps their conversation data.", "アーカイブすると一覧から隠せます。ゴミ箱からの復元時には会話も戻ります。")}</p>
+    <section className="session-management" aria-label={t("Thread management", "スレッド管理")}>
+      <h3>{t("Organize threads", "スレッドの整理")}</h3>
+      <p>{t("Archive threads to keep them out of the main list. Move threads to the trash for soft deletion. Restoring keeps their conversation data.", "アーカイブすると一覧から隠せます。ゴミ箱からの復元時には会話も戻ります。")}</p>
       {loadError && <div role="alert" className="session-management-load-error"><p>{t("Could not load archive and trash lists.", "アーカイブとゴミ箱を読み込めませんでした。")} {loadError}</p><button type="button" disabled={loading} onClick={() => void reloadLists()}>{t("Retry loading", "再読み込み")}</button></div>}
       {actionError && <p role="alert" className="field-error">{actionError}</p>}
       {notice && <p role="status" className="session-management-notice">{notice}</p>}
@@ -210,15 +210,15 @@ export function SessionManagement({ activeSessions, sessionsLoading = false, run
       </section>
 
       <section className="session-management-group" aria-labelledby="active-session-management-title">
-        <h4 id="active-session-management-title">{t("Active sessions", "使用中のセッション")}</h4>
-        {sessionsLoading ? <p>{t('Loading active sessions…', '使用中のセッションを読み込み中…')}</p> : activeSessions.length ? activeSessions.map((session) => {
+        <h4 id="active-session-management-title">{t("Active threads", "使用中のスレッド")}</h4>
+        {sessionsLoading ? <p>{t('Loading active sessions…', '使用中のスレッドを読み込み中…')}</p> : activeSessions.length ? activeSessions.map((session) => {
           const running = runningSessionIds.has(session.id);
           return (
             <article className="session-management-row" key={session.id}>
               <div className="session-management-copy">
-                <strong>{session.title || t("Untitled session", "無題のセッション")}</strong>
+                <strong>{session.title || t("Untitled thread", "無題のスレッド")}</strong>
                 <small>{session.cwd || t("No workspace", "作業フォルダなし")}</small>
-                {running && <small>{t("Run in progress. Session organization is paused until it finishes.", "実行中はセッションを整理できません。")}</small>}
+                {running && <small>{t("Run in progress. Thread organization is paused until it finishes.", "実行中はスレッドを整理できません。")}</small>}
               </div>
               <div className="session-management-actions">
                 <button type="button" disabled={Boolean(busySession) || running} onClick={() => void perform(session.id, "Archive", () => setSessionArchived(session.id, true))}>{t("Archive", "アーカイブ")}</button>
@@ -226,7 +226,7 @@ export function SessionManagement({ activeSessions, sessionsLoading = false, run
               </div>
             </article>
           );
-        }) : <p className="session-management-empty">{t("No active sessions.", "使用中のセッションはありません。")}</p>}
+        }) : <p className="session-management-empty">{t("No active threads.", "使用中のスレッドはありません。")}</p>}
       </section>
 
       <section className="session-management-group" aria-labelledby="archived-session-management-title">
@@ -234,7 +234,7 @@ export function SessionManagement({ activeSessions, sessionsLoading = false, run
         {loading ? <p>{t('Loading archived sessions…', 'アーカイブを読み込み中…')}</p> : archived.length ? archived.map((session) => (
           <article className="session-management-row" key={session.id}>
             <div className="session-management-copy">
-              <strong>{session.title || t("Untitled session", "無題のセッション")}</strong>
+              <strong>{session.title || t("Untitled thread", "無題のスレッド")}</strong>
               <small>{session.cwd || t("No workspace", "作業フォルダなし")}</small>
             </div>
             <div className="session-management-actions">
@@ -242,7 +242,7 @@ export function SessionManagement({ activeSessions, sessionsLoading = false, run
                 <button type="button" disabled={Boolean(busySession) || runningSessionIds.has(session.id)} onClick={() => void perform(session.id, "Move to trash", () => request(`/sessions/${encodeURIComponent(session.id)}/trash`, "POST"))}>{t("Move to trash", "ゴミ箱へ移動")}</button>
             </div>
           </article>
-        )) : !loading && !loadError ? <p className="session-management-empty">{t("No archived sessions.", "アーカイブはありません。")}</p> : null}
+        )) : !loading && !loadError ? <p className="session-management-empty">{t("No archived threads.", "アーカイブはありません。")}</p> : null}
       </section>
 
       <section className="session-management-group" aria-labelledby="trashed-session-management-title">
@@ -250,7 +250,7 @@ export function SessionManagement({ activeSessions, sessionsLoading = false, run
         {loading ? <p>{t('Loading trashed sessions…', 'ゴミ箱を読み込み中…')}</p> : trashed.length ? trashed.map((session) => (
           <article className="session-management-row" key={session.id}>
             <div className="session-management-copy">
-              <strong>{session.title || t("Untitled session", "無題のセッション")}</strong>
+              <strong>{session.title || t("Untitled thread", "無題のスレッド")}</strong>
               <small>{session.cwd || t("No workspace", "作業フォルダなし")}</small>
             </div>
             <div className="session-management-actions">

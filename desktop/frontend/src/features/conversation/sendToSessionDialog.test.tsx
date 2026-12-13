@@ -67,7 +67,7 @@ test("send-to-session keeps the combobox pattern, highlights the first target an
     assert.match(container.textContent || "", /Nothing is sent/);
     const input = container.querySelector('[role="combobox"]')!;
     const options = [...container.querySelectorAll('[role="option"]')];
-    assert.equal(options.length, 2, "the current session is excluded");
+    assert.equal(options.length, 2, "the current thread is excluded");
     assert.equal(options[0].getAttribute("aria-selected"), "true");
     assert.equal(input.getAttribute("aria-activedescendant"), options[0].id);
 

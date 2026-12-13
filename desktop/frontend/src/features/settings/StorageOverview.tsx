@@ -81,9 +81,9 @@ export function StorageOverview() {
             <div><dt>{t("Database size", "データベース容量")}</dt><dd>{formatBytes(stats.db_bytes)}</dd></div>
             <div><dt>{t("Reclaimable database space", "回収可能な領域")}</dt><dd>{formatBytes(stats.reclaim_bytes)}</dd></div>
             <div><dt>{t("Message content", "メッセージ")}</dt><dd>{formatCount(stats.messages)} {t("messages", "件")} · {formatBytes(stats.message_bytes)}</dd></div>
-            <div><dt>{t("Sessions", "セッション")}</dt><dd>{formatCount(stats.sessions)}</dd></div>
-            <div><dt>{t("Archived sessions", "アーカイブ済み")}</dt><dd>{formatCount(stats.archived)}</dd></div>
-            <div><dt>{t("Trashed sessions", "ゴミ箱のセッション")}</dt><dd>{formatCount(stats.trashed)}</dd></div>
+            <div><dt>{t("Threads", "スレッド")}</dt><dd>{formatCount(stats.sessions)}</dd></div>
+            <div><dt>{t("Archived threads", "アーカイブ済み")}</dt><dd>{formatCount(stats.archived)}</dd></div>
+            <div><dt>{t("Trashed threads", "ゴミ箱のスレッド")}</dt><dd>{formatCount(stats.trashed)}</dd></div>
             <div><dt>{t("Projects", "プロジェクト")}</dt><dd>{formatCount(stats.projects)}</dd></div>
             <div><dt>{t("Agents", "エージェント")}</dt><dd>{formatCount(stats.agents)}</dd></div>
           </dl>

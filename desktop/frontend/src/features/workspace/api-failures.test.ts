@@ -65,7 +65,7 @@ test("search requests propagate AbortSignal to the desktop bridge fetch", async 
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("projects and sessions stay available when settings or notifications return 503", async () => {
+test("projects and threads stay available when settings or notifications return 503", async () => {
   const originalFetch = globalThis.fetch;
   try {
     for (const [paths, failing] of [
@@ -187,7 +187,7 @@ test("non-Git workspaces surface guidance instead of raw git output", async () =
   }
 });
 
-test("web sessions attach the CSRF token from the connection response to state-changing bridge calls only", async () => {
+test("web threads attach the CSRF token from the connection response to state-changing bridge calls only", async () => {
   const originalFetch = globalThis.fetch;
   const seen: Array<{ url: string; method: string; csrf: string | null }> = [];
   try {

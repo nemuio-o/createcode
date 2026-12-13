@@ -7,12 +7,12 @@ Object.assign(globalThis, { window: dom.window, document: dom.window.document, l
 const { base64UrlToBytes, installPlatform, readDeepLink, withLinkedSessions } = await import("./pwa.ts");
 const { keyboardInset: keyboardInsetForTest, watchVisualViewport } = await import("./viewport.ts");
 
-test("readDeepLink accepts only same-origin session links and strips them from the address bar", () => {
+test("readDeepLink accepts only same-origin thread links and strips them from the address bar", () => {
   const origin = "https://createcode.example.ts.net";
   assert.deepEqual(readDeepLink(window.location.href, origin, true), { session: "s1", approval: "ap1" });
   assert.equal(window.location.search, "?keep=1", "only the deep-link parameters are removed");
   assert.equal(readDeepLink("https://evil.example/?session=s1", origin), null);
-  assert.equal(readDeepLink("/?approval=ap1", origin), null, "an approval without a session is ignored");
+  assert.equal(readDeepLink("/?approval=ap1", origin), null, "an approval without a thread is ignored");
   assert.deepEqual(readDeepLink("/?session=s2", origin), { session: "s2" });
   assert.equal(readDeepLink(`/?session=${"x".repeat(201)}`, origin), null);
 });
@@ -53,7 +53,7 @@ test("watchVisualViewport publishes the keyboard height and clears it on close",
   assert.equal(listeners.size, 0);
   assert.equal(root.style.getPropertyValue("--cc-keyboard-inset"), "");
 });
-test("sessions opened from a notification stay listed after a list refresh", () => {
+test("threads opened from a notification stay listed after a list refresh", () => {
   const list = [{ id: "a" }, { id: "b" }];
   assert.equal(withLinkedSessions(list, new Map()), list);
   assert.deepEqual(withLinkedSessions(list, new Map([["c", { id: "c" }]])).map((item) => item.id), ["a", "b", "c"]);

@@ -95,7 +95,7 @@
   order: 1;
 }
 
-.settings-layout[data-layout="switch"] .settings-search {
-  flex: 1 1 100%;
-  order: 2;
+
+.settings-layout[data-layout="select"] .settings-mobile-category .settings-search {
+  margin: var(--cc-space-8) 0 0;
 }

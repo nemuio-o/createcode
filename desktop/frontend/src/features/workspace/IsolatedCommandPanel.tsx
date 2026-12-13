@@ -218,7 +218,7 @@ export default function IsolatedCommandPanel({ cwd, sessionID, server }: {
       </div>
       <button type="button" className="icon" aria-label={t("Refresh isolation availability", "隔離実行の利用可否を更新")} disabled={availabilityState === "loading"} onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={13} /></button>
     </header>
-    {!hasWorkspace ? <p role="status">{t("Open a session workspace before using isolated commands.", "隔離コマンドを使うにはセッションの作業場所を開いてください。")}</p>
+    {!hasWorkspace ? <p role="status">{t("Open a thread workspace before using isolated commands.", "隔離コマンドを使うにはスレッドの作業場所を開いてください。")}</p>
       : availabilityState === "loading" ? <p role="status">{t("Checking strict isolation for this workspace…", "この作業場所の隔離実行を確認しています…")}</p>
         : availabilityState === "error" ? <p className="field-error" role="alert">{availabilityError}</p>
           : !availability?.available ? <p role="status">{t(`Strict isolation is unavailable for this workspace on ${availability?.platform || "the current server"}. No normal-privilege fallback is offered.`, `${availability?.platform || "現在のサーバー"}ではこの作業場所の厳格な隔離を利用できません。通常権限での代替実行はありません。`)}</p>

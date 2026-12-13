@@ -373,6 +373,8 @@ type server struct {
 
 	runLocks sync.Map
 
+	interruptedNoticeMu sync.Mutex
+
 	keepAwake *keepawake.Controller
 
 	runTimeout time.Duration
@@ -1998,6 +2000,7 @@ func Serve(args []string) error {
 		log.Printf("marked interrupted: %d run(s), %d intent(s), %d job(s)",
 			res.Runs, res.Intents, res.Jobs)
 	}
+	go s.notifyInterruptedRuns(context.Background())
 
 	if n, err := st.ExpireAllPending(ctx); err != nil {
 		log.Printf("warning: pending question sweep: %v", err)
@@ -2686,19 +2689,13 @@ func (b approvalBackend) Status(ctx context.Context, id string) (string, error) 
 	return ap.Status, nil
 }
 
-func deriveTitleFromPrompt(prompt string) string {
-	for _, line := range strings.Split(prompt, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		runes := []rune(line)
-		if len(runes) > 60 {
-			return string(runes[:60]) + "…"
-		}
-		return line
+func isPlaceholderThreadTitle(title string) bool {
+	switch strings.ToLower(strings.TrimSpace(title)) {
+	case "", "(chat)", "new section", "new session", "new thread", "untitled":
+		return true
+	default:
+		return false
 	}
-	return ""
 }
 
 func (s *server) autoTitleSession(ctx context.Context, sessionID, prompt string) {
@@ -2706,14 +2703,17 @@ func (s *server) autoTitleSession(ctx context.Context, sessionID, prompt string)
 		return
 	}
 	sess, err := s.st.GetSession(ctx, sessionID)
-	if err != nil || sess == nil || strings.TrimSpace(sess.Title) != "" {
+	if err != nil || sess == nil || !isPlaceholderThreadTitle(sess.Title) {
 		return
 	}
-	title := deriveTitleFromPrompt(prompt)
+	title := deriveThreadTitle(prompt)
 	if title == "" {
 		return
 	}
-	_ = s.st.UpdateSessionMeta(ctx, sessionID, &title, nil, nil, nil)
+	if err := s.st.UpdateSessionMeta(ctx, sessionID, &title, nil, nil, nil); err != nil {
+		return
+	}
+	s.emitSession(sessionID, "session", map[string]any{"id": sessionID, "title": title})
 }
 
 func (s *server) execute(ctx context.Context, sessionID, cwd, prompt, mode string) (string, string, error) {
@@ -7401,18 +7401,6 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 	if err := hydratePromptHistoryImages(ctx, st, sessionID, cwd, history); err != nil {
 		return sessionID, "", promptFail(http.StatusBadRequest, err)
 	}
-	var workspaceSuggestion string
-	temporarySession, err := st.IsTemporarySession(ctx, sessionID)
-	if err != nil {
-		return sessionID, "", promptFail(http.StatusInternalServerError, err)
-	}
-	if temporarySession && !hasAssistantMessage(history) {
-		projects, projectErr := st.ListProjects(ctx)
-		if projectErr != nil {
-			return sessionID, "", promptFail(http.StatusInternalServerError, projectErr)
-		}
-		workspaceSuggestion = firstWorkspaceSuggestionPrompt(projects)
-	}
 	foundPersistedPrompt := false
 	if ctx.Value(persistedPromptKey{}) == true {
 		for i := len(history) - 1; i >= 0; i-- {
@@ -7499,12 +7487,9 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 			return p.Version, nil
 		},
 	})
-	system := agentrun.ProjectRulesForSession(ws, sessionID)
+	system := baseServerSystemPrompt(agentrun.ProjectRulesForSession(ws, sessionID))
 	if selected, ok := ctx.Value(selectedAgentKey{}).(session.AgentDef); ok {
 		system = agentSystemInstructions(system, selected)
-	}
-	if workspaceSuggestion != "" {
-		system = strings.TrimSpace(system + "\n\n" + workspaceSuggestion)
 	}
 	if mp := agent.ModePrompt(mode); mp != "" {
 		system = strings.TrimSpace(mp + "\n\n" + system)

@@ -72,7 +72,7 @@ export function WebConnectionSettings({ connection, onConnected, onConnectionCha
     <div className="settings-section">
       <h3>{t("This browser", "このブラウザー")}</h3>
       {connection.connected ? <>
-        <p>{via} {t("The session ends after 12 idle hours, 7 days, or a server restart.", "12 時間操作がないとき・7 日後・サーバーの再起動でセッションは終わります。")}</p>
+        <p>{via} {t("The thread ends after 12 idle hours, 7 days, or a server restart.", "12 時間操作がないとき・7 日後・サーバーの再起動でセッションは終わります。")}</p>
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="settings-inline-actions">
           <button type="button" className="secondary" disabled={busy} onClick={() => void signOut()}>{busy ? t("Signing out…", "サインアウト中…") : t("Sign out of this browser", "このブラウザーからサインアウト")}</button>

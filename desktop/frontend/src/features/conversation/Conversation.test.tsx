@@ -161,7 +161,7 @@ test("a failed markdown chunk retains the original text and can retry", async ()
   act(() => root.unmount()); container.remove();
 });
 
-test("activity details stay session scoped and preserve a reader's scroll position", async () => {
+test("activity details stay thread scoped and preserve a reader's scroll position", async () => {
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);
   Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return 500; } });
@@ -186,7 +186,7 @@ test("activity details stay session scoped and preserve a reader's scroll positi
   act(() => root.unmount()); container.remove();
 });
 
-test("session cancellation events appear in the activity stream", () => {
+test("thread cancellation events appear in the activity stream", () => {
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);
   act(() => root.render(createElement(Conversation, props("a", [], [event(4, "a", "cancel", "{\"session\":\"a\"}")]))));

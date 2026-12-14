@@ -8,18 +8,18 @@ export const OLD_TO_NEW: Readonly<Record<string, WidgetKindId>> = {
   W05: "results", W25: "results", W24: "results",
   W03: "resume", W46: "resume",
   W04: "projects", W14: "projects",
-  W09: "changes", W27: "changes", W28: "changes", W23: "changes",
-  W06: "notifications",
-  W18: "github", W35: "github", W36: "github", W38: "github",
-  W08: "notes", W41: "notes", W21: "notes",
-  W10: "commits", W37: "commits", W40: "commits",
+  W09: "uncommitted-files", W27: "uncommitted-files", W28: "uncommitted-files", W23: "uncommitted-files",
+  W06: "needs-check",
+  W18: "open-prs", W35: "open-prs", W36: "open-prs", W38: "open-prs",
+  W08: "todos", W41: "todos", W21: "todos",
+  W10: "recent-commits", W37: "recent-commits", W40: "recent-commits",
   W39: "releases",
-  W11: "usage", W17: "usage", W22: "usage",
+  W11: "usage-by-model", W17: "usage-by-model", W22: "usage-by-model",
   W15: "connections", W47: "connections", W51: "connections", W12: "connections",
-  W19: "restore", W52: "restore", W49: "restore",
-  W07: "shortcuts", W16: "shortcuts", W42: "shortcuts",
+  W19: "restore-points", W52: "restore-points", W49: "restore-points",
+  W07: "pinned", W16: "pinned", W42: "pinned",
   W13: "activity", W43: "activity", W31: "activity",
-  W44: "plans", W45: "plans",
+  W44: "todos", W45: "todos",
   "legacy:news": "news",
 };
 
@@ -48,7 +48,7 @@ export function migrateOldLayout(raw: string | null): Migration {
     const away = MOVED_AWAY[item.typeId];
     if (away) { moved.add(away); continue; }
     const id = OLD_TO_NEW[item.typeId];
-    if (!id || entries.some((entry) => entry.id === id) || entries.length >= MAX_WIDGETS) continue;
+    if (!id || entries.some((entry) => entry.kind === id) || entries.length >= MAX_WIDGETS) continue;
     entries.push(entryFor(id, entries));
   }
   return { entries: entries.length ? entries : defaultEntries(), moved: [...moved], fromOld: true };

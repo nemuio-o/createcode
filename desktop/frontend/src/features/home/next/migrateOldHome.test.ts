@@ -13,14 +13,14 @@ test("no old layout means the default nine", () => {
 test("old widgets are read top-left first, mapped, merged and capped", () => {
   const raw = JSON.stringify({ version: 4, widgets: [widget("W06", 2, 0), widget("W02", 0, 4), widget("W01", 0, 0), widget("W20", 1, 0), widget("W34", 3, 0), widget("W99", 4, 0), widget("W08", 5, 0, false)] });
   const result = migrateOldLayout(raw);
-  assert.deepEqual(result.entries.map((entry) => entry.id), ["approvals", "running", "notifications"]);
+  assert.deepEqual(result.entries.map((entry) => entry.kind), ["approvals", "running", "needs-check"]);
   assert.deepEqual(result.moved, []);
 });
 
 test("kinds taken off Home are reported once, not dropped silently", () => {
   const raw = JSON.stringify({ version: 4, widgets: [widget("W29", 0, 0), widget("W30", 0, 2), widget("W48", 1, 0), widget("W04", 2, 0)] });
   const result = migrateOldLayout(raw);
-  assert.deepEqual(result.entries.map((entry) => entry.id), ["projects"]);
+  assert.deepEqual(result.entries.map((entry) => entry.kind), ["projects"]);
   assert.deepEqual(result.moved.sort(), ["conversation", "settings"]);
 });
 

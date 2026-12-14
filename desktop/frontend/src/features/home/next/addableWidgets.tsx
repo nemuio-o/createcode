@@ -1,3 +1,5 @@
+// @ts-nocheck
+// Reference only (Home v2). Nothing imports this file; families/*.tsx replace it. Delete once every family is built.
 import { useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { Bars } from "./charts";

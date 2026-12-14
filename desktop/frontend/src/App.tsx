@@ -407,6 +407,10 @@ export default function App() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [questions, setQuestions] = useState<PendingQuestion[]>([]);
+  const [approvalsState, setApprovalsState] = useState<"loading" | "ready" | "failed">("loading");
+  const [questionsState, setQuestionsState] = useState<"loading" | "ready" | "failed">("loading");
+  const [noticesState, setNoticesState] = useState<"loading" | "ready" | "failed">("loading");
+  const [statusAt, setStatusAt] = useState<number | undefined>(undefined);
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [messagesKey, setMessagesKey] = useState("");
   const [events, setEvents] = useState<EventRow[]>([]);
@@ -926,11 +930,13 @@ export default function App() {
         setProjectsLoaded(true);
       }
       setCoreApiAvailable(s.status === "fulfilled" || p.status === "fulfilled");
-      if (status.status === "fulfilled") { setRuns(status.value.runs || []); setRunState("ready"); }
+      if (status.status === "fulfilled") { setRuns(status.value.runs || []); setRunState("ready"); setStatusAt(Date.now()); }
       else setRunState("failed");
-      if (n.status === "fulfilled") setNotices(n.value);
-      if (a.status === "fulfilled") setApprovals(a.value);
-      void items<PendingQuestion>("/questions").then((value) => { if (epoch === connectionEpoch.current) setQuestions(value); }, () => undefined);
+      if (n.status === "fulfilled") { setNotices(n.value); setNoticesState("ready"); }
+      else setNoticesState("failed");
+      if (a.status === "fulfilled") { setApprovals(a.value); setApprovalsState("ready"); }
+      else setApprovalsState("failed");
+      void items<PendingQuestion>("/questions").then((value) => { if (epoch === connectionEpoch.current) { setQuestions(value); setQuestionsState("ready"); } }, () => { if (epoch === connectionEpoch.current) setQuestionsState("failed"); });
       if (resolved.status === "fulfilled") {
         setResolvedModel(resolved.value.model);
         setResolvedModelSource(resolved.value.configSources?.model || "");
@@ -1028,8 +1034,9 @@ export default function App() {
     const epoch = connectionEpoch.current;
     try {
       const latest = await items<Notice>("/notifications?limit=500");
-      if (epoch === connectionEpoch.current) setNotices(latest);
+      if (epoch === connectionEpoch.current) { setNotices(latest); setNoticesState("ready"); }
     } catch {
+      if (epoch === connectionEpoch.current) setNoticesState("failed");
 
     }
   }, []);
@@ -1267,10 +1274,12 @@ export default function App() {
       items<PendingQuestion>("/questions"),
     ]);
     if (epoch !== connectionEpoch.current) return;
-    if (asked.status === "fulfilled") setQuestions(asked.value);
-    if (status.status === "fulfilled") { setRuns(status.value.runs || []); setRunState("ready"); }
+    if (asked.status === "fulfilled") { setQuestions(asked.value); setQuestionsState("ready"); }
+    else setQuestionsState("failed");
+    if (status.status === "fulfilled") { setRuns(status.value.runs || []); setRunState("ready"); setStatusAt(Date.now()); }
     else setRunState("failed");
-    if (pending.status === "fulfilled") setApprovals(pending.value);
+    if (pending.status === "fulfilled") { setApprovals(pending.value); setApprovalsState("ready"); }
+    else setApprovalsState("failed");
   }, []);
   const probeDesktopConnection = useCallback(async (openSettingsWhenUnconfigured = false) => {
     const epoch = connectionEpoch.current;
@@ -3360,6 +3369,11 @@ export default function App() {
     }
   }
 
+  async function resolveNotice(id: string) {
+    await json(`/notifications/${encodeURIComponent(id)}/resolve`, "POST", {}, { "Idempotency-Key": `notice-resolve-${id}` });
+    await refreshNotifications();
+  }
+
   async function readAllNotifications() {
     try {
       await json("/notifications/read-all", "POST", {});
@@ -3797,8 +3811,8 @@ export default function App() {
               scope={activeTab?.kind === "project" ? { path: activeTab.path } : undefined}
               header={activeProjectHeader}
               serverURL={conn.baseURL}
-              data={{ approvals, questions, runs, sessions, projects, notices, sessionProjects, loading, runState, connected: apiState === "online" || apiState === "partial" }}
-              actions={{ openSession, newSection: () => { createNewSection(); }, refresh: () => { void refresh(); }, stopRun: (run) => { void cancelRun(run.ID); }, openProject: (path) => { openProject(path); }, addProject: () => setAddProjectOpen(true), openNotice: (notice) => { void readNotice(notice); }, readAllNotices: () => { void readAllNotifications(); }, openSettings: () => { setSettingsCategory("Connection"); setSettings(true); } }}
+              data={{ approvals, questions, runs, sessions, projects, notices, sessionProjects, approvalsState, questionsState, noticesState, statusAt, loading, runState, connected: apiState === "online" || apiState === "partial" }}
+              actions={{ openSession, newSection: () => { createNewSection(); }, refresh: () => { void refresh(); }, stopRun: (run) => { void cancelRun(run.ID); }, openProject: (path) => { openProject(path); }, addProject: () => setAddProjectOpen(true), openNotice: (notice) => { void readNotice(notice); }, readAllNotices: () => { void readAllNotifications(); }, openSettings: () => { setSettingsCategory("Connection"); setSettings(true); }, resolveNotice, openProjectGit: (path) => { if (openProject(path)) setWorkspaceOpen(true); } }}
               firstRun={activeTab?.kind !== "project" && shouldShowFirstRunGuide({ connected: apiState === "online", ready: runState === "ready" && !loading, projectView: false, editingHome: false, hasSections: sessions.length > 0 || prefs.appTabs.some((tab) => tab.kind === "new"), hasWork: !!(projects.length || sessions.length || runs.length || notices.length || approvals.length) })
                 ? <FirstRunGuide onAddProject={() => setAddProjectOpen(true)} onCreateSection={() => { createNewSection(); }} providerSetupNeeded={providerSetupNeeded} onOpenProviderSetup={() => { setSettingsCategory("Models"); setSettings(true); }} />
                 : undefined}
@@ -4294,6 +4308,10 @@ export default function App() {
             setRuns([]);
             setNotices([]);
             setApprovals([]);
+            setApprovalsState("loading");
+            setQuestionsState("loading");
+            setNoticesState("loading");
+            setStatusAt(undefined);
             setMessages([]);
             setMessagesKey("");
             setEvents([]);

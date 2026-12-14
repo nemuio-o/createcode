@@ -1,3 +1,5 @@
+// @ts-nocheck
+// Reference only (Home v2). Nothing imports this file; families/*.tsx replace it. Delete once every family is built.
 import { useState } from "react";
 import type { Approval, Notice, PendingQuestion, Project, Run, Session } from "../../../api";
 import { externalGithubURL, githubRunState, githubSetupHintJa, type GithubPullRequest, type GithubRun } from "../../workspace/githubModel";

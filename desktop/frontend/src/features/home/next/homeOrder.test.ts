@@ -1,123 +1,169 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addEntry, cannotAdd, defaultEntries, duplicateEntry, entriesFor, MAX_COPIES, moveEntry, newUid, parseEntries, removeEntry, resizeEntry, restoreEntry, serializeEntries, setEntryProject, setEntryView, type HomeEntry } from "./homeOrder";
+import { MAX_WIDGETS } from "./gridLayout";
+import { addEntry, cannotAdd, defaultEntries, duplicateEntry, entriesFor, MAX_COPIES, migrateKind, moveEntry, newUid, parseEntries, projectEntries, removeEntry, resizeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
+import { DEFAULT_HOME, widgetKind } from "./widgetKinds";
 
-const kinds = (entries: readonly HomeEntry[] | undefined) => entries?.map((entry) => entry.id);
+const kinds = (entries: readonly HomeEntry[] | undefined) => entries?.map((entry) => entry.kind);
+const sizes = (entries: readonly HomeEntry[] | undefined) => entries?.map((entry) => `${entry.kind} ${entry.w}x${entry.h}`);
 
-test("a new Home starts with the 9 default kinds, each named by its kind", () => {
-  assert.equal(defaultEntries().length, 9);
-  assert.equal(defaultEntries()[0].id, "approvals");
-  assert.equal(defaultEntries()[0].uid, "approvals");
+test("a new Home starts with the 9 default kinds at their catalog sizes, each named by its kind", () => {
+  const entries = defaultEntries();
+  assert.equal(entries.length, 9);
+  assert.deepEqual(kinds(entries), DEFAULT_HOME.map((seed) => seed.id));
+  assert.deepEqual(sizes(entries), DEFAULT_HOME.map((seed) => `${seed.id} ${seed.size.w}x${seed.size.h}`));
+  assert.equal(entries[0].uid, "approvals");
+  assert.deepEqual(kinds(projectEntries()), ["approvals", "decision-wait", "running", "results", "resume", "uncommitted-files", "recent-commits", "failing-checks", "needs-check"]);
 });
 
-test("version 1 lists become version 2: unknown kinds and repeats dropped, at most 9", () => {
-  const raw = JSON.stringify({ version: 1, items: [{ id: "news", preferred: "large" }, { id: "news" }, { id: "gone" }, { id: "notes", preferred: "huge" }] });
-  assert.deepEqual(parseEntries(raw), [{ uid: "news", id: "news", preferred: "large" }, { uid: "notes", id: "notes", preferred: "medium" }]);
+test("version 3 round-trips; unknown kinds, repeated uids and extra copies are dropped; sizes are clamped", () => {
+  const raw = JSON.stringify({ version: 3, items: [
+    { uid: "a", kind: "approvals", w: 9, h: 0 },
+    { uid: "a", kind: "approvals", w: 1, h: 1 },
+    { uid: "x", kind: "gone", w: 2, h: 2 },
+    { uid: "w", kind: "week-progress", w: 4, h: 4 },
+    { uid: "c1", kind: "uncommitted-files", w: 1, h: 3, settings: { project: "C:/a" } },
+    { uid: "n", kind: "note", settings: { project: "C:/a" } },
+  ] });
+  const entries = parseEntries(raw)!;
+  assert.deepEqual(entries, [
+    { uid: "a", kind: "approvals", w: 6, h: 1 },
+    { uid: "w", kind: "week-progress", w: 2, h: 1 },
+    { uid: "c1", kind: "uncommitted-files", w: 1, h: 1, settings: { project: "C:/a" } },
+    { uid: "n", kind: "note", w: 2, h: 2 },
+  ]);
+  assert.deepEqual(parseEntries(serializeEntries(entries)), entries);
+  assert.equal(JSON.parse(serializeEntries(entries)).version, 3);
   assert.equal(parseEntries("not json"), undefined);
   assert.equal(parseEntries(null), undefined);
-  assert.equal(parseEntries(JSON.stringify({ version: 3, items: [] })), undefined);
-  assert.deepEqual(parseEntries(serializeEntries(defaultEntries())), defaultEntries());
-  assert.equal(JSON.parse(serializeEntries(defaultEntries())).version, 2);
+  assert.equal(parseEntries(JSON.stringify({ version: 4, items: [] })), undefined);
 });
 
-test("version 2 keeps copies, views and project settings, and drops repeated uids and extra copies", () => {
+test("old kinds and views map to the split widgets", () => {
+  assert.equal(migrateKind("approvals", "ages"), "decision-wait");
+  assert.equal(migrateKind("approvals"), "approvals");
+  assert.equal(migrateKind("results", "share"), "outcome-mix");
+  assert.equal(migrateKind("changes", "lines"), "changed-lines");
+  assert.equal(migrateKind("changes"), "uncommitted-files");
+  assert.equal(migrateKind("github", "signals"), "ci-history");
+  assert.equal(migrateKind("github"), "open-prs");
+  assert.equal(migrateKind("usage", "daily"), "usage-daily");
+  assert.equal(migrateKind("usage", "total"), "usage-by-model");
+  assert.equal(migrateKind("notes"), "todos");
+  assert.equal(migrateKind("restore"), "restore-points");
+  assert.equal(migrateKind("shortcuts"), "pinned");
+  assert.equal(migrateKind("commits"), "recent-commits");
+  assert.equal(migrateKind("notifications"), "needs-check");
+  assert.equal(migrateKind("title"), undefined);
+  assert.equal(migrateKind("timeline", "24h"), "timeline");
+  assert.equal(migrateKind("nope"), undefined);
+});
+
+test("version 1 lists migrate: repeats dropped, plans merge into to-dos, title dropped, old sizes become cells", () => {
+  const raw = JSON.stringify({ version: 1, items: [
+    { id: "title", preferred: "large" },
+    { id: "news", preferred: "large" },
+    { id: "news" },
+    { id: "notes", preferred: "small" },
+    { id: "plans", preferred: "medium" },
+    { id: "approvals", preferred: "medium", view: "ages" },
+    { id: "gone" },
+  ] });
+  const entries = parseEntries(raw)!;
+  assert.deepEqual(sizes(entries), ["news 3x3", "todos 2x1", "decision-wait 2x2"]);
+  assert.equal(entries[0].uid, "news");
+});
+
+test("version 2 keeps copies and project settings of project kinds, and drops notifications when needs-check is present", () => {
   const raw = JSON.stringify({ version: 2, items: [
     { uid: "changes", kind: "changes", size: "large", view: "lines", settings: { project: "C:/a" } },
     { uid: "changes-x1", kind: "changes", size: "small", settings: { project: "C:/b" } },
     { uid: "changes-x1", kind: "changes", size: "small" },
-    { uid: "changes-x2", kind: "changes" },
-    { uid: "changes-x3", kind: "changes" },
     { uid: "notes", kind: "notes", settings: { project: "C:/a" } },
+    { uid: "running", kind: "running", size: "medium", settings: { project: "C:/a" } },
+    { uid: "notifications", kind: "notifications" },
+    { uid: "approvals", kind: "approvals", size: "large" },
   ] });
   const entries = parseEntries(raw)!;
-  assert.deepEqual(entries.map((entry) => entry.uid), ["changes", "changes-x1", "changes-x2", "notes"]);
-  assert.deepEqual(entries[0], { uid: "changes", id: "changes", preferred: "large", view: "lines", settings: { project: "C:/a" } });
-  assert.equal(entries[2].preferred, "medium");
-  assert.equal(entries[3].settings, undefined, "only project kinds keep a project");
-  assert.deepEqual(parseEntries(serializeEntries(entries)), entries);
+  assert.deepEqual(sizes(entries), ["changed-lines 5x3", "uncommitted-files 2x1", "todos 2x1", "running 3x2", "needs-check 3x2", "approvals 5x3"]);
+  assert.deepEqual(entries[0].settings, { project: "C:/a" });
+  assert.deepEqual(entries[1].settings, { project: "C:/b" });
+  assert.equal(entries[2].settings, undefined, "only project kinds keep a project");
+  assert.deepEqual(entries[3].settings, { project: "C:/a" });
+  assert.equal(entries[3].uid, "running", "an unchanged kind keeps its uid");
+  assert.notEqual(entries[0].uid, "changes", "a changed kind gets a uid of its new kind");
+  const twice = parseEntries(JSON.stringify({ version: 2, items: [{ uid: "needs-check", kind: "needs-check" }, { uid: "notifications", kind: "notifications" }] }))!;
+  assert.deepEqual(kinds(twice), ["needs-check"]);
+});
+
+test("migration keeps at most 12 widgets", () => {
+  const items = Array.from({ length: 20 }, (_, index) => ({ uid: `n${index}`, kind: index % 2 ? "note" : "news", w: 1, h: 1 }));
+  const many = parseEntries(JSON.stringify({ version: 3, items: [...items, ...["approvals", "running", "results", "resume", "projects", "todos", "pinned", "releases", "connections", "activity", "timeline"].map((kind) => ({ uid: kind, kind }))] }))!;
+  assert.equal(many.length, MAX_WIDGETS);
 });
 
 test("move, resize, add, remove and undo by uid", () => {
   const start = defaultEntries();
-  assert.equal(moveEntry(start, 0, 2)[2].id, "approvals");
-  assert.equal(moveEntry(start, 8, 99).at(-1)?.id, start[8].id);
-  assert.equal(resizeEntry(start, "notes", "large").find((entry) => entry.id === "notes")?.preferred, "large");
-  assert.equal(addEntry(start, "news").length, 9, "a full Home does not grow");
-  const replaced = addEntry(start, "news", "notes");
+  assert.equal(moveEntry(start, 0, 2)[2].kind, "approvals");
+  assert.equal(moveEntry(start, 8, 99).at(-1)?.kind, start[8].kind);
+  assert.equal(addEntry(start, "news").length, 10);
+  assert.deepEqual(addEntry(start, "news").at(-1), { uid: "news", kind: "news", ...widgetKind("news")!.size });
+  const replaced = addEntry(start, "news", "todos");
   assert.equal(replaced.length, 9);
-  assert.ok(replaced.some((entry) => entry.id === "news") && !replaced.some((entry) => entry.id === "notes"));
+  assert.ok(replaced.some((entry) => entry.kind === "news") && !replaced.some((entry) => entry.kind === "todos"));
   const { entries, removed } = removeEntry(start, "projects");
   assert.equal(entries.length, 8);
   assert.deepEqual(restoreEntry(entries, removed!), start);
-  assert.equal(addEntry(entries, "news").at(-1)?.id, "news");
 });
 
-test("the title row is added at the top; other widgets at the end", () => {
-  const start = defaultEntries().slice(0, 3);
-  assert.equal(addEntry(start, "title")[0].id, "title");
-  assert.equal(addEntry(start, "title")[0].preferred, "large");
-  assert.equal(addEntry(start, "news").at(-1)?.id, "news");
+test("resize clamps to the kind's min/max, the board's columns and the code-family 1-column rule", () => {
+  const start = defaultEntries();
+  const size = (entries: HomeEntry[], uid: string) => { const entry = entries.find((item) => item.uid === uid)!; return [entry.w, entry.h]; };
+  assert.deepEqual(size(resizeEntry(start, "running", { w: 9, h: 9 }), "running"), [4, 3]);
+  assert.deepEqual(size(resizeEntry(start, "running", { w: 0, h: 0 }), "running"), [1, 1]);
+  assert.deepEqual(size(resizeEntry(start, "approvals", { w: 6, h: 2 }, 4), "approvals"), [4, 2]);
+  assert.deepEqual(size(resizeEntry(start, "uncommitted-files", { w: 1, h: 3 }), "uncommitted-files"), [1, 1]);
+  assert.equal(resizeEntry(start, "running", { w: 3, h: 2 })[2], start[2], "an unchanged size keeps the same entry");
 });
 
-test("a duplicate goes right after its source with the same size, view and project, up to the limits", () => {
-  const start = setEntryProject(setEntryView(resizeEntry(defaultEntries().slice(0, 4), "results", "large"), "results", "share"), "results", "C:/a");
-  const once = duplicateEntry(start, "results");
-  const index = once.findIndex((entry) => entry.uid === "results");
+test("a duplicate goes right after its source with the same size and project, up to the limits", () => {
+  const start = setEntryProject(resizeEntry(defaultEntries().slice(0, 4), "running", { w: 4, h: 3 }), "running", "C:/a");
+  const once = duplicateEntry(start, "running");
+  const index = once.findIndex((entry) => entry.uid === "running");
   const copy = once[index + 1];
-  assert.equal(copy.id, "results");
-  assert.notEqual(copy.uid, "results");
-  assert.equal(copy.preferred, "large");
-  assert.equal(copy.view, "share");
+  assert.equal(copy.kind, "running");
+  assert.notEqual(copy.uid, "running");
+  assert.deepEqual([copy.w, copy.h], [4, 3]);
   assert.deepEqual(copy.settings, { project: "C:/a" });
   copy.settings!.project = "C:/changed";
   assert.equal(once[index].settings?.project, "C:/a", "the copy's settings are its own");
   let many = start;
-  for (let step = 0; step < 5; step++) many = duplicateEntry(many, "results");
-  assert.equal(many.filter((entry) => entry.id === "results").length, MAX_COPIES);
-  assert.equal(cannotAdd(many, "results"), "copies");
-  assert.equal(cannotAdd(defaultEntries(), "notes"), "full");
-  assert.deepEqual(duplicateEntry(defaultEntries(), "notes"), defaultEntries(), "a full Home does not grow");
-  assert.equal(addEntry(many, "results").length, many.length, "adding past the copy limit does nothing");
+  for (let step = 0; step < 5; step++) many = duplicateEntry(many, "running");
+  assert.equal(many.filter((entry) => entry.kind === "running").length, MAX_COPIES);
+  assert.equal(cannotAdd(many, "running"), "copies");
+  assert.equal(addEntry(many, "running").length, many.length, "adding past the copy limit does nothing");
+  assert.equal(cannotAdd([...defaultEntries(), ...entriesFor([{ id: "news", size: { w: 1, h: 1 } }, { id: "note", size: { w: 1, h: 1 } }, { id: "pinned", size: { w: 1, h: 1 } }])], "activity"), "full");
 });
 
-test("each copy is changed and removed on its own", () => {
-  const two = duplicateEntry(defaultEntries().slice(0, 3), "results");
-  const copy = two.find((entry) => entry.id === "results" && entry.uid !== "results")!;
-  const viewed = setEntryView(two, copy.uid, "share");
-  assert.equal(viewed.find((entry) => entry.uid === "results")?.view, undefined);
-  assert.equal(viewed.find((entry) => entry.uid === copy.uid)?.view, "share");
-  const narrowed = setEntryProject(viewed, copy.uid, "C:/b");
+test("each copy is changed and removed on its own; kinds without a project ignore one", () => {
+  const two = duplicateEntry(defaultEntries().slice(0, 3), "running");
+  const copy = two.find((entry) => entry.kind === "running" && entry.uid !== "running")!;
+  const narrowed = setEntryProject(two, copy.uid, "C:/b");
   assert.deepEqual(narrowed.find((entry) => entry.uid === copy.uid)?.settings, { project: "C:/b" });
+  assert.equal(narrowed.find((entry) => entry.uid === "running")?.settings, undefined);
   assert.equal(setEntryProject(narrowed, copy.uid, "").find((entry) => entry.uid === copy.uid)?.settings, undefined);
-  assert.deepEqual(setEntryProject(two, "approvals", "C:/b"), two, "kinds without a project ignore it");
+  assert.deepEqual(setEntryProject(two, "approvals", "C:/b"), two);
   const { entries, removed } = removeEntry(narrowed, copy.uid);
   assert.deepEqual(kinds(entries), kinds(defaultEntries().slice(0, 3)));
   assert.deepEqual(restoreEntry(entries, removed!), narrowed);
-});
-
-test("a chosen view is saved only when it is not the first, and unknown views are dropped", () => {
-  const entries = defaultEntries();
-  const charted = setEntryView(entries, "results", "share");
-  assert.equal(charted.find((entry) => entry.id === "results")?.view, "share");
-  assert.equal(setEntryView(charted, "results", "list").find((entry) => entry.id === "results")?.view, undefined);
-  assert.deepEqual(setEntryView(entries, "notes", "share"), entries);
-  const raw = JSON.stringify({ version: 1, items: [{ id: "results", preferred: "medium", view: "share" }, { id: "github", preferred: "medium", view: "nope" }, { id: "notes", preferred: "medium", view: "share" }] });
-  assert.deepEqual(parseEntries(raw), [{ uid: "results", id: "results", preferred: "medium", view: "share" }, { uid: "github", id: "github", preferred: "medium" }, { uid: "notes", id: "notes", preferred: "medium" }]);
-  assert.equal(parseEntries(serializeEntries(charted))?.find((entry) => entry.id === "results")?.view, "share");
 });
 
 test("new uids never repeat one in use", () => {
   const entries = defaultEntries();
   let calls = 0;
   const stuck = () => (calls++ < 2 ? 0 : 0.5);
-  const taken = [...entries, { uid: newUid("notes", entries, () => 0), id: "notes" as const, preferred: "medium" as const }];
-  const uid = newUid("notes", taken, stuck);
+  const taken: HomeEntry[] = [...entries, { uid: newUid("todos", entries, () => 0), kind: "todos", w: 2, h: 1 }];
+  const uid = newUid("todos", taken, stuck);
   assert.ok(!taken.some((entry) => entry.uid === uid));
-  assert.match(uid, /^notes-/);
-});
-
-test("the run timeline can be narrowed to one project like the other run widgets", () => {
-  const entries = entriesFor(["timeline"]);
-  assert.deepEqual(setEntryProject(entries, "timeline", "C:/b")[0].settings, { project: "C:/b" });
-  assert.deepEqual(parseEntries(serializeEntries(setEntryProject(entries, "timeline", "C:/b")))?.[0].settings, { project: "C:/b" });
+  assert.match(uid, /^todos-/);
 });

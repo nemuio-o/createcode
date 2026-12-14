@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gridColumns, gridRows, layoutGrid, lightRows, MAX_WIDGETS, rowTracks, shelfWidths, type GridItem, type GridLayout } from "./gridLayout";
-import { DEFAULT_ORDER, WIDGET_KINDS, widgetKind } from "./widgetKinds";
+import { clampCells, gridColumns, gridRows, layoutGrid, MAX_WIDGETS, packCells, type GridItem, type GridLayout } from "./gridLayout";
+import { DEFAULT_HOME, WIDGET_KINDS, widgetKind } from "./widgetKinds";
 
-const defaults: GridItem[] = DEFAULT_ORDER.map((id) => { const kind = widgetKind(id)!; return { id, preferred: kind.preferred, cells: kind.cells }; });
+const item = (id: string, w: number, h: number, min = { w: 1, h: 1 }, max = { w: 6, h: 4 }): GridItem => ({ id, size: { w, h }, min, max });
+const defaults: GridItem[] = DEFAULT_HOME.map((seed) => { const kind = widgetKind(seed.id)!; return { id: seed.id, size: seed.size, min: kind.min, max: kind.max }; });
+
+const boardWidth = (columns: number) => columns * 120 + (columns - 1) * 12;
+const boardHeight = (rows: number) => rows * 96 + (rows - 1) * 12;
 
 function assertSound(layout: GridLayout, items: readonly GridItem[]) {
   const seen = new Set<string>();
@@ -17,107 +21,93 @@ function assertSound(layout: GridLayout, items: readonly GridItem[]) {
     seen.add(p.id);
   }
   for (const id of layout.overflow) { assert.ok(!seen.has(id)); seen.add(id); }
-  assert.deepEqual([...seen].sort(), items.slice(0, MAX_WIDGETS).map((item) => item.id).sort(), "every widget is either placed or in the more row");
-
   const order = [...layout.placements.map((p) => p.id), ...layout.overflow];
-  assert.deepEqual(order, items.slice(0, MAX_WIDGETS).map((item) => item.id));
+  assert.deepEqual(order, items.slice(0, MAX_WIDGETS).map((entry) => entry.id), "saved order: placed first, then the more row");
 }
 
 test("columns and rows follow the minimum cell of 120 x 96 with a 12px gap, at most 12 columns", () => {
   assert.equal(gridColumns(119), 1);
-  assert.equal(gridColumns(252), 2);
+  assert.equal(gridColumns(boardWidth(8)), 8);
   assert.equal(gridColumns(5000), 12);
   assert.equal(gridRows(96), 1);
-  assert.equal(gridRows(204), 2);
-  assert.equal(gridRows(50), 0);
+  assert.equal(gridRows(boardHeight(5)), 5);
+  assert.equal(gridRows(0), 0);
 });
 
-test("a wide, tall board shows all nine defaults, grows some into the spare room, and leaves no holes", () => {
-  const layout = layoutGrid(defaults, 1600, 900);
+test("the default nine pack exactly into 8 columns x 5 rows, as in the catalog", () => {
+  const layout = layoutGrid(defaults, boardWidth(8), boardHeight(5));
   assertSound(layout, defaults);
-  assert.equal(layout.overflow.length, 0);
-  assert.ok(layout.placements.some((p) => p.size === "large"), "spare room grows widgets");
+  assert.equal(layout.columns, 8);
+  assert.equal(layout.rows, 5);
+  assert.deepEqual(layout.overflow, []);
+  const at = Object.fromEntries(layout.placements.map((p) => [p.id, [p.column, p.row, p.columns, p.rows]]));
+  assert.deepEqual(at, {
+    approvals: [0, 0, 3, 2], "decision-wait": [3, 0, 2, 2], running: [5, 0, 3, 2],
+    resume: [0, 2, 3, 2], "needs-check": [3, 2, 3, 2], projects: [6, 2, 2, 3],
+    "uncommitted-files": [0, 4, 2, 1], todos: [2, 4, 2, 1], "failing-checks": [4, 4, 2, 1],
+  });
   const cells = layout.placements.reduce((sum, p) => sum + p.columns * p.rows, 0);
-  assert.equal(cells, layout.columns * layout.rows, "shelves fill the board with no holes");
+  assert.equal(cells, 40, "every cell is used");
 });
 
-test("a low board (FHD quarter) keeps every answer: small first, the rest in the more row", () => {
-  const layout = layoutGrid(defaults, 760, 380);
+test("a wider board keeps order and sizes and leaves the spare columns empty on the right", () => {
+  const layout = layoutGrid(defaults, boardWidth(10), boardHeight(5));
   assertSound(layout, defaults);
-  assert.ok(layout.placements.every((p) => p.size === "small"), "all placed widgets are lowered to small before any is moved");
-  assert.ok(layout.overflow.length > 0);
-  assert.equal(layout.overflow.at(-1), "notes", "widgets leave from the back of the order");
-});
-
-test("a phone-sized board uses 100px cells, so it has three columns at 358 wide", () => {
-  const layout = layoutGrid(defaults, 358, 640);
-  assertSound(layout, defaults);
-  assert.equal(layout.columns, 3);
-  assert.ok(layout.placements.length >= 4);
-});
-
-test("sizes are lowered from the back first", () => {
-  const layout = layoutGrid(defaults, 1000, 560);
-  assertSound(layout, defaults);
-  const sizes = layout.placements.map((p) => p.size);
-  const firstSmall = sizes.indexOf("small");
-  if (firstSmall >= 0) assert.ok(sizes.slice(firstSmall).every((size) => size === "small"), "once a widget is small, those after it are small too");
-});
-
-test("a widget wider than the board is clamped to the board", () => {
-  const items: GridItem[] = [{ id: "approvals", preferred: "large", cells: widgetKind("approvals")!.cells }];
-  const layout = layoutGrid(items, 380, 600);
-  assertSound(layout, items);
-  assert.ok(layout.placements[0].columns <= layout.columns);
-});
-
-test("never more than nine widgets, and a board with no room moves all to the more row", () => {
-  const all: GridItem[] = WIDGET_KINDS.map((kind) => ({ id: kind.id, preferred: kind.preferred, cells: kind.cells }));
-  const layout = layoutGrid(all, 1600, 900);
-  assert.equal(layout.placements.length + layout.overflow.length, MAX_WIDGETS);
-  const none = layoutGrid(defaults, 800, 40);
-  assert.equal(none.placements.length, 0);
-  assert.equal(none.overflow.length, 9);
-});
-
-test("the same input always gives the same layout", () => {
-  assert.deepEqual(layoutGrid(defaults, 1200, 700), layoutGrid(defaults, 1200, 700));
-});
-
-test("on a phone-sized board small widgets take one column, so two answers sit side by side", () => {
-
-  assert.equal(gridColumns(251), 2);
-  assert.equal(gridColumns(500), 3);
-  const layout = layoutGrid(defaults, 251, 694);
-  assert.equal(layout.columns, 2);
-  assertSound(layout, defaults);
-  assert.ok(layout.placements.some((p) => p.size === "small" && p.columns === 1 && p.column === 1), "a small widget sits in the second column");
-
-  const wide = layoutGrid(defaults, 1012, 560);
-  assert.ok(wide.placements.every((p) => p.size !== "small" || p.columns >= 2));
-});
-
-test("a shelf splits on the column lines of the shelves above when it can", () => {
-  assert.deepEqual(shelfWidths([4, 4], 12, new Set([6])), [6, 6], "the split moves onto the line above");
-  assert.deepEqual(shelfWidths([4, 4, 2], 12, new Set([5, 9])), [5, 4, 3], "each split takes the nearest line in reach");
-  assert.deepEqual(shelfWidths([4, 4], 12, new Set()), [6, 6], "no line: spare columns go from the front");
-  assert.deepEqual(shelfWidths([8, 2], 12, new Set([6])), [9, 3], "a line the first item cannot reach falls back to spreading");
-});
-
-test("every split on the default board lies on a line a shelf above uses, when one was in reach", () => {
-  for (const [width, height] of [[2512, 1300], [1872, 940], [1232, 940]]) {
-    const layout = layoutGrid(defaults, width, height);
-    assertSound(layout, defaults);
+  assert.equal(layout.columns, 10);
+  for (const p of layout.placements) {
+    const seed = DEFAULT_HOME.find((entry) => entry.id === p.id)!;
+    assert.deepEqual([p.columns, p.rows], [seed.size.w, seed.size.h], `${p.id} is not stretched`);
   }
 });
 
-test("rows holding only light widgets take a smaller share, never less than their content", () => {
-  const placements = [
-    { id: "a", size: "medium" as const, column: 0, row: 0, columns: 6, rows: 2 },
-    { id: "b", size: "medium" as const, column: 0, row: 2, columns: 3, rows: 2 },
-    { id: "c", size: "medium" as const, column: 3, row: 2, columns: 3, rows: 2 },
-  ];
-  assert.deepEqual(lightRows(placements, 4, new Set(["a", "b"])), [true, true, false, false]);
-  assert.equal(rowTracks([true, false]), "minmax(min-content, 0.5fr) minmax(0, 1fr)");
+test("dense first-fit puts a later small item into an earlier hole", () => {
+  const placements = packCells([{ id: "a", size: { w: 2, h: 2 } }, { id: "b", size: { w: 3, h: 1 } }, { id: "c", size: { w: 1, h: 1 } }], 4, 3)!;
+  assert.deepEqual(placements.map((p) => [p.id, p.column, p.row]), [["a", 0, 0], ["b", 0, 2], ["c", 2, 0]]);
+  assert.equal(packCells([{ id: "a", size: { w: 2, h: 4 } }], 4, 3), null);
 });
 
+test("when items do not fit, the last ones shrink toward their minimum (height first), then the last moves to the more row", () => {
+  const items = [item("a", 4, 2), item("b", 4, 2, { w: 2, h: 1 })];
+  const shrunk = layoutGrid(items, boardWidth(4), boardHeight(3));
+  assertSound(shrunk, items);
+  assert.deepEqual(shrunk.overflow, []);
+  assert.deepEqual(shrunk.placements.map((p) => [p.id, p.columns, p.rows]), [["a", 4, 2], ["b", 4, 1]], "b loses a row before any width");
+
+  const tight = [item("a", 4, 3, { w: 4, h: 2 }), item("b", 2, 2, { w: 2, h: 2 })];
+  const moved = layoutGrid(tight, boardWidth(4), boardHeight(3));
+  assertSound(moved, tight);
+  assert.deepEqual(moved.overflow, ["b"]);
+  assert.deepEqual(moved.placements.map((p) => [p.id, p.columns, p.rows]), [["a", 4, 2]], "with a more row the board loses a row, so a shrinks to fit");
+});
+
+test("widths are clamped to the board's columns and to the kind's maximum", () => {
+  const layout = layoutGrid([item("wide", 6, 1), item("big", 9, 9)], boardWidth(4), boardHeight(4));
+  assert.deepEqual(layout.placements.map((p) => [p.id, p.columns, p.rows]), [["wide", 4, 1], ["big", 4, 3]]);
+  assert.deepEqual(clampCells({ w: 0, h: 9 }, { w: 2, h: 1 }, { w: 4, h: 2 }), { w: 2, h: 2 });
+  assert.deepEqual(clampCells({ w: 5, h: 1 }, { w: 2, h: 1 }, { w: 6, h: 2 }, 3), { w: 3, h: 1 });
+});
+
+test("on a phone-width board the defaults stay sound and every widget fits the narrow columns", () => {
+  const width = 375;
+  assert.equal(gridColumns(width), 3);
+  const layout = layoutGrid(defaults, width, 640);
+  assertSound(layout, defaults);
+  for (const p of layout.placements) assert.ok(p.columns <= 3);
+  assert.ok(layout.placements.length >= 1);
+});
+
+test("at most 12 widgets are laid out, and a zero-height board sends them all to the more row", () => {
+  const many = Array.from({ length: 14 }, (_, index) => item(`w${index}`, 1, 1));
+  const layout = layoutGrid(many, boardWidth(12), boardHeight(5));
+  assert.equal(layout.placements.length + layout.overflow.length, MAX_WIDGETS);
+  const empty = layoutGrid(defaults, boardWidth(8), 0);
+  assert.equal(empty.placements.length, 0);
+  assert.deepEqual(empty.overflow, defaults.map((entry) => entry.id));
+});
+
+test("every kind's default size lies within its min and max", () => {
+  for (const kind of WIDGET_KINDS) {
+    assert.ok(kind.min.w <= kind.size.w && kind.size.w <= kind.max.w && kind.min.h <= kind.size.h && kind.size.h <= kind.max.h, kind.id);
+  }
+  assert.equal(WIDGET_KINDS.length, 30);
+});

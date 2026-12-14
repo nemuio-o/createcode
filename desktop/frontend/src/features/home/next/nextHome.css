@@ -253,29 +253,34 @@
 .nh-edit-why { font-size: var(--cc-type-md); }
 .nh-home[data-editing] .nh-cell { cursor: grab; }
 .nh-home[data-editing] .nh-widget { border-style: dashed; }
-.nh-cell[data-dragging] { opacity: 0.5; }
-.nh-cell[data-resizing] .nh-widget { border-color: var(--cc-accent); border-style: solid; }
-.nh-resize {
+/* Corner handles sit just inside each corner, so two neighbours never share one spot in the gap. */
+.nh-corner {
   position: absolute;
-  right: var(--cc-space-4);
-  bottom: var(--cc-space-4);
   z-index: 5;
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   min-height: 0;
   padding: 0;
   border: 1px solid var(--cc-border-control);
   border-radius: var(--cc-radius-md);
   background: var(--cc-surface);
-  color: var(--cc-muted);
-  cursor: nwse-resize;
   touch-action: none;
 }
-/* One-row cards: the corner handle sits beside the edit buttons, so the strip leaves room for it. */
-.nh-widget[data-h="1"] .nh-edit-strip { padding-inline-end: calc(var(--cc-space-32) + var(--cc-space-4)); }
-.nh-resize:hover, .nh-resize:focus-visible { border-color: var(--cc-accent); color: var(--cc-accent); }
+.nh-corner::after { content: ""; position: absolute; inset: 0; margin: auto; width: 8px; height: 8px; border-radius: var(--cc-radius-xs); background: var(--cc-muted); }
+.nh-corner[data-corner="nw"] { top: var(--cc-space-2); left: var(--cc-space-2); cursor: nwse-resize; }
+.nh-corner[data-corner="ne"] { top: var(--cc-space-2); right: var(--cc-space-2); cursor: nesw-resize; }
+.nh-corner[data-corner="sw"] { bottom: var(--cc-space-2); left: var(--cc-space-2); cursor: nesw-resize; }
+.nh-corner[data-corner="se"] { right: var(--cc-space-2); bottom: var(--cc-space-2); cursor: nwse-resize; }
+.nh-corner:hover, .nh-corner:focus-visible { border-color: var(--cc-accent); }
+.nh-corner:hover::after, .nh-corner:focus-visible::after { background: var(--cc-accent); }
+.nh-home[data-editing] .nh-cell { touch-action: none; }
+/* Handles appear on the card under the pointer, the card with focus, and the card being changed, not on all at once. */
+.nh-corner { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+.nh-cell:hover > .nh-corner, .nh-cell:focus-within > .nh-corner, .nh-cell[data-moving] > .nh-corner { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .nh-corner { transition: none; } }
+.nh-cell[data-moving] { z-index: 4; }
+.nh-cell[data-moving] .nh-widget { border-color: var(--cc-accent); border-style: solid; box-shadow: var(--cc-shadow); }
+.nh-move { cursor: grab; touch-action: none; }
 .nh-add-panel {
   position: absolute;
   right: 0;

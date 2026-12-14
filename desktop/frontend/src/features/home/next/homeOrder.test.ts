@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_WIDGETS } from "./gridLayout";
-import { addEntry, cannotAdd, defaultEntries, duplicateEntry, entriesFor, MAX_COPIES, migrateKind, moveEntry, newUid, parseEntries, projectEntries, removeEntry, resizeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
+import { addEntry, cannotAdd, defaultEntries, duplicateEntry, entriesFor, MAX_COPIES, migrateKind, moveEntry, newUid, parseEntries, pinEntries, projectEntries, removeEntry, resizeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
 import { DEFAULT_HOME, widgetKind } from "./widgetKinds";
 
 const kinds = (entries: readonly HomeEntry[] | undefined) => entries?.map((entry) => entry.kind);
@@ -166,4 +166,28 @@ test("new uids never repeat one in use", () => {
   const uid = newUid("todos", taken, stuck);
   assert.ok(!taken.some((entry) => entry.uid === uid));
   assert.match(uid, /^todos-/);
+});
+
+test("cell positions are saved, read back and dropped when invalid", () => {
+  const raw = JSON.stringify({ version: 3, items: [
+    { uid: "approvals", kind: "approvals", w: 3, h: 2, x: 2, y: 1 },
+    { uid: "todos", kind: "todos", w: 2, h: 1, x: -1, y: 0 },
+    { uid: "note", kind: "note", w: 2, h: 1, x: 1.5, y: 0 },
+  ] });
+  const entries = parseEntries(raw)!;
+  assert.deepEqual(entries.map((entry) => [entry.uid, entry.x, entry.y]), [["approvals", 2, 1], ["todos", undefined, undefined], ["note", undefined, undefined]]);
+  assert.deepEqual(parseEntries(serializeEntries(entries)), entries);
+});
+
+test("pinEntries saves every placed widget's cell and size, and unpins the ones not placed", () => {
+  const entries: HomeEntry[] = [{ uid: "approvals", kind: "approvals", w: 3, h: 2 }, { uid: "todos", kind: "todos", w: 2, h: 1, x: 5, y: 4 }];
+  const pinned = pinEntries(entries, [{ id: "approvals", column: 1, row: 2, columns: 4, rows: 2 }]);
+  assert.deepEqual(pinned, [{ uid: "approvals", kind: "approvals", w: 4, h: 2, x: 1, y: 2 }, { uid: "todos", kind: "todos", w: 2, h: 1 }]);
+});
+
+test("a duplicate is not pinned on top of its original", () => {
+  const entries: HomeEntry[] = [{ uid: "todos", kind: "todos", w: 2, h: 1, x: 3, y: 2 }];
+  const copy = duplicateEntry(entries, "todos")[1];
+  assert.equal(copy.x, undefined);
+  assert.equal(copy.y, undefined);
 });

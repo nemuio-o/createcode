@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Copy, MoveDiagonal2, X } from "lucide-react";
+import { Copy, Move, X } from "lucide-react";
 import { useI18n } from "../../../i18n";
 import { useFeeds, type Feeds } from "./feeds";
 import { migrateOldLayout, oldLayoutKey } from "./migrateOldHome";
 import { projectKey, uniqueByFolder, useGitSummaries, type GitSummary } from "./gitSummary";
 import { useGithubSummaries, type GithubSummary } from "./githubSummary";
-import { GRID_GAP, gridColumns, layoutGrid, MAX_WIDGETS, type Cells, type GridItem } from "./gridLayout";
-import { addEntry, cannotAdd, defaultEntries, duplicateEntry, entryCells, homeOrderKey, MAX_COPIES, moveEntry, parseEntries, PROJECT_KINDS, projectEntries, removeEntry, resizeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
+import { GRID_GAP, gridColumns, layoutGrid, MAX_WIDGETS, type Cells, type GridItem, type GridLayout } from "./gridLayout";
+import { addEntry, cannotAdd, defaultEntries, duplicateEntry, entryCells, homeOrderKey, MAX_COPIES, parseEntries, pinEntries, PROJECT_KINDS, projectEntries, removeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
 import WidgetFrame from "./WidgetFrame";
 import { HomeMenu } from "./HomeMenu";
+import { CORNERS, transformRect, type Corner, type Mode, type Rect, type Spot } from "./editGeometry";
 import { clampToKind, FAMILIES, WIDGET_KINDS, widgetKind, type WidgetKind, type WidgetKindId } from "./widgetKinds";
 import type { NextHomeActions, NextHomeData, Translate, WidgetView } from "./widgetTypes";
 import { changesProjectFor, feedContextFor, folderName } from "./widgetUtils";
@@ -94,12 +95,12 @@ const kindText = (text: { en: string; ja: string }, language: string) => languag
 
 type ProjectChoice = { value: string; projects: readonly { path: string; name: string }[]; onChange: (path: string) => void };
 
-function EditStrip({ name, index, count, onMove, onRemove, duplicateBlocked, onDuplicate, project, t }: { name: string; index: number; count: number; onMove: (to: number) => void; onRemove: () => void; duplicateBlocked?: { text: string; shown: boolean }; onDuplicate: () => void; project?: ProjectChoice; t: Translate }) {
+function EditStrip({ name, at, onMoveKey, onMoveStart, onRemove, duplicateBlocked, onDuplicate, project, t }: { name: string; at: Spot; onMoveKey: (event: ReactKeyboardEvent<HTMLButtonElement>) => void; onMoveStart: (event: ReactPointerEvent<HTMLButtonElement>) => void; onRemove: () => void; duplicateBlocked?: { text: string; shown: boolean }; onDuplicate: () => void; project?: ProjectChoice; t: Translate }) {
   return <div className="nh-edit-strip">
-    <div className="nh-edit-group">
-      <button type="button" className="secondary nh-edit-icon" disabled={index === 0} aria-label={t(`Move ${name} earlier`, `${name}を前へ`)} title={t("Earlier", "前へ")} onClick={() => onMove(index - 1)}><ChevronLeft size={14} aria-hidden="true" /></button>
-      <button type="button" className="secondary nh-edit-icon" disabled={index === count - 1} aria-label={t(`Move ${name} later`, `${name}を後へ`)} title={t("Later", "後へ")} onClick={() => onMove(index + 1)}><ChevronRight size={14} aria-hidden="true" /></button>
-    </div>
+    <button type="button" className="secondary nh-edit-icon nh-move" data-gesture="move"
+      aria-label={t(`Move ${name}, column ${at.x + 1}, row ${at.y + 1}`, `${name}を動かす（${at.x + 1} 列目・${at.y + 1} 行目）`)}
+      title={t("Drag, or use the arrow keys, to move", "ドラッグか矢印キーで動かします")}
+      onKeyDown={onMoveKey} onPointerDown={onMoveStart}><Move size={14} aria-hidden="true" /></button>
     {project && <label className="nh-edit-group nh-edit-project"><span>{t("Project", "プロジェクト")}</span>
       <select value={project.value} aria-label={t(`Project ${name} shows`, `${name}が見るプロジェクト`)} onChange={(event) => project.onChange(event.target.value)}>
         <option value="">{t("Home default", "Home の既定")}</option>
@@ -111,51 +112,12 @@ function EditStrip({ name, index, count, onMove, onRemove, duplicateBlocked, onD
   </div>;
 }
 
-type DragStart = { x: number; y: number; w: number; h: number; pitchX: number; pitchY: number; pointer: number };
+const CORNER_NAMES: Record<Corner, [string, string]> = { nw: ["top-left", "左上"], ne: ["top-right", "右上"], sw: ["bottom-left", "左下"], se: ["bottom-right", "右下"] };
+const ARROWS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+/** Pointer travel (px) before a press on a card turns into a move. */
+const MOVE_SLOP = 4;
 
-/** Bottom-right handle: pointer drag snaps to whole cells; arrow keys change width / height by one cell. */
-function ResizeGrabber({ name, shown, kind, columns, onPreview, onCommit, onCancel, onStep, t }: {
-  name: string; shown: Cells; kind: WidgetKind; columns: number;
-  onPreview: (cells: Cells) => void; onCommit: () => void; onCancel: () => void; onStep: (cells: Cells) => void; t: Translate;
-}) {
-  const start = useRef<DragStart | null>(null);
-  const down = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const cell = event.currentTarget.closest<HTMLElement>(".nh-cell");
-    const rect = cell?.getBoundingClientRect();
-    if (!rect) return;
-    start.current = { x: event.clientX, y: event.clientY, w: shown.w, h: shown.h, pitchX: (rect.width + GRID_GAP) / Math.max(1, shown.w), pitchY: (rect.height + GRID_GAP) / Math.max(1, shown.h), pointer: event.pointerId };
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch {  }
-    onPreview(shown);
-  };
-  const move = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const from = start.current;
-    if (!from || from.pointer !== event.pointerId) return;
-    onPreview(clampToKind(kind, { w: from.w + Math.round((event.clientX - from.x) / from.pitchX), h: from.h + Math.round((event.clientY - from.y) / from.pitchY) }, columns));
-  };
-  const up = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (!start.current || start.current.pointer !== event.pointerId) return;
-    start.current = null;
-    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch {  }
-    onCommit();
-  };
-  const cancel = () => { if (start.current) { start.current = null; onCancel(); } };
-  const key = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === "Escape" && start.current) { event.preventDefault(); cancel(); return; }
-    const step = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    onStep(clampToKind(kind, { w: shown.w + step[0], h: shown.h + step[1] }, columns));
-  };
-  return <button type="button" className="nh-resize" draggable={false}
-    aria-label={t(`Resize ${name}, ${shown.w} by ${shown.h}`, `${name}の大きさ ${shown.w}×${shown.h}`)}
-    title={t("Drag, or use the arrow keys, to resize", "ドラッグか矢印キーで大きさを変えます")}
-    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onLostPointerCapture={cancel} onKeyDown={key}>
-    <MoveDiagonal2 size={14} aria-hidden="true" />
-  </button>;
-}
+type Gesture = { uid: string; mode: Mode; from: Rect; startX: number; startY: number; pitchX: number; pitchY: number; pointer: number; live: boolean };
 
 function Gallery({ entries, name, preview, onAdd, onClose, t, language }: { entries: readonly HomeEntry[]; name: (entry: HomeEntry) => string; preview: (kind: WidgetKind) => WidgetView; onAdd: (id: WidgetKindId, replace?: string) => void; onClose: () => void; t: Translate; language: string }) {
   const full = entries.length >= MAX_WIDGETS;
@@ -234,7 +196,7 @@ function scopedData(data: NextHomeInput, path: string): NextHomeInput {
   };
 }
 
-type Preview = { uid: string; w: number; h: number };
+type Preview = { uid: string } & Rect;
 
 export default function NextHome({ serverURL, data: allData, actions, top, firstRun, scope, header }: NextHomeProps) {
   const base = scope ? scopedData(allData, scope.path) : allData;
@@ -250,13 +212,20 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   const [adding, setAdding] = useState(false);
   const [undo, setUndo] = useState<{ entry: HomeEntry; index: number } | null>(null);
   const [resetFrom, setResetFrom] = useState<HomeEntry[] | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [resize, setResize] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const gesture = useRef<Gesture | null>(null);
   const [announcement, setAnnouncement] = useState("");
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
   useEffect(() => { if (!undo) return; const timer = window.setTimeout(() => setUndo(null), UNDO_MS); return () => window.clearTimeout(timer); }, [undo]);
   useEffect(() => { if (!resetFrom) return; const timer = window.setTimeout(() => setResetFrom(null), UNDO_MS); return () => window.clearTimeout(timer); }, [resetFrom]);
-  useEffect(() => { if (!editing) setResize(null); }, [editing]);
+  useEffect(() => { if (!editing) { setPreview(null); gesture.current = null; } }, [editing]);
+  // Escape drops a move or resize in progress; the widget stays where it was.
+  useEffect(() => {
+    if (!preview) return;
+    const cancel = (event: KeyboardEvent) => { if (event.key === "Escape") { gesture.current = null; setPreview(null); } };
+    document.addEventListener("keydown", cancel);
+    return () => document.removeEventListener("keydown", cancel);
+  }, [preview]);
 
   const server = serverURL.replace(/\/+$/, "");
   /** The project an entry chose for itself ("" = Home default). */
@@ -299,21 +268,27 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     chooseProject: !scope && PROJECT_KINDS.has(entry.kind) ? (path) => saveEntries(setEntryProject(entries, entry.uid, path)) : undefined,
   });
 
-  const sizeOf = (entry: HomeEntry): Cells => resize?.uid === entry.uid ? { w: resize.w, h: resize.h } : entryCells(entry);
+  const sizeOf = (entry: HomeEntry): Cells => preview?.uid === entry.uid ? { w: preview.w, h: preview.h } : entryCells(entry);
+  const spotOf = (entry: HomeEntry): Spot | undefined => preview?.uid === entry.uid ? { x: preview.x, y: preview.y } : entry.x !== undefined && entry.y !== undefined ? { x: entry.x, y: entry.y } : undefined;
   const boardColumns = gridColumns(board.width);
   // On a one-column board, kinds that forbid a 1-column tall shape stay one row high.
   const items: GridItem[] = entries.flatMap((entry) => {
     const kind = widgetKind(entry.kind);
     if (!kind) return [];
     const max = kind.noNarrowTall && boardColumns === 1 ? { w: kind.max.w, h: 1 } : kind.max;
-    return [{ id: entry.uid, size: sizeOf(entry), min: kind.min, max }];
+    return [{ id: entry.uid, size: sizeOf(entry), min: kind.min, max, at: spotOf(entry) }];
   });
-  const layout = layoutGrid(items, board.width, board.height);
-  /** True when this widget would be placed at exactly these cells (not shrunk, not moved to "More widgets"). */
-  const fitsAt = (uid: string, cells: Cells) => {
-    const trial = items.map((item) => item.id === uid ? { ...item, size: cells } : item);
-    const placed = layoutGrid(trial, board.width, board.height).placements.find((placement) => placement.id === uid);
-    return !!placed && placed.columns === cells.w && placed.rows === cells.h;
+  const layout = layoutGrid(items, board.width, board.height, preview?.uid);
+  /** The board with this widget at exactly `rect`, or null when it cannot sit there (others still have to fit). */
+  const trialAt = (uid: string, rect: Rect): GridLayout | null => {
+    const trial = items.map((item) => item.id === uid ? { ...item, size: { w: rect.w, h: rect.h }, at: { x: rect.x, y: rect.y } } : item);
+    const next = layoutGrid(trial, board.width, board.height, uid);
+    const placed = next.placements.find((placement) => placement.id === uid);
+    const exact = !!placed && placed.column === rect.x && placed.row === rect.y && placed.columns === rect.w && placed.rows === rect.h;
+    // Others may move into freed space, but never shrink or drop into "More widgets" because of this change.
+    const othersKeepSize = layout.placements.every((before) => before.id === uid
+      || next.placements.some((after) => after.id === before.id && after.columns === before.columns && after.rows === before.rows));
+    return exact && othersKeepSize ? next : null;
   };
   const kindName = (id: WidgetKindId) => kindText(widgetKind(id)!.name, language);
   const byUid = (uid: string) => entries.find((entry) => entry.uid === uid);
@@ -328,20 +303,77 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   const viewOf = (entry: HomeEntry, cells: Cells) => widgetView(entry.kind, { cells, data: dataFor(ownProject(entry), feeds), actions: actionsFor(entry), t, language });
   const gridStyle = { "--nh-columns": layout.columns, "--nh-rows": layout.rows } as CSSProperties;
 
-  const move = (uid: string, to: number) => {
-    const from = entries.findIndex((entry) => entry.uid === uid);
-    if (from < 0) return;
-    const next = moveEntry(entries, from, to);
-    saveEntries(next);
-    const at = next.findIndex((entry) => entry.uid === uid) + 1;
-    setAnnouncement(t(`${name(entries[from])} is now ${at} of ${next.length}.`, `${name(entries[from])}は ${next.length} 個中 ${at} 番目です。`));
+  const rectOf = (uid: string): Rect | undefined => {
+    const placed = layout.placements.find((placement) => placement.id === uid);
+    return placed && { x: placed.column, y: placed.row, w: placed.columns, h: placed.rows };
   };
-  const resizeTo = (entry: HomeEntry, cells: Cells) => {
-    const next = resizeEntry(entries, entry.uid, cells, layout.columns);
-    const after = next.find((item) => item.uid === entry.uid) ?? entry;
-    if (next.some((item, index) => item !== entries[index])) saveEntries(next);
-    setAnnouncement(t(`${name(entry)} is ${after.w} by ${after.h}.`, `${name(entry)}の大きさは ${after.w}×${after.h} です。`));
+  /** Saves the board as it is with this widget at `rect` (every placed widget keeps its cell). */
+  const place = (entry: HomeEntry, rect: Rect, mode: Mode) => {
+    const next = trialAt(entry.uid, rect);
+    if (!next) {
+      setAnnouncement(mode === "move"
+        ? t(`No room to move ${name(entry)} there.`, `${name(entry)}をそこへ動かす場所がありません。`)
+        : t(`No room to make ${name(entry)} ${rect.w} by ${rect.h}.`, `${name(entry)}を ${rect.w}×${rect.h} にする場所がありません。`));
+      return;
+    }
+    saveEntries(pinEntries(entries, next.placements));
+    setAnnouncement(mode === "move"
+      ? t(`${name(entry)} is at column ${rect.x + 1}, row ${rect.y + 1}.`, `${name(entry)}を ${rect.x + 1} 列目・${rect.y + 1} 行目に動かしました。`)
+      : t(`${name(entry)} is ${rect.w} by ${rect.h}.`, `${name(entry)}の大きさは ${rect.w}×${rect.h} です。`));
   };
+  const stepKey = (entry: HomeEntry, kind: WidgetKind, mode: Mode) => (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const arrow = ARROWS[event.key];
+    const from = rectOf(entry.uid);
+    if (!arrow || !from) return;
+    event.preventDefault();
+    const next = transformRect(mode, from, arrow[0], arrow[1], kind, layout.columns, layout.rows);
+    if (next.x === from.x && next.y === from.y && next.w === from.w && next.h === from.h) return;
+    place(entry, next, mode);
+  };
+  /** Starts a move (card or move handle) or a corner resize; nothing changes until the pointer travels. */
+  const begin = (uid: string, mode: Mode, event: ReactPointerEvent<HTMLElement>) => {
+    if (!editing || event.button !== 0) return;
+    const from = rectOf(uid);
+    const rect = ref.current?.getBoundingClientRect();
+    if (!from || !rect) return;
+    if (mode !== "move") { event.preventDefault(); event.stopPropagation(); }
+    gesture.current = {
+      uid, mode, from, startX: event.clientX, startY: event.clientY, pointer: event.pointerId, live: mode !== "move",
+      pitchX: (rect.width + GRID_GAP) / Math.max(1, layout.columns), pitchY: (rect.height + GRID_GAP) / Math.max(1, layout.rows),
+    };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch {  }
+  };
+  const track = (event: ReactPointerEvent<HTMLElement>) => {
+    const now = gesture.current;
+    if (!now || now.pointer !== event.pointerId) return;
+    const dxPx = event.clientX - now.startX, dyPx = event.clientY - now.startY;
+    if (!now.live) {
+      if (Math.hypot(dxPx, dyPx) < MOVE_SLOP) return;
+      now.live = true;
+    }
+    const entry = byUid(now.uid);
+    const kind = entry && widgetKind(entry.kind);
+    if (!kind) return;
+    const next = transformRect(now.mode, now.from, Math.round(dxPx / now.pitchX), Math.round(dyPx / now.pitchY), kind, layout.columns, layout.rows);
+    if (preview && preview.uid === now.uid && preview.x === next.x && preview.y === next.y && preview.w === next.w && preview.h === next.h) return;
+    if (trialAt(now.uid, next)) setPreview({ uid: now.uid, ...next });
+  };
+  const finish = (event: ReactPointerEvent<HTMLElement>) => {
+    const now = gesture.current;
+    if (!now || now.pointer !== event.pointerId) return;
+    gesture.current = null;
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch {  }
+    const entry = byUid(now.uid);
+    if (now.live && preview?.uid === now.uid && entry) {
+      setPreview(null);
+      place(entry, preview, now.mode);
+    } else setPreview(null);
+  };
+  const abandon = () => { if (gesture.current) { gesture.current = null; setPreview(null); } };
+  const pointerHandlers = (uid: string, mode: Mode) => ({
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => begin(uid, mode, event),
+    onPointerMove: track, onPointerUp: finish, onPointerCancel: abandon,
+  });
   const remove = (uid: string) => {
     const result = removeEntry(entries, uid);
     saveEntries(result.entries);
@@ -380,7 +412,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     {!scope && <MovedNotice key={serverURL} serverURL={serverURL} t={t} />}
     {editing && <div className="nh-edit-bar" role="toolbar" aria-label={t("Edit Home", "Home の編集")}>
       <strong>{t("Editing Home", "Home を編集中")}</strong>
-      <span className="nh-note">{t("Drag widgets to reorder; drag the corner handle to resize.", "ウィジェットをつかんで並べ替え、角のつまみで大きさを変えます。")}{entries.length >= MAX_WIDGETS && t(` Home is full (${MAX_WIDGETS}); remove one to add or duplicate.`, ` Home は ${MAX_WIDGETS} 個で満杯です。足す・複製するには 1 つ外します。`)}</span>
+      <span className="nh-note">{t("Drag a widget to move it; drag any corner to resize. Both snap to the grid.", "ウィジェットをつかんで動かし、4 つの角のどれかで大きさを変えます。どちらもマス目にそろいます。")}{entries.length >= MAX_WIDGETS && t(` Home is full (${MAX_WIDGETS}); remove one to add or duplicate.`, ` Home は ${MAX_WIDGETS} 個で満杯です。足す・複製するには 1 つ外します。`)}</span>
       <button type="button" className="secondary" onClick={() => setAdding((value) => !value)} aria-expanded={adding}>{t("Add widget", "ウィジェットを足す")}</button>
       <button type="button" onClick={() => { setEditing(false); setAdding(false); }}>{t("Done", "完了")}</button>
     </div>}
@@ -396,27 +428,27 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
         const view = viewOf(entry, cells);
         const own = ownProject(entry);
         const entryName = name(entry);
-        return <div key={uid} className="nh-cell" data-dragging={dragging === uid || undefined} data-resizing={resize?.uid === uid || undefined}
+        const cardHandlers = editing ? pointerHandlers(uid, "move") : {};
+        return <div key={uid} className="nh-cell" data-moving={preview?.uid === uid || undefined}
           data-under-menu={!editing && placement.row === 0 && placement.column + placement.columns === layout.columns || undefined}
           style={{ gridColumn: `${placement.column + 1} / span ${placement.columns}`, gridRow: `${placement.row + 1} / span ${placement.rows}` }}
-          draggable={editing && !resize || undefined}
-          onDragStart={editing ? (event) => { if (resize) { event.preventDefault(); return; } setDragging(uid); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", uid); } : undefined}
-          onDragEnd={editing ? () => setDragging(null) : undefined}
-          onDragOver={editing ? (event) => { if (dragging && dragging !== uid) event.preventDefault(); } : undefined}
-          onDrop={editing ? (event) => { event.preventDefault(); if (dragging && dragging !== uid) move(dragging, index); setDragging(null); } : undefined}>
+          {...cardHandlers}
+          onPointerDown={editing ? (event) => {
+            // Presses on controls inside the card stay with those controls.
+            if ((event.target as HTMLElement).closest("button, a, input, select, textarea, [contenteditable]")) return;
+            begin(uid, "move", event);
+          } : undefined}>
           <WidgetFrame id={uid} name={kindName(entry.kind)} icon={kind.icon} cells={cells} {...view} detail={view.detail ?? (own ? projectName(own) : undefined)}
-            edit={editing ? <EditStrip name={entryName} index={index} count={entries.length} onMove={(to) => move(uid, to)} onRemove={() => remove(uid)}
+            edit={editing ? <EditStrip name={entryName} at={{ x: placement.column, y: placement.row }}
+              onMoveKey={stepKey(entry, kind, "move")} onMoveStart={(event) => { event.stopPropagation(); begin(uid, "move", event); }}
+              onRemove={() => remove(uid)}
               duplicateBlocked={duplicateBlocked(entry)} onDuplicate={() => duplicate(uid)}
               project={!scope && PROJECT_KINDS.has(entry.kind) && projectChoices.length > 1 ? { value: own, projects: projectChoices, onChange: (path) => saveEntries(setEntryProject(entries, uid, path)) } : undefined}
               t={t} /> : undefined} />
-          {editing && <ResizeGrabber name={entryName} shown={cells} kind={kind} columns={layout.columns} t={t}
-            onPreview={(next) => { if (fitsAt(uid, next)) setResize((current) => current?.uid === uid && current.w === next.w && current.h === next.h ? current : { uid, ...next }); }}
-            onCommit={() => { const next = resize?.uid === uid ? { w: resize.w, h: resize.h } : cells; setResize(null); resizeTo(entry, next); }}
-            onCancel={() => setResize(null)}
-            onStep={(next) => {
-              if ((next.w <= cells.w && next.h <= cells.h) || fitsAt(uid, next)) resizeTo(entry, next);
-              else setAnnouncement(t(`No room to make ${entryName} ${next.w} by ${next.h}.`, `${entryName}を ${next.w}×${next.h} にする場所がありません。`));
-            }} />}
+          {editing && CORNERS.map((corner) => <button key={corner} type="button" className="nh-corner" data-corner={corner} draggable={false}
+            aria-label={t(`Resize ${entryName} from the ${CORNER_NAMES[corner][0]} corner, ${cells.w} by ${cells.h}`, `${entryName}の大きさを${CORNER_NAMES[corner][1]}の角で変える（${cells.w}×${cells.h}）`)}
+            title={t("Drag, or use the arrow keys, to resize", "ドラッグか矢印キーで大きさを変えます")}
+            {...pointerHandlers(uid, corner)} onKeyDown={stepKey(entry, kind, corner)} />)}
         </div>;
       })}
     </div>

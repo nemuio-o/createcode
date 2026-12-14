@@ -4,7 +4,8 @@ import { clampToKind, DEFAULT_HOME, isWidgetKindId, PROJECT_HOME, WIDGET_KINDS, 
 export type EntrySettings = { project?: string };
 
 /** One widget on Home. Only order and size are saved, never positions. */
-export type HomeEntry = { uid: string; kind: WidgetKindId; w: number; h: number; settings?: EntrySettings };
+/** x / y pin the widget to a cell (column, row); without them it fills the first free space. */
+export type HomeEntry = { uid: string; kind: WidgetKindId; w: number; h: number; x?: number; y?: number; settings?: EntrySettings };
 
 export const MAX_COPIES = 3;
 
@@ -84,7 +85,7 @@ export function migrateSize(kind: WidgetKindId, size: unknown): Cells {
   return clampToKind(meta, wanted);
 }
 
-type RawItem = { uid?: unknown; id?: unknown; kind?: unknown; preferred?: unknown; size?: unknown; view?: unknown; settings?: unknown; w?: unknown; h?: unknown } | null;
+type RawItem = { uid?: unknown; id?: unknown; kind?: unknown; preferred?: unknown; size?: unknown; view?: unknown; settings?: unknown; w?: unknown; h?: unknown; x?: unknown; y?: unknown } | null;
 
 export function parseEntries(raw: string | null): HomeEntry[] | undefined {
   if (raw === null) return undefined;
@@ -123,6 +124,8 @@ export function parseEntries(raw: string | null): HomeEntry[] | undefined {
     const uid = keepUid && savedUid ? savedUid : newUid(kind, entries);
     if (entries.some((entry) => entry.uid === uid)) continue;
     const entry: HomeEntry = { uid, kind, w: size.w, h: size.h };
+    const spot = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 64;
+    if (version === 3 && spot(item?.x) && spot(item?.y)) { entry.x = item!.x as number; entry.y = item!.y as number; }
     const settings = version === 1 ? undefined : cleanSettings(kind, item?.settings);
     if (settings) entry.settings = settings;
     entries.push(entry);
@@ -134,7 +137,7 @@ export function parseEntries(raw: string | null): HomeEntry[] | undefined {
 export function serializeEntries(entries: readonly HomeEntry[]) {
   return JSON.stringify({
     version: 3,
-    items: entries.map(({ uid, kind, w, h, settings }) => ({ uid, kind, w, h, ...(settings?.project ? { settings: { project: settings.project } } : {}) })),
+    items: entries.map(({ uid, kind, w, h, x, y, settings }) => ({ uid, kind, w, h, ...(x !== undefined && y !== undefined ? { x, y } : {}), ...(settings?.project ? { settings: { project: settings.project } } : {}) })),
   });
 }
 
@@ -153,6 +156,24 @@ export function resizeEntry(entries: readonly HomeEntry[], uid: string, cells: C
     if (entry.uid !== uid) return entry;
     const size = clampToKind(widgetKind(entry.kind)!, cells, columns);
     return size.w === entry.w && size.h === entry.h ? entry : { ...entry, w: size.w, h: size.h };
+  });
+}
+
+/**
+ * Saves where every placed widget now sits (cell and size), so the board keeps the arrangement the user made.
+ * Widgets that were not placed (in "More widgets") lose their pin and fill free space later.
+ */
+export function pinEntries(entries: readonly HomeEntry[], placements: readonly { id: string; column: number; row: number; columns: number; rows: number }[]): HomeEntry[] {
+  return entries.map((entry) => {
+    const at = placements.find((placement) => placement.id === entry.uid);
+    if (!at) {
+      if (entry.x === undefined && entry.y === undefined) return entry;
+      const { x: _x, y: _y, ...rest } = entry;
+      return rest;
+    }
+    const size = clampToKind(widgetKind(entry.kind)!, { w: at.columns, h: at.rows });
+    if (entry.x === at.column && entry.y === at.row && entry.w === size.w && entry.h === size.h) return entry;
+    return { ...entry, x: at.column, y: at.row, w: size.w, h: size.h };
   });
 }
 
@@ -184,7 +205,9 @@ export function duplicateEntry(entries: readonly HomeEntry[], uid: string): Home
   const index = entries.findIndex((entry) => entry.uid === uid);
   if (index < 0 || cannotAdd(entries, entries[index].kind)) return [...entries];
   const source = entries[index];
-  const copy: HomeEntry = { ...source, uid: newUid(source.kind, entries), ...(source.settings ? { settings: { ...source.settings } } : {}) };
+  const { x: _x, y: _y, ...unpinned } = source;
+  // The copy is not pinned: it takes the first free space instead of sitting on the original.
+  const copy: HomeEntry = { ...unpinned, uid: newUid(source.kind, entries), ...(source.settings ? { settings: { ...source.settings } } : {}) };
   const next = [...entries];
   next.splice(index + 1, 0, copy);
   return next;

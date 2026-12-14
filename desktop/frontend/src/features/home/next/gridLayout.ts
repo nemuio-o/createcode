@@ -1,6 +1,10 @@
 export type Cells = { w: number; h: number };
 
-export type GridItem = { id: string; size: Cells; min: Cells; max: Cells };
+/** A cell position: column x, row y (0-based). */
+export type Spot = { x: number; y: number };
+
+/** `at` pins the item to a cell when it fits there; items without one fill the free space. */
+export type GridItem = { id: string; size: Cells; min: Cells; max: Cells; at?: Spot };
 
 export type Placement = { id: string; column: number; row: number; columns: number; rows: number };
 
@@ -48,15 +52,30 @@ export function clampCells(size: Cells, min: Cells, max: Cells, columns = MAX_CO
   };
 }
 
-/** Dense first-fit: each item takes the first free top-left cell, scanning row by row. */
-export function packCells(items: readonly { id: string; size: Cells }[], columns: number, rows: number): Placement[] | null {
+/**
+ * Pinned items (with `at`) go to their own cell first, in order, when it is inside the board and free.
+ * Every other item (and a pinned one that cannot stay) takes the first free top-left cell, scanning row by row.
+ * Placements come back in the items' order.
+ */
+export function packCells(items: readonly { id: string; size: Cells; at?: Spot }[], columns: number, rows: number): Placement[] | null {
   const taken: boolean[][] = Array.from({ length: rows }, () => Array<boolean>(columns).fill(false));
   const free = (row: number, column: number, w: number, h: number) => {
+    if (row < 0 || column < 0 || row + h > rows || column + w > columns) return false;
     for (let r = row; r < row + h; r++) for (let c = column; c < column + w; c++) if (taken[r][c]) return false;
     return true;
   };
-  const placements: Placement[] = [];
+  const take = (id: string, row: number, column: number, w: number, h: number) => {
+    for (let r = row; r < row + h; r++) for (let c = column; c < column + w; c++) taken[r][c] = true;
+    placed.set(id, { id, column, row, columns: w, rows: h });
+  };
+  const placed = new Map<string, Placement>();
+  const loose: typeof items[number][] = [];
   for (const item of items) {
+    const { w, h } = item.size;
+    if (item.at && Number.isInteger(item.at.x) && Number.isInteger(item.at.y) && free(item.at.y, item.at.x, w, h)) take(item.id, item.at.y, item.at.x, w, h);
+    else loose.push(item);
+  }
+  for (const item of loose) {
     const { w, h } = item.size;
     let spot: [number, number] | null = null;
     for (let row = 0; row + h <= rows && !spot; row++) {
@@ -65,11 +84,9 @@ export function packCells(items: readonly { id: string; size: Cells }[], columns
       }
     }
     if (!spot) return null;
-    const [row, column] = spot;
-    for (let r = row; r < row + h; r++) for (let c = column; c < column + w; c++) taken[r][c] = true;
-    placements.push({ id: item.id, column, row, columns: w, rows: h });
+    take(item.id, spot[0], spot[1], w, h);
   }
-  return placements;
+  return items.map((item) => placed.get(item.id)!);
 }
 
 /** Shrinks the last item that still can: height first, then width. */
@@ -82,7 +99,8 @@ function shrinkOne(sizes: Cells[], items: readonly GridItem[], columns: number):
   return false;
 }
 
-export function layoutGrid(allItems: readonly GridItem[], width: number, height: number): GridLayout {
+/** `first` is placed before the other pinned items, so the widget being moved or resized wins its cells. */
+export function layoutGrid(allItems: readonly GridItem[], width: number, height: number, first?: string): GridLayout {
   const columns = gridColumns(width);
   const items = allItems.slice(0, MAX_WIDGETS);
   const rowsFor = (hasOverflow: boolean) => hasOverflow ? gridRows(height - OVERFLOW_ROW_HEIGHT - GRID_GAP) : gridRows(height);
@@ -91,10 +109,15 @@ export function layoutGrid(allItems: readonly GridItem[], width: number, height:
   for (;;) {
     const rows = rowsFor(overflow.length > 0);
     const sizes = shown.map((item) => clampCells(item.size, item.min, item.max, columns));
-    let placements = packCells(shown.map((item, index) => ({ id: item.id, size: sizes[index] })), columns, rows);
-    while (!placements && shrinkOne(sizes, shown, columns)) {
-      placements = packCells(shown.map((item, index) => ({ id: item.id, size: sizes[index] })), columns, rows);
-    }
+    const pack = () => {
+      const list = shown.map((item, index) => ({ id: item.id, size: sizes[index], at: item.at }));
+      const lead = first ? list.findIndex((item) => item.id === first) : -1;
+      const ordered = lead > 0 ? [list[lead], ...list.slice(0, lead), ...list.slice(lead + 1)] : list;
+      const packed = packCells(ordered, columns, rows);
+      return packed && shown.map((item) => packed.find((placement) => placement.id === item.id)!);
+    };
+    let placements = pack();
+    while (!placements && shrinkOne(sizes, shown, columns)) placements = pack();
     if (placements) return { columns, rows: Math.max(1, rows), placements, overflow };
     if (!shown.length) return { columns, rows: Math.max(1, rows), placements: [], overflow };
     overflow.unshift(shown[shown.length - 1].id);

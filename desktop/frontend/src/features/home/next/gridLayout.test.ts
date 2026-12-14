@@ -115,3 +115,23 @@ test("every kind's default size lies within its min and max", () => {
 test("a 1280x720 window with the sidebar open (board 1012px) has 8 columns", () => {
   assert.equal(gridColumns(1012), 8);
 });
+
+test("pinned items keep their cell; others fill the free space around them", () => {
+  const items = [item("a", 2, 2), { ...item("b", 2, 1), at: { x: 4, y: 0 } }, item("c", 2, 1)];
+  const layout = packCells(items, 6, 3)!;
+  assert.deepEqual(layout.map((p) => [p.id, p.column, p.row]), [["a", 0, 0], ["b", 4, 0], ["c", 2, 0]]);
+});
+
+test("a pin that is off the board or taken falls back to the first free space", () => {
+  const off = packCells([{ ...item("a", 2, 1), at: { x: 7, y: 0 } }], 6, 2)!;
+  assert.deepEqual([off[0].column, off[0].row], [0, 0]);
+  const clash = packCells([{ ...item("a", 2, 1), at: { x: 0, y: 0 } }, { ...item("b", 2, 1), at: { x: 1, y: 0 } }], 6, 2)!;
+  assert.deepEqual(clash.map((p) => [p.id, p.column, p.row]), [["a", 0, 0], ["b", 2, 0]]);
+});
+
+test("the widget being moved is placed first and wins its cells", () => {
+  const items = [{ ...item("a", 2, 1), at: { x: 0, y: 0 } }, { ...item("b", 2, 1), at: { x: 0, y: 0 } }];
+  const width = 6 * 112 + 5 * 12;
+  const layout = layoutGrid(items, width, 300, "b");
+  assert.deepEqual(layout.placements.map((p) => [p.id, p.column, p.row]), [["a", 2, 0], ["b", 0, 0]]);
+});

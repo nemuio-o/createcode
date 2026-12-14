@@ -121,6 +121,10 @@
   padding: 0;
   font-size: var(--cc-type-md);
 }
+/* Narrow cards keep the head on one line; the action shortens instead of wrapping and pushing the body out. */
+.nh-widget:is([data-w="1"], [data-w="2"]) .nh-widget-head { flex-wrap: nowrap; }
+.nh-widget:is([data-w="1"], [data-w="2"]) .nh-widget-action { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nh-widget[data-h="1"] .nh-widget-message { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nh-widget-action:hover { background: none; text-decoration: underline; }
 .nh-widget-body { flex: 1; min-height: 0; overflow: hidden; }
 .nh-widget-message {
@@ -329,6 +333,11 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
 .nh-hbar-ticks { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 5.5em; gap: var(--cc-space-8); color: var(--cc-muted); font-size: var(--cc-type-xs); }
 .nh-hbar-ticks > div { position: relative; grid-column: 2; height: 14px; }
 .nh-hbar-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+/* Narrow cards (1-2 columns): the name gets its own line above the bar, so it is not cut to a few letters. */
+.nh-widget:is([data-w="1"], [data-w="2"]) .nh-hbar { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--cc-space-2); }
+.nh-widget:is([data-w="1"], [data-w="2"]) .nh-hbar-name { grid-column: 1 / -1; }
+.nh-widget:is([data-w="1"], [data-w="2"]) .nh-hbar-ticks { grid-template-columns: minmax(0, 1fr) auto; }
+.nh-widget:is([data-w="1"], [data-w="2"]) .nh-hbar-ticks > div { grid-column: 1; }
 .nh-dots { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-4); margin: 0; padding: 0; list-style: none; }
 .nh-dots > li { position: relative; width: 10px; height: 10px; border-radius: 999px; background: var(--nh-tone); }
 .nh-dots > li[data-tone="running"] { background: linear-gradient(90deg, var(--nh-tone) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--nh-tone); }

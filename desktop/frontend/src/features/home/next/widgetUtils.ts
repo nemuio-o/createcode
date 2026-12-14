@@ -40,12 +40,6 @@ export function ago(stamp: number, now: number, t: Translate) {
   return t(`${days} d ago`, `${days} 日前`);
 }
 
-export function elapsed(from: number, now: number, t: Translate) {
-  if (!from) return UNKNOWN;
-  const minutes = Math.max(0, Math.floor((now - ms(from)) / MINUTE));
-  return minutes < 60 ? t(`${minutes} min`, `${minutes} 分`) : t(`${Math.floor(minutes / 60)} h ${minutes % 60} min`, `${Math.floor(minutes / 60)} 時間 ${minutes % 60} 分`);
-}
-
 /** Duration as "m:ss" under an hour, else "h:mm". */
 export function clockDuration(duration: number) {
   const seconds = Math.max(0, Math.floor(duration / 1000));
@@ -152,8 +146,6 @@ export function resultWord(run: Run, t: Translate) {
     : RUNNING.has(run.Status) ? t("Running", "実行中") : WAITING.has(run.Status) ? t("Queued", "待ち") : UNKNOWN;
 }
 
-export const RESULT_TONES: Tone[] = ["done", "failed", "stopped"];
-
 export function resultParts(runs: readonly Run[], t: Translate) {
   return [
     { key: "done", label: t("Done", "完了"), value: runs.filter((run) => DONE.has(run.Status)).length, tone: "done" as Tone },
@@ -195,7 +187,6 @@ export function feedIn(data: Pick<NextHomeData, "feeds">, path: string): Feed | 
 // Size tiers. A widget derives how much of its one vector to show from cells.
 export const area = (cells: Cells) => cells.w * cells.h;
 export const isOneByOne = (cells: Cells) => cells.w === 1 && cells.h === 1;
-export const isSingleRow = (cells: Cells) => cells.h === 1;
 export const between = (value: number, low: number, high: number) => value >= low && value <= high;
 /** One-line list rows that fit in h cells: 1, 4, 7, 10 ... */
 export const rowsFit = (h: number) => h <= 1 ? 1 : 3 * h - 2;

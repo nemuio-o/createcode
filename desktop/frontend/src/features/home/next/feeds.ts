@@ -80,17 +80,3 @@ export function useFeeds(paths: readonly string[] | ((feeds: Feeds) => readonly 
 
   return feeds;
 }
-
-export function useLocalList<T extends { id: string }>(key: string) {
-  const read = (): T[] => {
-    try { const saved = JSON.parse(window.localStorage.getItem(key) || "null"); return saved?.version === 1 && Array.isArray(saved.items) ? saved.items : []; }
-    catch { return []; }
-  };
-  const [state, setState] = useState(() => ({ key, items: read() }));
-  if (state.key !== key) setState({ key, items: read() });
-  const save = (items: T[]) => {
-    setState({ key, items });
-    try { window.localStorage.setItem(key, JSON.stringify({ version: 1, items })); } catch {  }
-  };
-  return [state.items, save] as const;
-}

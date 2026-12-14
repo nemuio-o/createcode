@@ -269,6 +269,8 @@
   cursor: nwse-resize;
   touch-action: none;
 }
+/* One-row cards: the corner handle sits beside the edit buttons, so the strip leaves room for it. */
+.nh-widget[data-h="1"] .nh-edit-strip { padding-inline-end: calc(var(--cc-space-32) + var(--cc-space-4)); }
 .nh-resize:hover, .nh-resize:focus-visible { border-color: var(--cc-accent); color: var(--cc-accent); }
 .nh-add-panel {
   position: absolute;

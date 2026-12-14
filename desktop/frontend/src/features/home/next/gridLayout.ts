@@ -13,7 +13,8 @@ export type GridLayout = {
   overflow: string[];
 };
 
-export const CELL_MIN_WIDTH = 120;
+// 112 keeps 8 columns on a 1280x720 window with the sidebar open (board about 1012px).
+export const CELL_MIN_WIDTH = 112;
 export const CELL_MIN_HEIGHT = 96;
 export const GRID_GAP = 12;
 export const MAX_COLUMNS = 12;

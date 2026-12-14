@@ -6,7 +6,7 @@ import { DEFAULT_HOME, WIDGET_KINDS, widgetKind } from "./widgetKinds";
 const item = (id: string, w: number, h: number, min = { w: 1, h: 1 }, max = { w: 6, h: 4 }): GridItem => ({ id, size: { w, h }, min, max });
 const defaults: GridItem[] = DEFAULT_HOME.map((seed) => { const kind = widgetKind(seed.id)!; return { id: seed.id, size: seed.size, min: kind.min, max: kind.max }; });
 
-const boardWidth = (columns: number) => columns * 120 + (columns - 1) * 12;
+const boardWidth = (columns: number) => columns * 112 + (columns - 1) * 12;
 const boardHeight = (rows: number) => rows * 96 + (rows - 1) * 12;
 
 function assertSound(layout: GridLayout, items: readonly GridItem[]) {
@@ -25,8 +25,8 @@ function assertSound(layout: GridLayout, items: readonly GridItem[]) {
   assert.deepEqual(order, items.slice(0, MAX_WIDGETS).map((entry) => entry.id), "saved order: placed first, then the more row");
 }
 
-test("columns and rows follow the minimum cell of 120 x 96 with a 12px gap, at most 12 columns", () => {
-  assert.equal(gridColumns(119), 1);
+test("columns and rows follow the minimum cell of 112 x 96 with a 12px gap, at most 12 columns", () => {
+  assert.equal(gridColumns(111), 1);
   assert.equal(gridColumns(boardWidth(8)), 8);
   assert.equal(gridColumns(5000), 12);
   assert.equal(gridRows(96), 1);
@@ -110,4 +110,8 @@ test("every kind's default size lies within its min and max", () => {
     assert.ok(kind.min.w <= kind.size.w && kind.size.w <= kind.max.w && kind.min.h <= kind.size.h && kind.size.h <= kind.max.h, kind.id);
   }
   assert.equal(WIDGET_KINDS.length, 30);
+});
+
+test("a 1280x720 window with the sidebar open (board 1012px) has 8 columns", () => {
+  assert.equal(gridColumns(1012), 8);
 });

@@ -4,7 +4,7 @@ import { HBars, type HBarRow } from "../charts";
 import FitList, { moreText } from "../FitList";
 import type { WidgetKindId } from "../widgetKinds";
 import type { NextHomeActions, NextHomeData, Translate, WidgetCtx, WidgetImpl, WidgetView } from "../widgetTypes";
-import { UNKNOWN, approvalTarget, clockDuration, isOneByOne, ms, rowsFit, sessionProjectName, sessionTitle, twoLineRowsFit, waitingItems, type Waiting } from "../widgetUtils";
+import { UNKNOWN, approvalTarget, shortenPaths, clockDuration, isOneByOne, ms, rowsFit, sessionProjectName, sessionTitle, twoLineRowsFit, waitingItems, type Waiting } from "../widgetUtils";
 
 // Decisions family: approvals (what waits), decision-wait (how long each waits), needs-check (unresolved failures).
 
@@ -173,10 +173,7 @@ export function openFailures(notices: readonly Notice[]): Notice[] {
     });
 }
 
-/** Absolute paths become their file name; URLs and relative paths stay. */
-export function shortenPaths(text: string) {
-  return text.replace(/(?<![\w:/.\\-])(?:[A-Za-z]:[\\/]|\\\\|\/)(?:[^\s\\/:"'`<>|]+[\\/])+([^\s\\/:"'`<>|]+)/g, "$1");
-}
+export { shortenPaths };
 
 function failureWord(notice: Notice, t: Translate) {
   return notice.type === INTERRUPTED ? t("Interrupted", "中断") : t("Failed", "失敗");

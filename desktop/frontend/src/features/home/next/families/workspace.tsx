@@ -10,7 +10,7 @@ import type { WidgetKindId } from "../widgetKinds";
 import type { ChipTone, NextHomeActions, NextHomeData, Translate, WidgetCtx, WidgetImpl, WidgetView } from "../widgetTypes";
 import {
   DAY, FAILED, RUNNING, UNKNOWN, feedContextFor, feedIn, folderName, isOneByOne, isTopLevel, localDay, ms,
-  projectName, rowsFit, sessionFolder, updatedText, waitingItems,
+  projectName, rowsFit, sessionFolder, shortenPaths, updatedText, waitingItems,
 } from "../widgetUtils";
 
 // ---------------------------------------------------------------------------
@@ -46,7 +46,7 @@ const percent = (part: number, whole: number) => whole > 0 ? `${Math.round((part
 /** Loading / failed views for one feed; undefined when the feed is ready. */
 function feedGate(feed: Feed | undefined, actions: NextHomeActions, t: Translate, what: [string, string]): WidgetView | undefined {
   if (!feed || feed.state === "loading") return { state: "loading" };
-  if (feed.state === "failed") return { state: "failed", message: t(`${what[0]} could not be read: ${feed.message}`, `${what[1]}を読めませんでした: ${feed.message}`), retry: actions.refresh };
+  if (feed.state === "failed") return { state: "failed", message: t(`${what[0]} could not be read.`, `${what[1]}を読めませんでした。`), retry: actions.refresh };
   return undefined;
 }
 
@@ -221,7 +221,7 @@ export function connectionSystems(data: NextHomeData, t: Translate): System[] {
       const name = str(check.name) || str(check.id);
       if (!name) continue;
       const health: SystemHealth = check.status === "fail" ? "fail" : check.status === "warn" ? "warn" : check.status === "ok" ? "ok" : "unknown";
-      systems.push({ key: `check:${str(check.id) || name}`, group: "checks", name, detail: str(check.detail), health });
+      systems.push({ key: `check:${str(check.id) || name}`, group: "checks", name, detail: shortenPaths(str(check.detail)), health });
     }
   } else {
     systems.push({ key: "checks", group: "checks", name: t("System checks", "点検項目"), detail: t("Could not be read", "読めませんでした"), health: "unknown" });
@@ -292,7 +292,8 @@ function storageView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const total = num(volume?.total_bytes);
   const free = num(volume?.available_bytes) ?? num(volume?.free_bytes);
   const known = total !== undefined && total > 0 && free !== undefined;
-  const other = known && database !== undefined ? Math.max(0, total - free - database) : undefined;
+  // Without the database size the used part is one "Used" segment, never a 0-sized database.
+  const other = known ? Math.max(0, total - free - (database ?? 0)) : undefined;
   const observed = Date.parse(str(stats?.observed_at));
   const updated = updatedText(Number.isNaN(observed) ? (feed?.state === "ready" ? feed.fetchedAt : undefined) : observed, data.now, t);
   const answer = known ? t(`${byteText(free)} free`, `${byteText(free)} 空き`) : UNKNOWN;
@@ -305,11 +306,11 @@ function storageView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   if (isOneByOne(cells)) return { ...head, children: null };
   const parts = [
     { key: "database", label: t("Database", "データベース"), value: database ?? 0, tone: "accent" as Tone, text: byteText(database) },
-    { key: "other", label: t("Other", "その他"), value: other ?? 0, tone: "unknown" as Tone, text: byteText(other) },
+    { key: "other", label: database !== undefined ? t("Other", "その他") : t("Used", "使用中"), value: other ?? 0, tone: "unknown" as Tone, text: byteText(other) },
     { key: "free", label: t("Free", "空き"), value: known ? free : 0, tone: "done" as Tone, text: known ? byteText(free) : UNKNOWN },
   ];
   const band = known
-    ? <ShareBar legend={false} label={t("Disk use: database, other, free", "ディスクの内訳：データベース・その他・空き")} parts={parts.map(({ text, ...part }) => ({ ...part, label: `${part.label} ${text}` }))} />
+    ? <ShareBar legend={false} label={t("Disk use: database, other, free", "ディスクの内訳：データベース・その他・空き")} parts={parts.filter((part) => part.key !== "database" || database !== undefined).map(({ text, ...part }) => ({ ...part, label: `${part.label} ${text}` }))} />
     : <p className="nh-note">{t("Disk size is unknown.", "ディスクの大きさは不明です。")}</p>;
   if (cells.h === 1) return { ...head, children: band };
   const reclaimNote = reclaim !== undefined && reclaim > 0 ? t(`${byteText(reclaim)} can be reclaimed`, `うち ${byteText(reclaim)} を回収できる`) : undefined;

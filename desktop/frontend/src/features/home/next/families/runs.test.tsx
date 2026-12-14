@@ -219,7 +219,7 @@ test("results: 1x1 shows the latest result word, its thread and when", () => {
 
 test("results: 3x4 lists ended runs newest first with word and project; 4x4 adds the reason", () => {
   const { view, html } = show("results", c(3, 4));
-  assert.equal(view.answer, "3", "finished in 24 h");
+  assert.equal(view.answer, "Failed", "the headline is the latest result at every size");
   assert.ok(html.indexOf("Failed · Acme Docs") < html.indexOf("Done · AcmeLedger"));
   assert.match(html, /Stopped · Acme Docs/);
   assert.doesNotMatch(html, /exited with 1/);

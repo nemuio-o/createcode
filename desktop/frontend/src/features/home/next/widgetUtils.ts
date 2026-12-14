@@ -68,6 +68,11 @@ export function folderName(path: string) {
   return path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || path;
 }
 
+/** Absolute paths become their file name; URLs and relative paths stay. */
+export function shortenPaths(text: string) {
+  return text.replace(/(?<![\w:/.\\-])(?:[A-Za-z]:[\\/]|\\\\|\/)(?:[^\s\\/:"'`<>|]+[\\/])+([^\s\\/:"'`<>|]+)/g, "$1");
+}
+
 export function sessionFolder(data: Pick<NextHomeData, "sessionProjects">, session: Session) {
   return data.sessionProjects?.[session.id] || session.cwd || "";
 }

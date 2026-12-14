@@ -327,12 +327,10 @@ function resultsView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   };
   if (headlineOnly(cells)) return { state: "ready", ...latestHead, children: <button type="button" className="nh-row" title={latestTitle} onClick={open(latest)}><span>{latestTitle}</span></button> };
   if (cells.h === 1) return { state: "ready", ...latestHead, answerNote: undefined, children: <ul className="nh-rows"><li>{row(latest, false)}</li></ul> };
-  const day = ended.filter((run) => data.now - endOf(run) < DAY).length;
+  // The headline stays the latest result at every size (one vector); rows add more of the same list.
   const detailed = wide(cells);
   return {
-    state: "ready", answer: String(day), tone, partial: staleNote(data, t),
-    answerLabel: t(`${day} finished in the last 24 hours; latest ${latestWord}`, `24 時間で ${day} 件が終了、最新は${latestWord}`),
-    answerNote: t("in 24 h", "24 時間"),
+    state: "ready", ...latestHead,
     children: <FitList t={t} total={ended.length} items={ended.slice(0, twoLineRowsFit(cells.h)).map((run) => ({ key: run.ID, node: row(run, detailed) }))} />,
   };
 }

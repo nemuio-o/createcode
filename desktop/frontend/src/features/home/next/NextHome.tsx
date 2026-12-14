@@ -5,7 +5,7 @@ import { useFeeds, type Feeds } from "./feeds";
 import { migrateOldLayout, oldLayoutKey } from "./migrateOldHome";
 import { projectKey, uniqueByFolder, useGitSummaries, type GitSummary } from "./gitSummary";
 import { useGithubSummaries, type GithubSummary } from "./githubSummary";
-import { GRID_GAP, layoutGrid, MAX_WIDGETS, type Cells, type GridItem } from "./gridLayout";
+import { GRID_GAP, gridColumns, layoutGrid, MAX_WIDGETS, type Cells, type GridItem } from "./gridLayout";
 import { addEntry, cannotAdd, defaultEntries, duplicateEntry, entryCells, homeOrderKey, MAX_COPIES, moveEntry, parseEntries, PROJECT_KINDS, projectEntries, removeEntry, resizeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
 import WidgetFrame from "./WidgetFrame";
 import { HomeMenu } from "./HomeMenu";
@@ -114,8 +114,8 @@ function EditStrip({ name, index, count, onMove, onRemove, duplicateBlocked, onD
 type DragStart = { x: number; y: number; w: number; h: number; pitchX: number; pitchY: number; pointer: number };
 
 /** Bottom-right handle: pointer drag snaps to whole cells; arrow keys change width / height by one cell. */
-function ResizeGrabber({ name, size, shown, kind, columns, onPreview, onCommit, onCancel, onStep, t }: {
-  name: string; size: Cells; shown: Cells; kind: WidgetKind; columns: number;
+function ResizeGrabber({ name, shown, kind, columns, onPreview, onCommit, onCancel, onStep, t }: {
+  name: string; shown: Cells; kind: WidgetKind; columns: number;
   onPreview: (cells: Cells) => void; onCommit: () => void; onCancel: () => void; onStep: (cells: Cells) => void; t: Translate;
 }) {
   const start = useRef<DragStart | null>(null);
@@ -147,10 +147,10 @@ function ResizeGrabber({ name, size, shown, kind, columns, onPreview, onCommit, 
     const step = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[event.key];
     if (!step) return;
     event.preventDefault();
-    onStep(clampToKind(kind, { w: size.w + step[0], h: size.h + step[1] }, columns));
+    onStep(clampToKind(kind, { w: shown.w + step[0], h: shown.h + step[1] }, columns));
   };
   return <button type="button" className="nh-resize" draggable={false}
-    aria-label={t(`Resize ${name}, ${size.w} by ${size.h}`, `${name}の大きさ ${size.w}×${size.h}`)}
+    aria-label={t(`Resize ${name}, ${shown.w} by ${shown.h}`, `${name}の大きさ ${shown.w}×${shown.h}`)}
     title={t("Drag, or use the arrow keys, to resize", "ドラッグか矢印キーで大きさを変えます")}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onLostPointerCapture={cancel} onKeyDown={key}>
     <MoveDiagonal2 size={14} aria-hidden="true" />
@@ -300,8 +300,21 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   });
 
   const sizeOf = (entry: HomeEntry): Cells => resize?.uid === entry.uid ? { w: resize.w, h: resize.h } : entryCells(entry);
-  const items: GridItem[] = entries.flatMap((entry) => { const kind = widgetKind(entry.kind); return kind ? [{ id: entry.uid, size: sizeOf(entry), min: kind.min, max: kind.max }] : []; });
+  const boardColumns = gridColumns(board.width);
+  // On a one-column board, kinds that forbid a 1-column tall shape stay one row high.
+  const items: GridItem[] = entries.flatMap((entry) => {
+    const kind = widgetKind(entry.kind);
+    if (!kind) return [];
+    const max = kind.noNarrowTall && boardColumns === 1 ? { w: kind.max.w, h: 1 } : kind.max;
+    return [{ id: entry.uid, size: sizeOf(entry), min: kind.min, max }];
+  });
   const layout = layoutGrid(items, board.width, board.height);
+  /** True when this widget would be placed at exactly these cells (not shrunk, not moved to "More widgets"). */
+  const fitsAt = (uid: string, cells: Cells) => {
+    const trial = items.map((item) => item.id === uid ? { ...item, size: cells } : item);
+    const placed = layoutGrid(trial, board.width, board.height).placements.find((placement) => placement.id === uid);
+    return !!placed && placed.columns === cells.w && placed.rows === cells.h;
+  };
   const kindName = (id: WidgetKindId) => kindText(widgetKind(id)!.name, language);
   const byUid = (uid: string) => entries.find((entry) => entry.uid === uid);
 
@@ -396,11 +409,14 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
               duplicateBlocked={duplicateBlocked(entry)} onDuplicate={() => duplicate(uid)}
               project={!scope && PROJECT_KINDS.has(entry.kind) && projectChoices.length > 1 ? { value: own, projects: projectChoices, onChange: (path) => saveEntries(setEntryProject(entries, uid, path)) } : undefined}
               t={t} /> : undefined} />
-          {editing && <ResizeGrabber name={entryName} size={sizeOf(entry)} shown={cells} kind={kind} columns={layout.columns} t={t}
-            onPreview={(next) => setResize((current) => current?.uid === uid && current.w === next.w && current.h === next.h ? current : { uid, ...next })}
+          {editing && <ResizeGrabber name={entryName} shown={cells} kind={kind} columns={layout.columns} t={t}
+            onPreview={(next) => { if (fitsAt(uid, next)) setResize((current) => current?.uid === uid && current.w === next.w && current.h === next.h ? current : { uid, ...next }); }}
             onCommit={() => { const next = resize?.uid === uid ? { w: resize.w, h: resize.h } : cells; setResize(null); resizeTo(entry, next); }}
             onCancel={() => setResize(null)}
-            onStep={(next) => resizeTo(entry, next)} />}
+            onStep={(next) => {
+              if ((next.w <= cells.w && next.h <= cells.h) || fitsAt(uid, next)) resizeTo(entry, next);
+              else setAnnouncement(t(`No room to make ${entryName} ${next.w} by ${next.h}.`, `${entryName}を ${next.w}×${next.h} にする場所がありません。`));
+            }} />}
         </div>;
       })}
     </div>

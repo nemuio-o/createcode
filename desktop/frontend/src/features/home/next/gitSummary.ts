@@ -7,7 +7,7 @@ export type GitLineStat = { Path: string; Added: number | null; Deleted: number 
 export type GitLines = { stats: GitLineStat[]; truncated: boolean };
 export type GitSummary =
   | { state: "loading" }
-  | { state: "ready"; branch: string; files: GitFile[]; lines?: GitLines }
+  | { state: "ready"; branch: string; files: GitFile[]; lines?: GitLines; fetchedAt?: number }
   | { state: "not-git" }
   | { state: "failed"; message: string };
 
@@ -51,6 +51,7 @@ function readStatus(path: string, withLines: boolean, signal: AbortSignal): Prom
     .then((value): GitSummary => ({
       state: "ready", branch: value?.Branch || "", files: value?.Files || [],
       lines: withLines && value?.LineStatsAvailable ? { stats: value.LineStats || [], truncated: !!value.LineStatsTruncated } : undefined,
+      fetchedAt: Date.now(),
     }));
 }
 
@@ -63,7 +64,13 @@ export function useGitSummaries(paths: readonly string[], refreshKey: number, li
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
-    setSummaries(Object.fromEntries(wanted.map((path) => [projectKey(path), { state: "loading" } as GitSummary])));
+    // Keep the last value while reading again (no flash to loading on refresh); a folder that now needs line counts starts loading.
+    setSummaries((all) => Object.fromEntries(wanted.map((path) => {
+      const key = projectKey(path);
+      const old = all[key];
+      const keep = old && old.state !== "loading" && !(old.state === "ready" && !old.lines && linesKeys.includes(key));
+      return [key, keep ? old : { state: "loading" } as GitSummary];
+    })));
     for (const path of wanted) {
       const withLines = linesKeys.includes(projectKey(path));
       void (withLines ? readStatus(path, true, controller.signal).catch((reason) => /not a git repository/i.test(String(reason instanceof Error ? reason.message : reason)) ? Promise.reject(reason) : readStatus(path, false, controller.signal)) : readStatus(path, false, controller.signal))

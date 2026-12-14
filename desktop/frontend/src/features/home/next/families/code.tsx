@@ -95,7 +95,7 @@ function feedOr(ctx: WidgetCtx, feed: Feed | undefined, name: string, what: [str
   return { view: { state: "failed", detail: name, message: t(`${what[0]} could not be read.`, `${what[1]}を読めませんでした。`), retry: actions.refresh } };
 }
 
-type GitReady = { files: GitFile[]; lines?: { stats: GitLineStat[]; truncated: boolean } };
+type GitReady = { files: GitFile[]; lines?: { stats: GitLineStat[]; truncated: boolean }; fetchedAt?: number };
 
 function gitOr(ctx: WidgetCtx, name: string): Got<GitReady> {
   const { t, actions, data } = ctx;
@@ -106,7 +106,7 @@ function gitOr(ctx: WidgetCtx, name: string): Got<GitReady> {
   return { value: summary };
 }
 
-type GithubReady = { repo: string; prs: GithubPullRequest[]; runs: GithubRun[]; runsFailed: boolean; truncated: boolean };
+type GithubReady = { repo: string; prs: GithubPullRequest[]; runs: GithubRun[]; runsFailed: boolean; truncated: boolean; fetchedAt?: number };
 
 function githubOr(ctx: WidgetCtx, name: string): Got<GithubReady> {
   const { t, actions, data } = ctx;
@@ -194,9 +194,10 @@ function uncommittedView(ctx: WidgetCtx): WidgetView {
   const answer = t(`${count} files`, `${count} ファイル`);
   const answerLabel = t(`${count} uncommitted files in ${name}`, `${name} のコミット前のファイル ${count}`);
   const detail = headerDetail(cells, name);
-  if (!count) return { state: "empty", answer, answerLabel, detail, tone: "done", message: t(`No uncommitted files in ${name}.`, `${name} にコミット前のファイルはありません。`) };
+  const updated = cells.h >= 2 ? updatedText(got.value.fetchedAt, ctx.data.now, t) : undefined;
+  if (!count) return { state: "empty", answer, answerLabel, detail, tone: "done", updated, message: t(`No uncommitted files in ${name}.`, `${name} にコミット前のファイルはありません。`) };
   const tone: ChipTone = files.some((item) => item.mark === "!") ? "failed" : "warn";
-  const head = { state: "ready" as const, answer, answerLabel, detail, tone };
+  const head = { state: "ready" as const, answer, answerLabel, detail, tone, updated };
   const fileRow = ({ file, mark }: (typeof files)[number], sub?: string) => row({
     main: middlePath(file.Path, pathChars(cells.w)), sub: sub ?? (file.OrigPath ? t(`from ${middlePath(file.OrigPath, pathChars(cells.w))}`, `元 ${middlePath(file.OrigPath, pathChars(cells.w))}`) : undefined),
     mark, markWord: markWord(mark, t), title: file.Path, onClick: openGit(ctx, "changes", file.Path),
@@ -232,7 +233,8 @@ function changedLinesView(ctx: WidgetCtx): WidgetView {
   if ("view" in got) return got.view;
   const detail = headerDetail(cells, name);
   const { files, lines } = got.value;
-  if (!files.length) return { state: "empty", answer: plusMinus(0, 0), answerLabel: t(`No uncommitted changes in ${name}`, `${name} にコミット前の変更はありません`), detail, tone: "done", message: t(`No uncommitted changes in ${name}.`, `${name} にコミット前の変更はありません。`) };
+  const updated = cells.h >= 2 ? updatedText(got.value.fetchedAt, ctx.data.now, t) : undefined;
+  if (!files.length) return { state: "empty", updated, answer: plusMinus(0, 0), answerLabel: t(`No uncommitted changes in ${name}`, `${name} にコミット前の変更はありません`), detail, tone: "done", message: t(`No uncommitted changes in ${name}.`, `${name} にコミット前の変更はありません。`) };
   if (!lines) return { state: "failed", answer: UNKNOWN, detail, message: t("Line counts could not be read.", "行数を読めませんでした。"), retry: actions.refresh };
   const byPath = new Map(lines.stats.map((stat) => [stat.Path, stat]));
   const rows = files.map((file) => ({ path: file.Path, stat: byPath.get(file.Path) }))
@@ -244,7 +246,7 @@ function changedLinesView(ctx: WidgetCtx): WidgetView {
   const answer = known.length ? plusMinus(added, deleted) : UNKNOWN;
   const answerLabel = known.length ? t(`${added} lines added and ${deleted} removed in ${name}`, `${name} で ${added} 行追加、${deleted} 行削除`) : t("Line counts unknown", "行数は不明");
   const partial = [lines.truncated ? t("Some files were not counted.", "一部のファイルは数えていません。") : "", unknown ? t(`${unknown} files cannot be counted (binary or new).`, `数えられないファイル ${unknown}（バイナリか新しいファイル）。`) : ""].filter(Boolean).join(" ") || undefined;
-  const head = { state: "ready" as const, answer, answerLabel, detail, partial, tone: "warn" as ChipTone };
+  const head = { state: "ready" as const, answer, answerLabel, detail, partial, tone: "warn" as ChipTone, updated };
   const display = (stat: GitLineStat | undefined) => isCounted(stat) ? plusMinus(stat.Added, stat.Deleted) : UNKNOWN;
   if (cells.w === 1) return { ...head, children: single(row({ main: name, onClick: openGit(ctx, "changes") })) };
   if (cells.h === 1) {
@@ -384,8 +386,9 @@ function openPrsView(ctx: WidgetCtx): WidgetView {
   const partial = truncated && prs.length >= 50 ? t("Showing the latest 50.", "最新 50 件だけ。") : undefined;
   const pulls = `https://github.com/${repo}/pulls`;
   const action = cells.h >= 2 && externalGithubURL(pulls) ? { label: t("Open on GitHub", "GitHub で開く"), onClick: () => openGithub(pulls) } : undefined;
-  if (!count) return { state: "empty", answer, answerLabel, detail, tone: "done", action, message: t(`No open pull requests in ${repo}.`, `${repo} に開いている PR はありません。`) };
-  const head = { state: "ready" as const, answer, answerLabel, detail, partial, tone: "running" as ChipTone, action };
+  const updated = cells.h >= 2 ? updatedText(got.value.fetchedAt, ctx.data.now, t) : undefined;
+  if (!count) return { state: "empty", answer, answerLabel, detail, tone: "done", action, updated, message: t(`No open pull requests in ${repo}.`, `${repo} に開いている PR はありません。`) };
+  const head = { state: "ready" as const, answer, answerLabel, detail, partial, tone: "running" as ChipTone, action, updated };
   const prRow = (pr: GithubPullRequest, sub?: string) => row({
     main: `#${pr.number} ${pr.title}`, title: `#${pr.number} ${pr.title}`, sub, disabled: !externalGithubURL(pr.url), onClick: () => openGithub(pr.url),
   });
@@ -442,6 +445,7 @@ function failingChecksView(ctx: WidgetCtx): WidgetView {
   const relevant = latestPerWorkflow(runs).filter((run) => targets.has(run.headBranch));
   const failing = relevant.filter((run) => githubRunState(run).tone === "bad");
   const partial = defaultBranch ? undefined : t("The default branch is unknown; only pull request branches are checked.", "既定ブランチが分からないので、PR のブランチだけを見ています。");
+  const updated = cells.h >= 2 ? updatedText(got.value.fetchedAt, data.now, t) : undefined;
   const where = (run: GithubRun) => {
     const pr = prByBranch.get(run.headBranch);
     return pr ? t(`PR #${pr.number}`, `PR #${pr.number}`) : run.headBranch;
@@ -453,7 +457,7 @@ function failingChecksView(ctx: WidgetCtx): WidgetView {
   if (!failing.length) {
     const passing = relevant.length > 0;
     return {
-      state: "empty", detail, partial, tone: passing ? "done" : "neutral",
+      state: "empty", detail, partial, updated, tone: passing ? "done" : "neutral",
       answer: passing ? t("Passing", "成功") : UNKNOWN, answerTone: passing ? undefined : "muted",
       answerLabel: passing ? t(`No failing CI in ${repo}`, `${repo} に失敗中の CI はありません`) : t("No CI runs to check", "見る CI がありません"),
       message: passing ? t("No failing CI on the default branch or open pull requests.", "既定ブランチと開いている PR に失敗中の CI はありません。") : t("No CI runs on the default branch or open pull requests yet.", "既定ブランチと開いている PR の CI はまだありません。"),
@@ -461,7 +465,7 @@ function failingChecksView(ctx: WidgetCtx): WidgetView {
   }
   const answer = t(`${failing.length} failing`, `${failing.length} 件失敗`);
   const answerLabel = t(`${failing.length} CI workflows failing in ${repo}`, `${repo} で失敗中の CI ${failing.length}`);
-  const head = { state: "ready" as const, answer, answerLabel, detail, partial, tone: "failed" as ChipTone };
+  const head = { state: "ready" as const, answer, answerLabel, detail, partial, tone: "failed" as ChipTone, updated };
   const latest = failing[0];
   if (cells.w === 1) return { ...head, children: single(row({ main: latest.workflowName, title: `${latest.workflowName} · ${where(latest)}`, result: "failed", disabled: !externalGithubURL(latest.url), onClick: () => openGithub(latest.url) })) };
   if (cells.h === 1) return { ...head, children: single(row({ main: `${latest.workflowName} · ${where(latest)}`, title: `${latest.workflowName} · ${whereLong(latest)}`, meta: ago(time(latest.createdAt), data.now, t), disabled: !externalGithubURL(latest.url), onClick: () => openGithub(latest.url) })) };

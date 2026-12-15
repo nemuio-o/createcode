@@ -1,0 +1,107 @@
+/* Settings > Models: the default model, one row per provider, endpoint and limits. */
+.settings-dialog .models-overview h4 { margin: var(--cc-gap-section) 0 var(--cc-gap-stack); font-size: var(--cc-type-base); font-weight: var(--cc-weight-strong); }
+.settings-dialog .models-overview h4:first-child { margin-top: 0; }
+
+.pv-default,
+.pv-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  list-style: none;
+}
+.pv-default { display: grid; gap: var(--cc-gap-stack); padding: var(--cc-pad-card); }
+.pv-default-row { display: flex; align-items: center; gap: var(--cc-gap-inline); min-height: var(--cc-row-h); }
+.pv-default-name { flex: 1; min-width: 0; font-size: var(--cc-type-base); font-weight: var(--cc-weight-strong); overflow-wrap: anywhere; }
+.pv-default-name small,
+.pv-name small,
+.pv-model-name small { display: block; color: var(--cc-muted); font-size: var(--cc-type-sm); font-weight: var(--cc-weight-regular); overflow-wrap: anywhere; }
+.pv-fixed { color: var(--cc-muted); font-size: var(--cc-type-md); line-height: 1.5; }
+.pv-fixed p { margin: 0; }
+.pv-fixed ul { margin: var(--cc-space-4) 0 0; padding-inline-start: var(--cc-space-16); }
+.settings-dialog .models-overview .pv-note { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); line-height: 1.5; }
+.settings-dialog .models-overview .pv-result { margin: var(--cc-gap-stack) 0 0; font-size: var(--cc-type-md); line-height: 1.5; overflow-wrap: anywhere; }
+.settings-dialog .models-overview .pv-result[role="alert"] { color: var(--cc-error); }
+
+.pv-row + .pv-row { border-top: 1px solid var(--cc-border); }
+.pv-head { display: flex; align-items: center; gap: var(--cc-gap-inline); padding: var(--cc-pad-card); }
+.pv-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--cc-gap-inline-tight);
+  min-width: 0;
+  min-height: var(--cc-row-h);
+  padding: 0;
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  color: var(--cc-text);
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.pv-toggle:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 1px; }
+.pv-toggle[aria-expanded="true"] .settings-fold-chevron { transform: rotate(90deg); }
+.pv-toggle .settings-fold-chevron { flex: 0 0 16px; }
+.pv-text { display: flex; flex: 1; align-items: center; gap: var(--cc-gap-inline); min-width: 0; }
+.pv-name { flex: 1; min-width: 0; font-size: var(--cc-type-base); }
+.pv-state { color: var(--cc-muted); font-size: var(--cc-type-md); }
+.pv-state[data-tone="ok"] { color: var(--cc-success); }
+.pv-state[data-tone="error"] { color: var(--cc-error); }
+.pv-state[data-tone="warn"] { color: var(--cc-warn); }
+.pv-head > .secondary,
+.pv-in-use { flex: 0 0 auto; min-width: 80px; text-align: center; }
+.pv-in-use { color: var(--cc-accent); font-size: var(--cc-type-md); font-weight: var(--cc-weight-strong); }
+/* Lines up with the name: card inset 12 + chevron 16 + gap 4. */
+.pv-body { padding: 0 var(--cc-space-12) var(--cc-space-12) var(--cc-space-32); }
+.pv-form { display: grid; gap: var(--cc-gap-stack); }
+.settings-dialog .settings-content label.pv-field { margin: 0; }
+.pv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-gap-inline); }
+.pv-actions a { color: var(--cc-accent); font-size: var(--cc-type-md); }
+.text-button.pv-remove { margin-inline-start: auto; color: var(--cc-error); }
+.pv-confirm { display: grid; gap: var(--cc-gap-stack); margin-top: var(--cc-gap-group); padding: var(--cc-pad-card); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); }
+.settings-dialog .pv-confirm p { margin: 0; font-size: var(--cc-type-md); line-height: 1.5; }
+
+.pv-picker { display: grid; gap: var(--cc-gap-stack); padding-top: var(--cc-space-8); border-top: 1px solid var(--cc-border); }
+.pv-models { display: grid; gap: var(--cc-gap-group); max-height: 320px; overflow-y: auto; }
+.pv-models-head { display: flex; align-items: center; justify-content: space-between; gap: var(--cc-gap-inline); min-height: var(--cc-row-h); }
+.pv-models-head h5 { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); font-weight: var(--cc-weight-strong); }
+.pv-models-head small { color: var(--cc-muted); font-size: var(--cc-type-sm); }
+.pv-models ul { margin: 0; padding: 0; list-style: none; }
+.pv-models li > button {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-gap-inline);
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--cc-space-8);
+  border: 0;
+  border-radius: var(--cc-radius-md);
+  color: var(--cc-text);
+  background: none;
+  font: inherit;
+  font-size: var(--cc-type-md);
+  text-align: start;
+  cursor: pointer;
+}
+.pv-models li > button:hover:not(:disabled) { background: var(--cc-subtle); }
+.pv-models li > button[aria-current] { background: var(--cc-accent-soft); }
+.pv-models li > button:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2px; }
+.pv-models li > button:disabled { color: var(--cc-muted); cursor: not-allowed; }
+.pv-model-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pv-model-facts { flex: 0 0 auto; color: var(--cc-muted); font-size: var(--cc-type-sm); }
+
+.pv-advanced { margin-top: var(--cc-gap-section); }
+.pv-advanced .models-overview-editor { margin: var(--cc-gap-stack) 0; }
+
+@container settings-main (max-width: 600px) {
+  .pv-text { flex-direction: column; align-items: flex-start; gap: 0; }
+}
+:where(:root[data-narrow]) .models-overview .pv-default .secondary,
+:where(:root[data-narrow]) .pv-list .primary,
+:where(:root[data-narrow]) .pv-list .secondary,
+:where(:root[data-narrow]) .models-overview .text-button { min-height: var(--cc-control-h-lg); }
+/* Rows of one form: the row rules already space them. */
+.settings-dialog .settings-content label.models-overview-edit-field { margin: 0; font-weight: var(--cc-weight-regular); }

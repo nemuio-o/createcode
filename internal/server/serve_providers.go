@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/nemuio-o/createcode/internal/config"
+	"github.com/nemuio-o/createcode/internal/model"
 	"github.com/nemuio-o/createcode/internal/providerpreset"
 )
 
@@ -125,6 +126,130 @@ func (s *server) handleProviderSetup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", updatedETag)
 	writeJSON(w, http.StatusOK, map[string]any{"provider": preset.ID, "keyConfigured": true})
 }
+
+// providerInUse reports whether the server's effective endpoint is this preset.
+func providerInUse(cfg config.Config, preset providerpreset.Preset) bool {
+	return strings.TrimRight(cfg.BaseURL, "/") == strings.TrimRight(preset.BaseURL, "/")
+}
+
+// handleProviderKey stores or removes one provider's key. It never changes the
+// default provider or model: connecting and choosing are separate decisions.
+func (s *server) handleProviderKey(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut && r.Method != http.MethodDelete {
+		w.Header().Set("Allow", "PUT, DELETE")
+		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use PUT or DELETE")
+		return
+	}
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	preset, ok := providerpreset.Find(r.PathValue("provider"))
+	if !ok {
+		writeProblem(w, http.StatusNotFound, "unknown provider", "choose a listed provider")
+		return
+	}
+	if r.Method == http.MethodDelete {
+		s.removeProviderKey(w, preset)
+		return
+	}
+	if !secureCredentialTransport(s, r) {
+		writeProblem(w, http.StatusBadRequest, "secure connection required", "provider keys may be submitted only over local IPC, loopback HTTP, or HTTPS")
+		return
+	}
+	mediaType, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaErr != nil || mediaType != "application/json" {
+		writeProblem(w, http.StatusUnsupportedMediaType, "unsupported media type", "use application/json")
+		return
+	}
+	var input struct {
+		APIKey string `json:"apiKey"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 12<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid provider key", "provide one API key")
+		return
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		writeProblem(w, http.StatusBadRequest, "invalid provider key", "provide one JSON object")
+		return
+	}
+	key := strings.TrimSpace(input.APIKey)
+	if key == "" || len(key) > 8<<10 || strings.ContainsAny(key, "\r\n") {
+		writeProblem(w, http.StatusBadRequest, "invalid API key", "the API key must be a single non-empty line no longer than 8 KiB")
+		return
+	}
+	if _, err := config.ReplaceSecretKey(preset.KeyName, key); err != nil {
+		writeProblem(w, http.StatusInternalServerError, "key not saved", "the API key could not be saved")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"provider": preset.ID, "keyConfigured": true})
+}
+
+// removeProviderKey refuses to strand the provider in use while another key is
+// stored: key lookup falls back to the default key, so the next request would
+// send one provider's key to another provider's endpoint.
+func (s *server) removeProviderKey(w http.ResponseWriter, preset providerpreset.Preset) {
+	if providerInUse(config.Resolve(), preset) {
+		for _, other := range providerpreset.All() {
+			if other.ID == preset.ID {
+				continue
+			}
+			keys, err := config.KeyPool(other.KeyName)
+			if err != nil {
+				writeProblem(w, http.StatusInternalServerError, "providers unavailable", "provider credential status could not be read")
+				return
+			}
+			if len(keys) > 0 {
+				writeProblem(w, http.StatusConflict, "provider in use", "choose a default model from another provider before removing this key")
+				return
+			}
+		}
+	}
+	if _, err := config.RemoveSecretKeys(preset.KeyName, 0); err != nil {
+		writeProblem(w, http.StatusInternalServerError, "key not removed", "the API key could not be removed")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"provider": preset.ID, "keyConfigured": false})
+}
+
+// handleProviderCheck asks one provider for its model list with its own key,
+// whether or not it is the provider in use. No prompt is sent.
+func (s *server) handleProviderCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use POST")
+		return
+	}
+	preset, ok := providerpreset.Find(r.PathValue("provider"))
+	if !ok {
+		writeProblem(w, http.StatusNotFound, "unknown provider", "choose a listed provider")
+		return
+	}
+	keys, err := config.KeyPool(preset.KeyName)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "providers unavailable", "provider credential status could not be read")
+		return
+	}
+	key := ""
+	if len(keys) > 0 {
+		key = keys[0]
+	} else if cfg := config.Resolve(); providerInUse(cfg, preset) {
+		key = cfg.APIKey
+	}
+	if key == "" {
+		writeProblem(w, http.StatusConflict, "no API key", "save an API key for this provider first")
+		return
+	}
+	ids, err := fetchProviderModels(r.Context(), preset.BaseURL, key, preset.Model)
+	if err != nil {
+		writeProblem(w, http.StatusBadGateway, "provider check failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"provider": preset.ID, "ids": ids})
+}
+
+var fetchProviderModels = model.FetchIDsForModel
 
 func secureCredentialTransport(s *server, r *http.Request) bool {
 	if r.TLS != nil || s.localIPC {

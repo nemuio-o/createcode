@@ -674,13 +674,14 @@ test("Models settings loads the provider catalog lazily and checks live availabi
     await act(async () => { category.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.match(app.container.textContent || "", /provider\.example/);
     assert.match(app.container.textContent || "", /Old model/);
-    assert.match(app.container.textContent || "", /Not checked/);
     assert.equal(backend.modelRefreshRequests, undefined);
-    const refresh = [...app.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Refresh availability")!;
-    await act(async () => { refresh.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const custom = app.container.querySelector('[data-provider="custom"]')!;
+    await act(async () => { custom.querySelector<HTMLButtonElement>(".pv-toggle")!.click(); });
+    const check = [...custom.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Check")!;
+    await act(async () => { check.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(backend.modelRefreshRequests, 1);
-    assert.match(app.container.textContent || "", /Available/);
-    assert.match(app.container.textContent || "", /Not listed/);
+    assert.match(custom.textContent || "", /Connected/);
+    assert.match(custom.textContent || "", /Models listed: 1/);
   } finally { app.cleanup(); restoreFetch(); }
 });
 
@@ -952,7 +953,7 @@ test("New task explains that a model must be chosen after connecting when no mod
     assert.ok(connectProvider, "empty model catalog should offer a direct provider setup route");
     await act(async () => { connectProvider!.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(app.container.querySelector('.settings-dialog [role="tab"][aria-selected="true"]')?.textContent?.trim(), "Models");
-    assert.match(app.container.querySelector(".settings-dialog")?.textContent || "", /Connect an AI provider/);
+    assert.match(app.container.querySelector(".settings-dialog")?.textContent || "", /Providers/);
   } finally { app.cleanup(); restoreFetch(); }
 });
 

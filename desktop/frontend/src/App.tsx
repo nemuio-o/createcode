@@ -4459,7 +4459,7 @@ function SettingsDialog({
     "Sessions and data": t("Manage active, archived and deleted threads, and see how much storage they use.", "実行中・アーカイブ・削除したスレッドと、その使用容量を管理します。"),
     Agents: t("Manage agent definitions and their workspace behavior.", "エージェントの定義と作業場所の動作を管理します。"),
     "MCP and plugins": t("Connect MCP services and review installed plugins.", "MCPサービスへの接続とインストール済みプラグインを管理します。"),
-    Models: t("Review configured models and check provider availability.", "設定済みモデルとプロバイダーの利用状況を確認します。"),
+    Models: t("Choose the default model and connect providers.", "既定のモデルを選び、プロバイダーをつなぎます。"),
     "Web search": t("Point the websearch tool at a SearXNG server and check the connection.", "websearchツールの接続先SearXNGを設定し、接続を確認します。"),
     "Editor and handover": t("Choose the editor command and the handover documents threads read.", "エディタのコマンドと、スレッドが読む引き継ぎ文書を設定します。"),
     "Memory and folder modes": t("Review memory suggestions and set a default mode per folder.", "メモリの提案を確認し、フォルダごとの既定モードを設定します。"),

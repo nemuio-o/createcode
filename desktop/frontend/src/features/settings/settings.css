@@ -415,8 +415,6 @@
 .settings-dialog .settings-disclosure > summary:hover { color: var(--cc-accent); }
 .settings-dialog .settings-disclosure > summary:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 1px; border-radius: var(--cc-radius-md); }
 .settings-dialog .settings-disclosure[open] > summary .settings-fold-chevron { transform: rotate(90deg); }
-.settings-dialog .models-overview-about { margin: var(--cc-space-12) 0; }
-.settings-dialog .models-overview-about[open] > summary { margin-bottom: var(--cc-space-4); }
 .settings-dialog .settings-no-results { margin: var(--cc-space-16) var(--cc-space-32); color: var(--cc-muted); font-size: var(--cc-type-md); }
 
 :where(:root[data-nav="overlay"]) .settings-toolbar {
@@ -450,11 +448,6 @@
 :where(:root[data-nav="overlay"]) .settings-main-heading h3 { font-size: var(--cc-type-lg); }
 :where(:root[data-nav="overlay"]) .settings-dialog .settings-content { padding: var(--cc-space-12) var(--cc-pad-surface) var(--cc-space-24); }
 :where(:root[data-nav="overlay"]) .settings-dialog .settings-no-results { margin: var(--cc-space-16) var(--cc-pad-surface); }
-
-.settings-dialog .settings-content .models-overview-table th {
-  top: calc(-1 * var(--cc-space-12));
-  z-index: 1;
-}
 
 :where(:root[data-nav="overlay"]) .settings-dialog .settings-main-heading { display: none; }
 

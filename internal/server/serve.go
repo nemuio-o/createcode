@@ -841,6 +841,8 @@ func (s *server) registerRoutes(mux *apiroutes.Mux) {
 	mux.HandleFunc("/api/v1/models/refresh", s.handleModelsRefresh)
 	mux.HandleFunc("/api/v1/providers", s.handleProviderPresets)
 	mux.HandleFunc("/api/v1/providers/setup", s.handleProviderSetup)
+	mux.HandleFunc("/api/v1/providers/{provider}/key", s.handleProviderKey)
+	mux.HandleFunc("/api/v1/providers/{provider}/check", s.handleProviderCheck)
 	mux.HandleFunc("/api/v1/settings", s.handleSettings)
 	mux.HandleFunc("/api/v1/settings/external-directories", s.handleExternalDirectories)
 	mux.HandleFunc("/api/v1/credentials", s.handleCredentials)

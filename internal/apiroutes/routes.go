@@ -106,6 +106,8 @@ var definitions = []definition{
 	{"/api/v1/models/refresh", []string{"POST"}, false},
 	{"/api/v1/providers", []string{"GET"}, false},
 	{"/api/v1/providers/setup", []string{"PUT"}, false},
+	{"/api/v1/providers/{provider}/key", []string{"PUT", "DELETE"}, false},
+	{"/api/v1/providers/{provider}/check", []string{"POST"}, false},
 	{"/api/v1/settings", []string{"GET", "PUT"}, false},
 	{"/api/v1/settings/external-directories", []string{"GET", "PUT"}, false},
 	{"/api/v1/credentials", []string{"GET", "POST"}, false},

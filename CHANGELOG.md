@@ -29,6 +29,11 @@ CreateCode is pre-1.0. Until `1.0.0`:
 
 ### Changed
 
+- Settings > Models lists each AI provider with its own key and state. A key can
+  be saved, checked, replaced, or removed per provider, and saving one no longer
+  changes the default model; only the first key does. New routes:
+  `PUT` and `DELETE /api/v1/providers/{provider}/key`,
+  `POST /api/v1/providers/{provider}/check`.
 - License changed from proprietary to the **GNU Affero General Public License
   v3.0 only** (`AGPL-3.0-only`). The CLI help, the desktop Settings > Updates
   page, and `desktop/frontend/package.json` state the license and the source

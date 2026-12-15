@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Square, SquareCheck, X } from "lucide-react";
-import { ShareBar, type Tone } from "../charts";
+import { Ring, type Tone } from "../charts";
 import FitList from "../FitList";
 import {
   addTodo, clearDoneTodos, noteOf, reloadNote, reloadTodos, setNoteText, todosOf, toggleTodo, useNote, useTodos, type Todo,
@@ -249,7 +249,7 @@ function WeekBody({ cells, server, language, now, t }: { cells: Cells; server: s
     { key: "open", label: t("Not done", "未済"), value: counts.open, tone: "unknown" },
     { key: "overdue", label: t("Overdue", "期限切れ"), value: counts.overdue, tone: "failed" },
   ];
-  return <ShareBar parts={parts} label={t(`This week: ${counts.done} of ${counts.total} done`, `今週：${counts.total} 件中 ${counts.done} 件済み`)} />;
+  return <Ring parts={parts} center={cells.h === 1 ? undefined : `${counts.done} / ${counts.total}`} label={t(`This week: ${counts.done} of ${counts.total} done`, `今週：${counts.total} 件中 ${counts.done} 件済み`)} />;
 }
 
 function weekView({ cells, data, actions, t, language }: { cells: Cells; data: NextHomeData; actions: NextHomeActions; t: Translate; language: string }): WidgetView {

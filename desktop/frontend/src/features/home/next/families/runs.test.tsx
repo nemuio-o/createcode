@@ -153,11 +153,12 @@ test("run-silence: 2x1 names the thread and project of the longest", () => {
   assert.match(html, /キャンセル理由/);
 });
 
-test("run-silence: 2x2 draws bars longest first with durations and a 10 min tick", () => {
+test("run-silence: 2x2 draws a dial per run against 10 minutes, longest first", () => {
   const { html } = show("run-silence", c(2, 2));
-  assert.match(html, /nh-hbars/);
-  assert.ok(html.indexOf("18 min") < html.indexOf("2 min"), "longest first");
-  assert.match(html, />10 min</);
+  assert.match(html, /a full ring is 10 minutes/);
+  assert.ok(html.indexOf("18 min without") < html.indexOf("2 min without"), "longest first");
+  assert.match(html, /stroke-dasharray="100 100"/, "past 10 minutes the ring is full");
+  assert.match(html, /stroke-dasharray="20 100"/);
   assert.match(html, /1 run waiting for a decision is not counted/);
   assert.doesNotMatch(html, />Stop</);
 });
@@ -242,14 +243,14 @@ test("outcome-mix: 1x1 shows done out of finished in 24 h", () => {
   assert.match(view.answerLabel || "", /1 failed, 1 stopped/);
 });
 
-test("outcome-mix: 2x1 band without legend, 2x2 with counts, 4x3 per project most failures first", () => {
+test("outcome-mix: a ring with every count, and at 4x3 a column per project, most failures first", () => {
   const data = makeData({ feeds: runsFeed(runs) });
   const band = show("outcome-mix", c(2, 1), data).html;
-  assert.match(band, /class="sr-only">Done 1, Failed 1, Stopped 1/);
-  assert.match(show("outcome-mix", c(2, 2), data).html, /Failed<\/span> 1/);
+  assert.match(band, /Stopped<\/span> <b>1<\/b>/);
+  assert.match(show("outcome-mix", c(2, 2), data).html, /<b>33%<\/b>[\s\S]*Failed<\/span> <b>1<\/b>/);
   const wideHtml = show("outcome-mix", c(4, 3), data).html;
   assert.ok(wideHtml.indexOf("Acme Docs") < wideHtml.indexOf("AcmeLedger"), "the project with failures first");
-  assert.match(wideHtml, /Done 0 · Failed 1 · Stopped 1/);
+  assert.match(wideHtml, /Acme Docs: Done 0, Failed 1, Stopped 1/);
 });
 
 test("outcome-mix: nothing in 24 h is a dash; failed feed falls back to /status; both failing is failed", () => {
@@ -311,6 +312,14 @@ test("activity: 3x2 shows 7 days, 6x2 shows 14 days; complete history keeps true
   assert.match(week, /Today: 2/);
   assert.doesNotMatch(week, /nh-bar-missing/);
   assert.match(show("activity", c(6, 2), data).html, /last 14 days/);
+});
+
+test("activity: from three rows up, 7 days by hour", () => {
+  const { html } = show("activity", c(4, 3), makeData({ feeds: runsFeed(dayRuns) }));
+  assert.match(html, /Runs started by day and hour, last 7 days/);
+  assert.equal((html.match(/<li/g) || []).length, 7);
+  assert.equal((html.match(/data-level="4" title/g) || []).length, 4, "four starts of one run each; the child run is not counted");
+  assert.match(html, /Today: 2/);
 });
 
 test("activity: days before the loaded range are a dash, not 0", () => {

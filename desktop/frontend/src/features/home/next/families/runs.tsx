@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Run, Session } from "../../../../api";
 import FitList, { type FitItem } from "../FitList";
-import { Bars, HBars, ShareBar, TimeBands, type HBarRow, type TimeBandRow, type Tone } from "../charts";
+import { Bars, Dials, Heatmap, Ring, TimeBands, type Dial, type HeatRow, type TimeBandRow, type Tone } from "../charts";
 import { projectKey } from "../gitSummary";
 import type { Cells } from "../gridLayout";
 import type { WidgetKindId } from "../widgetKinds";
 import type { ChipTone, NextHomeActions, NextHomeData, Translate, WidgetCtx, WidgetImpl, WidgetView } from "../widgetTypes";
 import {
-  ago, clock, DAY, DONE, ENDED, feedIn, HOUR, isOneByOne, localDay, MINUTE, ms, projectName, recentSessions, resultParts, resultTone, resultWord,
+  ago, clock, DAY, dialsFit, DONE, ENDED, feedIn, HOUR, isOneByOne, localDay, MINUTE, ms, projectName, recentSessions, resultParts, resultTone, resultWord,
   RUNNING, sessionFolder, sessionProjectName, sessionTitle, STUCK_AFTER, topLevelRuns, twoLineRowsFit, rowsFit, UNKNOWN, updatedText, WAITING,
 } from "../widgetUtils";
 
@@ -83,6 +83,9 @@ function untilText(time: number, now: number, t: Translate) {
   const days = Math.round(hours / 24);
   return t(`in ${days} d`, `${days} 日後`);
 }
+
+/** Minutes or hours short enough for a dial: "18m", "1.3h". */
+const dialTime = (duration: number) => duration < HOUR ? `${Math.floor(duration / MINUTE)}m` : `${(duration / HOUR).toFixed(1)}h`;
 
 const failed = (actions: NextHomeActions, message: string): WidgetView => ({ state: "failed", message, retry: actions.refresh });
 
@@ -221,23 +224,22 @@ function silenceView({ cells, data, actions, t }: WidgetCtx): WidgetView {
       <span className="nh-row-main"><strong>{title}</strong><small>{runProject(data, longest) || UNKNOWN}</small></span>
     </button></li></ul> };
   }
-  const limit = twoLineRowsFit(cells.h);
-  const bars: HBarRow[] = shown.slice(0, limit).map((run) => {
+  const stoppable = cells.w >= 3 && cells.h >= 3 && actions.stopRun ? shown.filter((run) => quiet(run) >= STUCK_AFTER) : [];
+  const dials: Dial[] = shown.slice(0, dialsFit({ w: cells.w, h: stoppable.length ? cells.h - 1 : cells.h })).map((run) => {
     const value = quiet(run);
+    const text = value < 0 ? UNKNOWN : minutesText(value, t);
     return {
-      key: run.ID, label: threadName(data, run, t), sub: runProject(data, run) || undefined,
-      display: value < 0 ? UNKNOWN : minutesText(value, t),
-      segments: value < 0 ? [] : [{ value, tone: value >= STUCK_AFTER ? "needs" : "running" }],
+      key: run.ID, label: threadName(data, run, t), sub: runProject(data, run) || undefined, value: value < 0 ? UNKNOWN : dialTime(value),
+      fraction: value < 0 ? undefined : value / STUCK_AFTER, tone: value >= STUCK_AFTER ? "needs" : "running",
+      spoken: [runProject(data, run), value < 0 ? t("time since the last update is unknown", "最後の更新からの時間は不明") : t(`${text} without an update`, `更新なし ${text}`)].filter(Boolean).join(", "),
       onClick: open(run),
     };
   });
-  const max = Math.max(top, 2 * STUCK_AFTER);
-  const hidden = shown.length - bars.length;
-  const stoppable = cells.w >= 3 && cells.h >= 3 && actions.stopRun ? shown.filter((run) => quiet(run) >= STUCK_AFTER) : [];
+  const hidden = shown.length - dials.length;
   return {
     state: "ready", ...head,
     children: <div className="nh-chart-stack">
-      <HBars rows={bars} max={max} ticks={[{ at: STUCK_AFTER, label: t("10 min", "10 分") }]} label={t("Time since each running run last updated, longest first", "動いている実行ごとの最後の更新からの時間（長い順）")} />
+      <Dials dials={dials} label={t("Time since each running run last updated, longest first; a full ring is 10 minutes", "動いている実行ごとの最後の更新からの時間（長い順、1 周で 10 分）")} />
       {hidden > 0 && <p className="nh-note">{t(`${hidden} more`, `ほか ${hidden} 件`)}</p>}
       {stoppable.length > 0 && <ul className="nh-rows" aria-label={t("Runs without an update for over 10 minutes", "10 分以上更新のない実行")}>{stoppable.slice(0, 3).map((run) => <li key={run.ID} className="nh-row-with-action">
         <span className="nh-row-main"><small>{threadName(data, run, t)}</small></span>
@@ -355,33 +357,29 @@ function outcomeMixView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   };
   const label = t("Results in the last 24 hours", "24 時間の結果の割合");
   if (headlineOnly(cells)) return { state: "ready", ...head };
-  if (cells.h === 1) return { state: "ready", ...head, children: <ShareBar parts={parts} label={label} legend={false} /> };
-  if (!wide(cells)) return { state: "ready", ...head, children: <ShareBar parts={parts} label={label} /> };
+  const ring = <Ring parts={parts} label={label} center={cells.h === 1 ? undefined : `${Math.round((done / total) * 100)}%`} />;
+  // Wider or taller than 2x2, the same results are also drawn per project.
+  if (cells.h === 1 || (cells.w < 4 && cells.h < 3)) return { state: "ready", ...head, children: ring };
   const groups = new Map<string, Run[]>();
   for (const run of day) {
     const key = run.CWD ? projectKey(run.CWD) : "";
     groups.set(key, [...(groups.get(key) ?? []), run]);
   }
   const ordered = [...groups.entries()].sort((a, b) => resultParts(b[1], t)[1].value - resultParts(a[1], t)[1].value || b[1].length - a[1].length);
-  const limit = Math.max(1, rowsFit(cells.h) - 2);
-  const rows: HBarRow[] = ordered.slice(0, limit).map(([key, runs]) => {
-    const project = data.projects.find((item) => projectKey(item.path) === key);
-    const own = resultParts(runs, t);
+  const limit = Math.max(2, Math.min(6, cells.w >= 4 ? (cells.w - 2) * 2 : cells.w * 2));
+  const columns = ordered.slice(0, limit).map(([key, runs]) => {
     const name = key ? projectName(data, runs[0].CWD) : t("No project", "プロジェクトなし");
-    return {
-      key: key || "none", label: name,
-      display: own.map((part) => `${part.label} ${part.value}`).join(" · "),
-      segments: own.map((part) => ({ value: part.value, tone: part.tone })),
-      onClick: project && actions.openProject ? () => actions.openProject?.(project.path) : undefined,
-    };
+    return { label: name, short: name, values: resultParts(runs, t).map((part) => part.value) };
   });
-  const hidden = ordered.length - rows.length;
+  const hidden = ordered.length - columns.length;
   return {
     state: "ready", ...head,
-    children: <div className="nh-chart-stack">
-      <ShareBar parts={parts} label={label} />
-      <HBars rows={rows} label={t("Results by project in the last 24 hours, most failures first", "プロジェクトごとの結果（24 時間、失敗の多い順）")} />
-      {hidden > 0 && <p className="nh-note">{t(hidden === 1 ? "1 more project" : `${hidden} more projects`, `ほか ${hidden} プロジェクト`)}</p>}
+    children: <div className={cells.w >= 4 ? "nh-split" : "nh-chart-stack"}>
+      {ring}
+      <div className="nh-chart-stack">
+        <Bars columns={columns} tones={parts.map((part) => part.tone)} names={parts.map((part) => part.label)} label={t("Results by project in the last 24 hours, most failures first", "プロジェクトごとの結果（24 時間、失敗の多い順）")} />
+        {hidden > 0 && <p className="nh-note">{t(hidden === 1 ? "1 more project" : `${hidden} more projects`, `ほか ${hidden} プロジェクト`)}</p>}
+      </div>
     </div>,
   };
 }
@@ -434,7 +432,7 @@ function resumeView({ cells, data, actions, t }: WidgetCtx): WidgetView {
 
 // ---------- activity ----------
 
-function activityView({ cells, data, actions, t }: WidgetCtx): WidgetView {
+function activityView({ cells, data, actions, t, language }: WidgetCtx): WidgetView {
   const loaded = loadedRuns(data, t);
   if (loaded.state === "loading") return !data.connected ? { state: "unavailable", message: t("Not connected to the server.", "サーバーに接続していません。") } : { state: "loading" };
   if (loaded.state === "failed") return failed(actions, t("Runs could not be read.", "実行の一覧を読めませんでした。"));
@@ -461,6 +459,28 @@ function activityView({ cells, data, actions, t }: WidgetCtx): WidgetView {
       return { label: t(`${hour}:00`, `${hour} 時`), short: "", missing: from < since, values: [starts.filter((start) => start >= from && start < from + HOUR).length] };
     });
     return { state: "ready", ...head, children: <Bars columns={columns} compact missingLabel={missing} label={t("Runs started per hour, last 24 hours", "1 時間ごとに始めた実行の数（24 時間）")} /> };
+  }
+  // Three rows and taller: the same seven days split by hour, so the time of day shows as well as the count.
+  if (cells.h >= 3) {
+    const step = cells.w <= 2 ? 2 : 1;
+    const rows: HeatRow[] = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(todayStart); date.setDate(date.getDate() - (6 - index));
+      const isToday = index === 6;
+      const label = isToday ? t("Today", "今日") : date.toLocaleDateString(language || undefined, { weekday: "short", month: "numeric", day: "numeric" });
+      const at = (hour: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour).getTime();
+      const count = starts.filter((start) => start >= at(0) && start < at(24)).length;
+      return {
+        key: localDay(date.getTime()), label, total: isToday ? answer : at(0) < since ? UNKNOWN : String(count),
+        cells: Array.from({ length: 24 / step }, (_, slot) => {
+          const from = at(slot * step), to = at((slot + 1) * step);
+          const known = from >= since && from <= data.now;
+          const value = known ? starts.filter((start) => start >= from && start < to).length : undefined;
+          return { value, label: `${label} ${slot * step}:00 ${value === undefined ? (from > data.now ? UNKNOWN : missing) : t(`${value} started`, `${value} 件`)}` };
+        }),
+      };
+    });
+    return { state: "ready", ...head, children: <Heatmap rows={rows} label={t("Runs started by day and hour, last 7 days", "日と時刻ごとに始めた実行の数（7 日）")}
+      ticks={[0, 6, 12, 18].map((hour) => ({ at: hour / step, label: t(`${hour}:00`, `${hour} 時`) }))} less="0" more={(max) => t(`${max} an hour`, `${max} 件`)} /> };
   }
   const days = cells.w >= 5 ? 14 : 7;
   const columns = Array.from({ length: days }, (_, index) => {

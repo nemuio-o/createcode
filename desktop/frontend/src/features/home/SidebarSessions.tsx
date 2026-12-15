@@ -2,7 +2,7 @@ import { useI18n } from "../../i18n";
 import { ArrowUpRight, ChevronDown, ChevronRight, Folder, Pin } from "lucide-react";
 import type { Approval, Notice, Project, Run, Session } from "../../api";
 import { dedupeProjects, normalizePath, resolveSessionProject, sameDirectory } from "../conversation/projectLabel";
-import { matchesShow, sessionStatus, sessionStatusLabel, type ShowFilter } from "./sessionStatus";
+import { sessionStatus, sessionStatusLabel } from "./sessionStatus";
 import SessionStatusIcon from "./SessionStatusIcon";
 import { workspaceLabel } from "../app/threadTitle";
 
@@ -31,18 +31,12 @@ export function groupProjectSessions(sessions: Session[], projects: Project[], a
   });
 }
 
-export default function SidebarSessions({ sessions, projects, associations, runs, notices, approvals, show, activeSessionID, onOpenSession, onOpenProject, onPin }: {
-  sessions: Session[]; projects: Project[]; associations: Record<string, string>; runs: Run[]; notices: Notice[]; approvals: Approval[]; show: ShowFilter; activeSessionID: string;
+export default function SidebarSessions({ sessions, projects, associations, runs, notices, approvals, activeSessionID, onOpenSession, onOpenProject, onPin }: {
+  sessions: Session[]; projects: Project[]; associations: Record<string, string>; runs: Run[]; notices: Notice[]; approvals: Approval[]; activeSessionID: string;
   onOpenSession: (id: string) => void; onOpenProject: (path: string) => void; onPin: (session: Session) => void;
 }) {
   const { t } = useI18n();
   const statusFor = (session: Session) => sessionStatus(session.id, { runs, notices, approvals });
-  const visibleSessions = show === "all" ? sessions : sessions.filter((session) => matchesShow(statusFor(session).status, show));
-  const emptyMessage = show === "approval" ? t("No threads are waiting for approval.", "承認待ちのスレッドはありません。")
-    : show === "error" ? t("No threads have errors.", "エラーのあるスレッドはありません。")
-      : show === "running" ? t("No threads are running.", "実行中のスレッドはありません。")
-        : show === "unread" ? t("No threads have unread updates.", "未読の更新があるスレッドはありません。")
-          : "";
   function renderSections(rows: Session[], cwd: string, projectRoot = false) {
     return <div className={`session-list ${projectRoot ? "is-project-root" : ""}`}>{[...rows].sort((a, b) => Number(b.pinned) - Number(a.pinned)).map((session) => {
       const state = statusFor(session);
@@ -56,13 +50,7 @@ export default function SidebarSessions({ sessions, projects, associations, runs
       </div>;
     })}</div>;
   }
-  const groups = groupProjectSessions(visibleSessions, projects, associations).filter((group) => {
-    if (show === "all") return true;
-    return [...group.folders.values()].some((rows) => rows.length > 0);
-  });
-  if (show !== "all" && groups.length === 0) {
-    return <div className="sidebar-projects"><p className="sidebar-empty" role="status">{emptyMessage}</p></div>;
-  }
+  const groups = groupProjectSessions(sessions, projects, associations);
   return <div className="sidebar-projects">{groups.map((group) => {
     const folders = [...group.folders];
     const rootFolder = folders.find(([cwd]) => sameDirectory(cwd, group.path));

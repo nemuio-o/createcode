@@ -195,5 +195,7 @@ export const isOneByOne = (cells: Cells) => cells.w === 1 && cells.h === 1;
 export const between = (value: number, low: number, high: number) => value >= low && value <= high;
 /** One-line list rows that fit in h cells: 1, 4, 7, 10 ... */
 export const rowsFit = (h: number) => h <= 1 ? 1 : 3 * h - 2;
+/** Dials side by side, then rows of them: one row at two cells high, one more per cell. */
+export const dialsFit = (cells: Cells) => Math.max(1, cells.w) * Math.max(1, cells.h - 1);
 /** Two-line list rows that fit in h cells: 1, 3, 5, 8 ... */
 export const twoLineRowsFit = (h: number) => h <= 1 ? 1 : h === 2 ? 3 : h === 3 ? 5 : 8 + (h - 4) * 3;

@@ -171,19 +171,28 @@ test("connections: all working, unreadable feeds, not connected, failed", () => 
 const GiB = 1024 ** 3;
 const storage = { observed_at: new Date(now - 60_000).toISOString(), db_bytes: 2 * GiB, reclaim_bytes: 512 * 1024 ** 2, disk_volume: { total_bytes: 256 * GiB, free_bytes: 90 * GiB, available_bytes: 84 * GiB } };
 
-test("storage-room: free space at 1x1, band at one row, band and legend from two rows", () => {
+test("storage-room: free space at 1x1, then a ring; three rows add what the database holds", () => {
   const data = makeData({ feeds: { "/storage": ready(storage) } });
   const one = view("storage-room", c(1, 1), data);
   assert.equal(one.answer, "84 GiB free");
   assert.equal(one.answerNote, "33%");
   const row = html(view("storage-room", c(3, 1), data));
-  assert.match(row, /nh-share-band/);
+  assert.match(row, /nh-ring-arc/);
   assert.doesNotMatch(row, /nh-rows/);
   const big = view("storage-room", c(4, 2), data);
   assert.match(html(big), /Database/);
-  assert.match(html(big), /512 MiB can be reclaimed/);
   assert.match(html(big), /Other/);
   assert.equal(big.action?.label, "Reclaim");
+  assert.doesNotMatch(html(big), /Threads/);
+  const held = { ...storage, message_bytes: GiB, sessions: 42, archived: 7, trashed: 0, messages: 1234 };
+  const tall = html(view("storage-room", c(4, 3), makeData({ feeds: { "/storage": ready(held) } })));
+  assert.match(tall, /In the database/);
+  assert.match(tall, /Reclaimable<\/span> <b>512 MiB<\/b>/);
+  assert.match(tall, /<dt>Threads<\/dt><dd>42<\/dd>/);
+  assert.match(tall, /<dt>In the trash<\/dt><dd>0<\/dd>/);
+  const unknown = html(view("storage-room", c(4, 3), data));
+  assert.doesNotMatch(unknown, /In the database/, "no split without the size of the messages");
+  assert.match(unknown, /<dt>Threads<\/dt><dd>—<\/dd>/);
 });
 
 test("storage-room: unknown disk, empty values, failed", () => {
@@ -244,6 +253,13 @@ test("usage-daily: today's tokens at 1x1, window widens with width, no cost", ()
   assert.doesNotMatch(max + JSON.stringify(view("usage-daily", c(6, 2), data).answerLabel), /\$|cost/i);
 });
 
+test("usage-daily: three rows add the figures behind the same days", () => {
+  const tall = html(view("usage-daily", c(6, 3), makeData({ feeds: { "/usage?bucket=day&days=30": daily } })));
+  assert.match(tall, /<dt>Last 30 days<\/dt><dd>57\.0k<\/dd>/);
+  assert.match(tall, /<dt>Daily average<\/dt><dd>5\.7k<\/dd>/, "over the 10 recorded days, not 30");
+  assert.match(tall, /<dt>Sent \/ received<\/dt><dd>55\.0k \/ 2\.0k<\/dd>/);
+});
+
 test("usage-daily: nothing recorded is empty, failure can retry", () => {
   assert.equal(view("usage-daily", c(3, 2), makeData({ feeds: { "/usage?bucket=day&days=30": ready({ bucket: "day", recording_since: "", days: [] }) } })).state, "empty");
   const broken = view("usage-daily", c(3, 2), makeData({ feeds: { "/usage?bucket=day&days=30": failed("500") } }));
@@ -261,16 +277,15 @@ const byModel = ready({ runs: 40, unknown: 2, cost: 12.5, models: [
   { model: "", input_tokens: 10_000, output_tokens: 0, unknown: 0, runs: 1 },
 ] });
 
-test("usage-by-model: top share at 1x1, band at one row, bars per model from 2x2", () => {
+test("usage-by-model: top share at 1x1, then a ring; taller names the models behind Other", () => {
   const data = makeData({ feeds: { "/usage?since=30d": byModel } });
   const one = view("usage-by-model", c(1, 1), data);
   assert.equal(one.answer, "62%");
   assert.equal(one.answerNote, "deepseek-v4");
   const band = html(view("usage-by-model", c(3, 1), data));
-  assert.match(band, /nh-share-band/);
+  assert.match(band, /nh-ring-arc/);
   assert.match(band, /Other/, "fourth and later become Other");
   const bars = view("usage-by-model", c(4, 3), data);
-  assert.match(html(bars), /nh-hbars/);
   assert.match(html(bars), /Server default model/);
   assert.match(html(bars), /620\.0k · 62%/);
   assert.doesNotMatch(html(bars), /\$/);

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { query } from "../../../../api";
 import { externalGithubURL, githubRunState, githubSetupHint, githubSetupHintJa, type GithubPullRequest, type GithubRun } from "../../../workspace/githubModel";
-import { DotStrip, HBars, type HBarRow, type Tone } from "../charts";
+import { DiffSquares, DotStrip, type Tone } from "../charts";
 import FitList, { type FitItem } from "../FitList";
 import { readFeed, type Feed } from "../feeds";
 import { changeMark, middlePath, type GitFile, type GitLineStat } from "../gitSummary";
@@ -253,21 +253,15 @@ function changedLinesView(ctx: WidgetCtx): WidgetView {
     const top = rows[0];
     return { ...head, children: single(row({ main: middlePath(top.path, pathChars(cells.w) - 8), sub: cells.w < 3 ? name : undefined, meta: display(top.stat), title: top.path, onClick: openGit(ctx, "changes", top.path) })) };
   }
-  const bars: HBarRow[] = rows.slice(0, lineBars(cells.h)).map(({ path, stat }) => ({
+  const list = rows.slice(0, lineBars(cells.h)).map(({ path, stat }) => ({
     key: path,
-    label: middlePath(path, pathChars(cells.w) - 14),
-    display: display(stat),
-    segments: isCounted(stat) ? [{ value: stat.Added, tone: "added" as Tone }, { value: stat.Deleted, tone: "deleted" as Tone }] : [],
-    onClick: openGit(ctx, "changes", path),
+    node: <button type="button" className="nh-row" title={path} onClick={openGit(ctx, "changes", path)}>
+      <span className="nh-row-main"><strong>{middlePath(path, pathChars(cells.w) - 14)}</strong></span>
+      <span className="nh-row-meta">{display(stat)}</span>
+      <DiffSquares added={isCounted(stat) ? stat.Added : undefined} deleted={isCounted(stat) ? stat.Deleted : undefined} />
+    </button>,
   }));
-  const more = rows.length - bars.length;
-  return {
-    ...head,
-    children: <div className="nh-chart-stack">
-      <HBars rows={bars} label={t(`Lines added and removed per file in ${name}, largest first`, `${name} のファイルごとの追加と削除（多い順）`)} />
-      {more > 0 && <p className="nh-note">{t(`${more} more`, `ほか ${more} 件`)}</p>}
-    </div>,
-  };
+  return { ...head, children: fitList(list, rows.length, t) };
 }
 
 // ---------- branch-sync ----------

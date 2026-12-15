@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Notice } from "../../../../api";
-import { HBars, type HBarRow } from "../charts";
+import { Dials, type Dial } from "../charts";
 import FitList, { moreText } from "../FitList";
 import type { WidgetKindId } from "../widgetKinds";
 import type { NextHomeActions, NextHomeData, Translate, WidgetCtx, WidgetImpl, WidgetView } from "../widgetTypes";
-import { UNKNOWN, approvalTarget, shortenPaths, clockDuration, isOneByOne, ms, rowsFit, sessionProjectName, sessionTitle, twoLineRowsFit, waitingItems, type Waiting } from "../widgetUtils";
+import { dialsFit, UNKNOWN, approvalTarget, shortenPaths, clockDuration, isOneByOne, ms, rowsFit, sessionProjectName, sessionTitle, twoLineRowsFit, waitingItems, type Waiting } from "../widgetUtils";
 
 // Decisions family: approvals (what waits), decision-wait (how long each waits), needs-check (unresolved failures).
 
@@ -139,19 +139,20 @@ function decisionWaitView({ cells, data, actions, t }: WidgetCtx): WidgetView {
     </li></ul> };
   }
 
-  const wide = cells.w >= 4;
-  const limit = rowLimit(wide ? twoLineRowsFit(cells.h) : rowsFit(cells.h), rows.length);
-  const bars: HBarRow[] = rows.slice(0, limit).map((row) => ({
+  const limit = dialsFit(cells);
+  const dials: Dial[] = rows.slice(0, limit).map((row) => ({
     key: row.item.key,
     label: threadName(data, row.item.session, t),
-    sub: wide ? joinParts(kindWord(row.item, t), sessionProjectName(data, row.item.session)) : undefined,
-    display: waitText(row),
-    segments: row.waited === undefined ? [] : [{ value: Math.min(1, row.waited / (row.window ?? DEFAULT_DECISION_WINDOW)), tone: "needs" }],
+    sub: row.window === undefined ? t("No time limit known", "上限は不明") : t(`of ${clockDuration(row.window)}`, `上限 ${clockDuration(row.window)}`),
+    value: row.waited === undefined ? UNKNOWN : clockDuration(row.waited),
+    fraction: row.waited === undefined || row.window === undefined ? undefined : row.waited / row.window,
+    tone: "needs",
+    spoken: `${joinParts(kindWord(row.item, t), sessionProjectName(data, row.item.session))}, ${waitSpoken(row, t)}`,
     onClick: open(row),
   }));
-  const hidden = rows.length - bars.length;
+  const hidden = rows.length - dials.length;
   return { ...ready, children: <div className="nh-chart-stack">
-    <HBars rows={bars} max={1} label={t("How long each decision has waited, against its time limit", "それぞれの判断が許された時間のうちどれだけ待っているか")} />
+    <Dials dials={dials} label={t("How long each decision has waited, against its time limit", "それぞれの判断が許された時間のうちどれだけ待っているか")} />
     {hidden > 0 && <p className="nh-note">{moreText(hidden, t)}</p>}
   </div> };
 }
@@ -243,13 +244,14 @@ function needsCheckView({ cells, data, actions, t }: WidgetCtx): WidgetView {
     </button> };
   }
 
+  // The reason is what tells which run to open first, so every list size shows it; resolving needs the wider row.
   const wide = cells.w >= 4 && cells.h >= 2;
   const row = (notice: Notice) => {
     const project = notice.session ? sessionProjectName(data, notice.session) : "";
     const word = failureWord(notice, t);
-    const small = wide ? joinParts(project, failureReason(notice, t)) : joinParts(word, project);
-    return <button type="button" className="nh-row" title={joinParts(word, name(notice), project)} disabled={!open(notice)} onClick={open(notice)}>
-      <span className="nh-row-main"><strong>{wide ? `${word}: ${name(notice)}` : name(notice)}</strong>{small && <small>{small}</small>}</span>
+    const small = cells.h >= 2 ? joinParts(project, failureReason(notice, t)) : joinParts(word, project);
+    return <button type="button" className="nh-row" title={joinParts(word, name(notice), project, failureReason(notice, t))} disabled={!open(notice)} onClick={open(notice)}>
+      <span className="nh-row-main"><strong>{cells.h >= 2 ? `${word}: ${name(notice)}` : name(notice)}</strong>{small && <small>{small}</small>}</span>
     </button>;
   };
 

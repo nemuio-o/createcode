@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { FolderClosed, MessageSquare } from "lucide-react";
 import type { Project, Session } from "../../../../api";
-import { Bars, HBars, ShareBar, type Tone } from "../charts";
+import { AreaChart, Facts, Ring, type RingPart, type Tone } from "../charts";
 import FitList from "../FitList";
 import type { Feed } from "../feeds";
 import { projectKey, uniqueByFolder } from "../gitSummary";
@@ -304,23 +304,36 @@ function storageView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const action = actions.openSettings && reclaim !== undefined && reclaim > 0 ? { label: t("Reclaim", "回収"), onClick: actions.openSettings } : undefined;
   const head = { state: "ready" as const, answer, answerNote: share, answerLabel, tone, partial, updated, action };
   if (isOneByOne(cells)) return { ...head, children: null };
-  const parts = [
-    { key: "database", label: t("Database", "データベース"), value: database ?? 0, tone: "accent" as Tone, text: byteText(database) },
-    { key: "other", label: database !== undefined ? t("Other", "その他") : t("Used", "使用中"), value: other ?? 0, tone: "unknown" as Tone, text: byteText(other) },
-    { key: "free", label: t("Free", "空き"), value: known ? free : 0, tone: "done" as Tone, text: known ? byteText(free) : UNKNOWN },
+  const parts: RingPart[] = [
+    { key: "database", label: t("Database", "データベース"), value: database ?? 0, tone: "series-1", text: byteText(database) },
+    { key: "other", label: database !== undefined ? t("Other files", "ほかのファイル") : t("Used", "使用中"), value: other ?? 0, tone: "series-rest", text: byteText(other) },
+    { key: "free", label: t("Free", "空き"), value: known ? free : 0, tone: "series-3", text: known ? byteText(free) : UNKNOWN },
   ];
-  const band = known
-    ? <ShareBar legend={false} label={t("Disk use: database, other, free", "ディスクの内訳：データベース・その他・空き")} parts={parts.filter((part) => part.key !== "database" || database !== undefined).map(({ text, ...part }) => ({ ...part, label: `${part.label} ${text}` }))} />
-    : <p className="nh-note">{t("Disk size is unknown.", "ディスクの大きさは不明です。")}</p>;
-  if (cells.h === 1) return { ...head, children: band };
-  const reclaimNote = reclaim !== undefined && reclaim > 0 ? t(`${byteText(reclaim)} can be reclaimed`, `うち ${byteText(reclaim)} を回収できる`) : undefined;
-  return {
-    ...head,
-    children: <div className="nh-chart-stack">
-      {band}
-      {plainRows(parts.map((part) => ({ key: part.key, node: <Row main={part.label} sub={part.key === "database" ? reclaimNote : undefined} meta={part.text} /> })))}
-    </div>,
-  };
+  const disk = known
+    ? <Ring parts={parts} center={cells.h === 1 ? undefined : share} label={t("Disk use: database, other files, free", "ディスクの内訳：データベース・ほかのファイル・空き")} />
+    : <><Facts items={[{ key: "database", label: t("Database", "データベース"), value: byteText(database) }, { key: "disk", label: t("Free", "空き"), value: UNKNOWN }]} /><p className="nh-note">{t("Disk size is unknown.", "ディスクの大きさは不明です。")}</p></>;
+  if (cells.h <= 2) return { ...head, children: disk };
+  // Three rows and taller: what is inside the database, then what it holds.
+  const messages = num(stats?.message_bytes);
+  const inside: RingPart[] | undefined = database !== undefined && messages !== undefined && reclaim !== undefined && messages + reclaim <= database ? [
+    { key: "messages", label: t("Messages", "メッセージ"), value: messages, tone: "series-1", text: byteText(messages) },
+    { key: "records", label: t("Runs, files and index", "実行・ファイル・索引"), value: database - messages - reclaim, tone: "series-2", text: byteText(database - messages - reclaim) },
+    { key: "reclaim", label: t("Reclaimable", "回収できる"), value: reclaim, tone: "series-rest", text: byteText(reclaim) },
+  ] : undefined;
+  const count = (value: unknown) => num(value)?.toLocaleString() ?? UNKNOWN;
+  const facts = [
+    { key: "threads", label: t("Threads", "スレッド"), value: count(stats?.sessions) },
+    { key: "archived", label: t("Archived", "保管済み"), value: count(stats?.archived) },
+    { key: "trash", label: t("In the trash", "ゴミ箱"), value: count(stats?.trashed) },
+    { key: "messages", label: t("Messages", "メッセージ"), value: count(stats?.messages) },
+  ];
+  return { ...head, children: <div className="nh-chart-stack">
+    <div className={cells.w >= 4 ? "nh-split" : "nh-chart-stack"}>
+      {disk}
+      {inside && (cells.w >= 4 || cells.h >= 4) && <Ring parts={inside} wholeLabel={t("In the database", "データベースの中身")} center={byteText(database)} label={t("Inside the database: messages, other records, reclaimable", "データベースの中身：メッセージ・ほかの記録・回収できる分")} />}
+    </div>
+    <Facts items={cells.w <= 2 && cells.h === 3 ? [facts[0], facts[3]] : facts} />
+  </div> };
 }
 
 // ---------------------------------------------------------------------------
@@ -395,20 +408,30 @@ function usageDailyView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   if (isOneByOne(cells)) return { ...head, answer: todayUse ? compactNumber(todayUse.tokens) : UNKNOWN, children: null };
   const short = (day: string) => day.slice(5).replace("-", "/");
   const compact = cells.h === 1;
-  const chart = <Bars compact={compact}
-    columns={days.map((day, index) => {
-      const use = recorded.get(day) ?? { tokens: 0, unknown: 0 };
+  const chart = <AreaChart compact={compact}
+    points={days.map((day, index) => {
+      const use = recorded.get(day)?.tokens ?? 0;
       const fromEnd = count - 1 - index;
       return {
-        label: day < since ? short(day) : `${short(day)} ${t(`${use.tokens} tokens`, `${use.tokens} トークン`)}`,
-        short: count === 30 ? (fromEnd % 7 === 0 ? short(day) : "") : count === 14 ? (fromEnd % 7 === 0 ? short(day) : "") : short(day).slice(3),
-        values: [use.tokens],
-        missing: day < since,
+        label: day < since ? short(day) : `${short(day)} ${t(`${use} tokens`, `${use} トークン`)}`,
+        short: count > 7 ? (fromEnd % 7 === 0 ? short(day) : "") : short(day).slice(3),
+        value: day < since ? undefined : use,
       };
     })}
-    missingLabel={t("Not recorded", "記録なし")}
+    missingLabel={t("Not recorded", "記録なし")} topLabel={compactNumber}
     label={t(`Tokens per day, last ${count} days`, `1 日ごとのトークン（${count} 日）`)} />;
-  return { ...head, children: chart };
+  if (cells.h <= 2) return { ...head, children: chart };
+  // Three rows and taller: the figures behind the same days.
+  const kept = days.filter((day) => day >= since).map((day) => ({ day, tokens: recorded.get(day)?.tokens ?? 0 }));
+  const sum = kept.reduce((total, day) => total + day.tokens, 0);
+  const busiest = kept.reduce<{ day: string; tokens: number } | undefined>((top, day) => day.tokens > (top?.tokens ?? 0) ? day : top, undefined);
+  const inputs = objects(report?.days).filter((day) => days.includes(str(day.day)) && str(day.day) >= since).reduce((total, day) => total + (num(day.input_tokens) ?? 0), 0);
+  return { ...head, children: <div className="nh-chart-stack">{chart}<Facts items={[
+    { key: "total", label: t(`Last ${count} days`, `${count} 日の合計`), value: compactNumber(sum) },
+    { key: "mean", label: t("Daily average", "1 日の平均"), value: kept.length ? compactNumber(sum / kept.length) : UNKNOWN },
+    { key: "peak", label: t("Busiest day", "最も多い日"), value: busiest ? `${short(busiest.day)} ${compactNumber(busiest.tokens)}` : UNKNOWN },
+    { key: "split", label: t("Sent / received", "送信 / 受信"), value: `${compactNumber(inputs)} / ${compactNumber(sum - inputs)}` },
+  ].slice(0, cells.w <= 2 ? 2 : 4)} /></div> };
 }
 
 // ---------------------------------------------------------------------------
@@ -416,7 +439,7 @@ function usageDailyView({ cells, data, actions, t }: WidgetCtx): WidgetView {
 
 const USAGE_MODELS = "/usage?since=30d";
 
-const MODEL_TONES: Tone[] = ["accent", "running", "added", "unknown"];
+const MODEL_TONES: Tone[] = ["series-1", "series-2", "series-3"];
 
 type ModelUse = { name: string; tokens: number; unknownMost: boolean };
 
@@ -444,26 +467,22 @@ function usageByModelView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const topShare = percent(top.tokens, total);
   const answerLabel = t(`${top.name}: ${topShare} of tokens in the last 30 days`, `${top.name}：直近 30 日のトークンの ${topShare}`);
   const partial = unknown > 0 ? t(`${unknown} calls did not report their tokens.`, `${unknown} 回の呼び出しはトークン数が不明です。`) : undefined;
-  const head = { state: "ready" as const, answer: topShare, answerNote: top.name, answerLabel, action, updated, partial };
+  const head = { state: "ready" as const, answer: topShare, answerNote: cells.w <= 2 && cells.h >= 2 ? undefined : top.name, answerLabel, action, updated, partial };
   if (isOneByOne(cells)) return { ...head, children: null };
   const shareText = (tokens: number) => `${compactNumber(tokens)} · ${percent(tokens, total)}`;
-  if (cells.h === 1) {
-    const rest = models.slice(3).reduce((sum, model) => sum + model.tokens, 0);
-    const parts = [...models.slice(0, 3).map((model, index) => ({ key: model.name, label: `${model.name} ${percent(model.tokens, total)}`, value: model.tokens, tone: MODEL_TONES[index] })),
-      ...(rest > 0 ? [{ key: "other", label: t(`Other ${percent(rest, total)}`, `その他 ${percent(rest, total)}`), value: rest, tone: MODEL_TONES[3] }] : [])];
-    return { ...head, answer: `${top.name} ${topShare}`, answerNote: undefined, children: <ShareBar legend={false} parts={parts} label={t("Tokens by model, last 30 days", "モデルごとのトークン（30 日）")} /> };
-  }
-  const count = Math.min(models.length, cells.h >= 3 ? 10 : 5);
-  if (cells.w === 1) {
-    return { ...head, children: <FitList t={t} total={models.length} items={models.slice(0, count).map((model) => ({ key: model.name, node: <Row main={model.name} meta={model.unknownMost ? UNKNOWN : percent(model.tokens, total)} /> }))} /> };
-  }
-  const shown = models.slice(0, count);
+  // Three models get a colour of their own; the rest share the grey part and are still written out where they fit.
+  const toPart = (model: ModelUse, tone: Tone): RingPart => ({ key: model.name, label: model.name, value: model.unknownMost ? 0 : model.tokens, tone,
+    text: model.unknownMost ? UNKNOWN : cells.w >= 3 && cells.h >= 2 ? shareText(model.tokens) : percent(model.tokens, total) });
+  const named = models.slice(0, 3).map((model, index) => toPart(model, MODEL_TONES[index]));
+  const others = models.slice(3);
+  const otherTokens = others.reduce((sum, model) => sum + model.tokens, 0);
+  const parts = others.length ? [...named, { key: "other", label: t("Other", "その他"), value: otherTokens, tone: "series-rest" as Tone, text: cells.w >= 3 && cells.h >= 2 ? shareText(otherTokens) : percent(otherTokens, total) }] : named;
+  const listed = cells.h >= 3 && others.length ? others.slice(0, 6).map((model) => toPart(model, "series-rest")) : [];
   return {
     ...head,
     children: <>
-      <HBars label={t("Tokens by model, last 30 days", "モデルごとのトークン（30 日）")} max={top.tokens}
-        rows={shown.map((model) => ({ key: model.name, label: model.name, display: model.unknownMost ? UNKNOWN : shareText(model.tokens), segments: model.unknownMost ? [] : [{ value: model.tokens, tone: "accent" as Tone }] }))} />
-      {models.length > shown.length && <p className="nh-note">{t(`${models.length - shown.length} more`, `ほか ${models.length - shown.length} 件`)}</p>}
+      <Ring parts={parts} rest={listed} center={cells.h === 1 ? undefined : topShare} label={t("Tokens by model, last 30 days", "モデルごとのトークン（30 日）")} />
+      {listed.length > 0 && others.length > listed.length && <p className="nh-note">{t(`${others.length - listed.length} more`, `ほか ${others.length - listed.length} 件`)}</p>}
     </>,
   };
 }

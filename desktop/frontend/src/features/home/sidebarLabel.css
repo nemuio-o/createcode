@@ -1,0 +1,4 @@
+.section-label.section-label--with-count { align-items: center; gap: var(--cc-gap-inline); min-width: 0; }
+.section-label--with-count .section-label-text { display: flex; align-items: baseline; gap: var(--cc-gap-inline-tight); flex: 0 1 auto; min-width: 0; color: var(--cc-muted); white-space: nowrap; }
+.section-label--with-count .section-label-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.section-label--with-count .section-label-count { flex: none; font-variant-numeric: tabular-nums; }

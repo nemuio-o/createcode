@@ -27,9 +27,9 @@ test("version 3 round-trips; unknown kinds, repeated uids and extra copies are d
   ] });
   const entries = parseEntries(raw)!;
   assert.deepEqual(entries, [
-    { uid: "a", kind: "approvals", w: 6, h: 1 },
-    { uid: "w", kind: "week-progress", w: 2, h: 1 },
-    { uid: "c1", kind: "uncommitted-files", w: 1, h: 1, settings: { project: "C:/a" } },
+    { uid: "a", kind: "approvals", w: 6, h: 2 },
+    { uid: "w", kind: "week-progress", w: 3, h: 2 },
+    { uid: "c1", kind: "uncommitted-files", w: 2, h: 3, settings: { project: "C:/a" } },
     { uid: "n", kind: "note", w: 2, h: 2 },
   ]);
   assert.deepEqual(parseEntries(serializeEntries(entries)), entries);
@@ -116,13 +116,13 @@ test("move, resize, add, remove and undo by uid", () => {
   assert.deepEqual(restoreEntry(entries, removed!), start);
 });
 
-test("resize clamps to the kind's min/max, the board's columns and the code-family 1-column rule", () => {
+test("resize clamps to the kind's min/max, and the board's columns", () => {
   const start = defaultEntries();
   const size = (entries: HomeEntry[], uid: string) => { const entry = entries.find((item) => item.uid === uid)!; return [entry.w, entry.h]; };
   assert.deepEqual(size(resizeEntry(start, "running", { w: 9, h: 9 }), "running"), [4, 3]);
-  assert.deepEqual(size(resizeEntry(start, "running", { w: 0, h: 0 }), "running"), [1, 1]);
+  assert.deepEqual(size(resizeEntry(start, "running", { w: 0, h: 0 }), "running"), [2, 2]);
   assert.deepEqual(size(resizeEntry(start, "approvals", { w: 6, h: 2 }, 4), "approvals"), [4, 2]);
-  assert.deepEqual(size(resizeEntry(start, "uncommitted-files", { w: 1, h: 3 }), "uncommitted-files"), [1, 1]);
+  assert.deepEqual(size(resizeEntry(start, "uncommitted-files", { w: 1, h: 3 }), "uncommitted-files"), [2, 3]);
   assert.equal(resizeEntry(start, "running", { w: 3, h: 2 })[2], start[2], "an unchanged size keeps the same entry");
 });
 

@@ -69,7 +69,7 @@ import type {
   Session,
   StoredMessage,
 } from "./api";
-import { closeAppTab, connectPreferences, convertNewSectionTab, displayDate, groupAppTab, loadPreferences, openNewSectionTab, openProjectTab, openSearchTab, openSessionTab, reorderAppTab, returnFromSearch, savePreferences, selectTab, showFilterFor, withShowFilter } from "./state";
+import { closeAppTab, connectPreferences, convertNewSectionTab, displayDate, groupAppTab, loadPreferences, openNewSectionTab, openProjectTab, openSearchTab, openSessionTab, reorderAppTab, returnFromSearch, savePreferences, selectTab } from "./state";
 import type { SearchTarget } from "./state";
 import { deleteNewSectionRecovery, encodeNewSectionAttachmentPaths, isSafeNewSectionAttachmentPath, listNewSectionRecovery, newSectionAttachmentPaths, newSectionOutcomeExpired, newSectionWorkspaceIdentity, saveNewSectionRecovery, submitNewSectionSafely } from "./features/workspace/newSectionRecovery";
 import type { NewSectionAttachment, NewSectionDiagnostic, NewSectionDraft, NewSectionRecovery } from "./features/workspace/newSectionRecovery";
@@ -84,9 +84,8 @@ import { NotificationSettings, useDesktopNotifications, useNotificationsPrefs } 
 import { applyZoom, loadZoom, saveZoom, snapZoom, ZOOM_DEFAULT, zoomIn, zoomOut } from "./features/app/zoom";
 import SidebarSessions from "./features/home/SidebarSessions";
 import SessionStatusIcon from "./features/home/SessionStatusIcon";
-import ShowFilterControl from "./features/home/ShowFilter";
 import { PLAN_STEPS_FOLD_HEIGHT, markRootShape, useWindowShape } from "./features/app/windowShape";
-import { sessionStatus, sessionStatusLabel, sessionStatusTabTitle, type ShowFilter as ShowFilterValue } from "./features/home/sessionStatus";
+import { sessionStatus, sessionStatusLabel, sessionStatusTabTitle } from "./features/home/sessionStatus";
 import { defaultUISettings, UISettingsConflictError } from "./features/home/homeSettingsModel";
 import type { UISettings } from "./features/home/homeSettingsModel";
 import { saveSettingsOnConnection } from "./features/home/settingsSave";
@@ -784,10 +783,6 @@ export default function App() {
     if (patch.activeTabId !== undefined || patch.homeFilter !== undefined) setWorkOverlayOpen(false);
     setPrefs((value) => ({ ...value, ...patch }));
   };
-
-  const sidebarShow = showFilterFor(prefs.sidebarShow, conn.baseURL);
-  const changeSidebarShow = (value: ShowFilterValue) =>
-    setPrefs((current) => ({ ...current, sidebarShow: withShowFilter(current.sidebarShow, conn.baseURL, value) }));
 
   useEffect(() => {
     if (windowShape.navigation !== "overlay") setMobileNavigationOpen(false);
@@ -3483,13 +3478,12 @@ export default function App() {
               </option>
             ))}
           </select>
-          <div className="section-label section-label--with-filter">
+          <div className="section-label section-label--with-count">
             <span className="section-label-text"><span className="section-label-word">{t("THREADS", "スレッド")}</span> <span className="section-label-count">{sideSessions.length}</span></span>
-            <ShowFilterControl compact value={sidebarShow} onChange={changeSidebarShow} />
           </div>
           {groupingError && <p className="sidebar-empty" role="status">{t("Some project links are unavailable. Threads use their working folder until links load.", "一部のプロジェクト関連付けを取得できません。読み込まれるまでスレッドを作業フォルダにまとめます。")}</p>}
-          <SidebarSessions sessions={sideSessions} projects={search ? projects.filter((project) => sideSessions.some((session) => (sessionProjects[session.id] || session.cwd) === project.path)) : projects} associations={sessionProjects} runs={runs} notices={notices} approvals={approvals} show={sidebarShow} activeSessionID={activeSessionId} onOpenSession={openSession} onOpenProject={openProject} onPin={(session) => void togglePinned(session)} />
-          {conn.connected && !sideSessions.length && sidebarShow === "all" && (
+          <SidebarSessions sessions={sideSessions} projects={search ? projects.filter((project) => sideSessions.some((session) => (sessionProjects[session.id] || session.cwd) === project.path)) : projects} associations={sessionProjects} runs={runs} notices={notices} approvals={approvals} activeSessionID={activeSessionId} onOpenSession={openSession} onOpenProject={openProject} onPin={(session) => void togglePinned(session)} />
+          {conn.connected && !sideSessions.length && (
             <p className="sidebar-empty">{search ? t("No matching threads.", "一致するスレッドはありません。") : t("Your threads will appear here.", "スレッドがここに表示されます。")}</p>
           )}
           </div>

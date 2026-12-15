@@ -131,23 +131,24 @@ test("decision-wait 2x1 shows the longest wait with its thread name", () => {
   assert.match(markup, /1:15 \/ 2:00/);
 });
 
-test("decision-wait 2x2 draws bars longest first, each against its own window, with durations not targets", () => {
+test("decision-wait 2x2 draws a dial per decision, longest first, each against its own window", () => {
   const markup = html(view("decision-wait", c(2, 2)).children);
-  assert.match(markup, /nh-hbars/);
+  assert.equal((markup.match(/class="nh-dial"/g) || []).length, 2);
   assert.match(markup, /aria-label="How long each decision has waited, against its time limit"/);
-  assert.match(markup, /3:40 \/ 5:00/);
-  assert.match(markup, /0:40 \/ —/, "unknown window is shown as —");
-  assert.ok(markup.indexOf("1:15 / 2:00") < markup.indexOf("3:40 / 5:00") && markup.indexOf("3:40 / 5:00") < markup.indexOf("0:40 / —"));
-  assert.match(markup, /width:62\.5%/, "75 of 120 minutes");
-  assert.match(markup, /width:73\.3/, "220 of 300 seconds");
+  assert.match(markup, /waited 1:15 of 2:00/);
+  assert.ok(markup.indexOf("waited 1:15") < markup.indexOf("waited 3:40"));
+  assert.match(markup, /stroke-dasharray="62\.5 100"/, "75 of 120 minutes");
+  assert.match(markup, /stroke-dasharray="73\.3\d* 100"/, "220 of 300 seconds");
+  assert.match(markup, /1 more/);
   assert.doesNotMatch(markup, /pnpm|Webhook retries/);
-  assert.doesNotMatch(markup, /Approval ·/, "kind and project only at 4 columns");
 });
 
-test("decision-wait 6x4 adds the kind word and project name to each row", () => {
+test("decision-wait 6x4 shows every decision, one with no known limit as unknown", () => {
   const markup = html(view("decision-wait", c(6, 4)).children);
   assert.match(markup, /Approval · AcmeLedger/);
   assert.match(markup, /Question · Docs site/);
+  assert.match(markup, /No time limit known/);
+  assert.match(markup, /data-unknown="true"/);
 });
 
 test("decision-wait empty and failed", () => {
@@ -174,14 +175,11 @@ test("needs-check 1x1 shows the count with a warning chip", () => {
   assert.match(html(result.children), /need checking/);
 });
 
-test("needs-check 3x1 and 3x2 show kind, thread and project without reasons or resolve controls", () => {
-  const single = html(view("needs-check", c(3, 1)).children);
-  assert.match(single, /AcmeLedger の請求 API/);
-  assert.match(single, /Failed · AcmeLedger/);
-  assert.doesNotMatch(single, /Rewrite the onboarding/);
+test("needs-check 3x2 shows what failed and why without resolve controls", () => {
   const rows = html(view("needs-check", c(3, 2), makeData(), makeActions([], { resolveNotice: async () => {} })).children);
-  assert.match(rows, /Interrupted · Docs site/);
-  assert.doesNotMatch(rows, /Mark checked|invoices\.ts/);
+  assert.match(rows, /Interrupted: Rewrite the onboarding/);
+  assert.match(rows, /AcmeLedger · Command failed: invoices\.ts:42 type error/);
+  assert.doesNotMatch(rows, /Mark checked/);
 });
 
 test("needs-check 6x4 shows the reason line and resolves with a two-step control", async () => {

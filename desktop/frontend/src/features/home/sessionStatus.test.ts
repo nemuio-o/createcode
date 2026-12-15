@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Approval, Notice, Run, Session } from "../../api";
-import { matchesShow, sessionStatus, sessionStatusLabel, sessionStatusTabTitle, type SessionStatus } from "./sessionStatus";
+import { sessionStatus, sessionStatusLabel, sessionStatusTabTitle, type SessionStatus } from "./sessionStatus";
 
 const sessionRun = (ID: string, Status: string, UpdatedAt = 1, SessionID = "s"): Run => ({ ID, SessionID, Status, Prompt: "", CWD: "", Error: "", UpdatedAt });
 const approval = (id: string, session = "s", status = "pending"): Approval => ({ id, run_id: "run", session, tool: "bash", args: "", status });
@@ -34,18 +34,6 @@ test("running, queued, unread and idle follow the documented priority", () => {
 test("a run for another thread or a decided approval does not change the status", () => {
   assert.equal(sessionStatus("s", { runs: [sessionRun("run", "running", 1, "other")], notices: [], approvals: [] }).status, "idle");
   assert.deepEqual(sessionStatus("s", { runs: [], notices: [], approvals: [approval("a", "s", "approved")] }), { status: "idle", approvalCount: 0 });
-});
-
-test("the show filter matches running for queued and keeps every state under all", () => {
-  const states: SessionStatus[] = ["approval", "error", "running", "queued", "unread", "idle"];
-  for (const state of states) assert.equal(matchesShow(state, "all"), true);
-  assert.equal(matchesShow("running", "running"), true);
-  assert.equal(matchesShow("queued", "running"), true);
-  assert.equal(matchesShow("approval", "running"), false);
-  assert.equal(matchesShow("approval", "approval"), true);
-  assert.equal(matchesShow("error", "error"), true);
-  assert.equal(matchesShow("unread", "unread"), true);
-  assert.equal(matchesShow("idle", "unread"), false);
 });
 
 test("status labels carry the approval count and read naturally", () => {

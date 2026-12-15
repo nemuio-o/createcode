@@ -76,57 +76,13 @@ function renderSidebar(overrides: Partial<Parameters<typeof SidebarSessions>[0]>
   document.body.append(container);
   const root = createRoot(container);
   const props = {
-    sessions: [], projects: [], associations: {}, runs: [], notices: [], approvals: [], show: "all" as const, activeSessionID: "",
+    sessions: [], projects: [], associations: {}, runs: [], notices: [], approvals: [], activeSessionID: "",
     onOpenSession: () => {}, onOpenProject: () => {}, onPin: () => {},
     ...overrides,
   };
   act(() => root.render(createElement(SidebarSessions, props)));
   return { container, cleanup: () => { act(() => root.unmount()); container.remove(); } };
 }
-
-test("the approval filter hides threads and projects that are not waiting", () => {
-  const view = renderSidebar({
-    sessions: [sidebarSession("waiting", "/waiting"), sidebarSession("busy", "/busy")],
-    projects: [{ path: "/waiting", name: "Waiting project", sessions: 1 }, { path: "/busy", name: "Busy project", sessions: 1 }],
-    runs: [runFor("run-busy", "busy", "running", 1)],
-    approvals: [{ id: "approval", run_id: "run-waiting", session: "waiting", tool: "bash", args: "", status: "pending" } as Approval],
-    show: "approval",
-  });
-  try {
-    const text = view.container.textContent || "";
-    assert.match(text, /waiting/);
-    assert.match(text, /Waiting project/);
-    assert.doesNotMatch(text, /busy/);
-    assert.doesNotMatch(text, /Busy project/);
-  } finally {
-    view.cleanup();
-  }
-});
-
-test("the running filter includes queued threads", () => {
-  const view = renderSidebar({
-    sessions: [sidebarSession("queued", "/queued"), sidebarSession("idle", "/idle")],
-    projects: [{ path: "/queued", name: "Queued project", sessions: 1 }, { path: "/idle", name: "Idle project", sessions: 1 }],
-    runs: [runFor("run", "queued", "queued", 1)],
-    show: "running",
-  });
-  try {
-    assert.match(view.container.textContent || "", /queued/);
-    assert.doesNotMatch(view.container.textContent || "", /idle/);
-  } finally {
-    view.cleanup();
-  }
-});
-
-test("an active filter with no matches shows one empty message", () => {
-  const view = renderSidebar({ sessions: [sidebarSession("idle", "/idle")], projects: [{ path: "/idle", name: "Idle", sessions: 1 }], show: "unread" });
-  try {
-    const message = view.container.querySelector('[role="status"]');
-    assert.equal(message?.textContent, "No threads have unread updates.");
-  } finally {
-    view.cleanup();
-  }
-});
 
 test("the sidebar renders the shared status icon with an accessible name", () => {
   const view = renderSidebar({

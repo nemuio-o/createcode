@@ -13,7 +13,6 @@ export type SessionStatusResult = {
   approvalCount: number;
 };
 
-export type ShowFilter = "all" | "approval" | "error" | "running" | "unread";
 
 const UNREAD_NOTICE = /^(completed|error|failed|cancelled|run[._]completed|task[._]completed)$/;
 const FAILED_STATUS = new Set(["failed", "interrupted_unknown"]);
@@ -46,12 +45,6 @@ export function sessionStatus(sessionID: string, { runs, notices, approvals }: S
   if (unread) return { status: "unread", approvalCount };
 
   return { status: "idle", approvalCount };
-}
-
-export function matchesShow(status: SessionStatus, filter: ShowFilter): boolean {
-  if (filter === "all") return true;
-  if (filter === "running") return status === "running" || status === "queued";
-  return status === filter;
 }
 
 export type Translate = (english: string, japanese: string) => string;

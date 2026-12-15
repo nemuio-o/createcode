@@ -174,14 +174,14 @@ test("changed lines 1x1 is the total of known counts", () => {
   assert.match(view.partial!, /cannot be counted/);
 });
 
-test("changed lines 3x1 shows the largest file; 3x2 shows 4 bars, unknown last as —", () => {
+test("changed lines 3x1 shows the largest file; 3x2 lists 4 files with their split, unknown last as —", () => {
   assert.match(render("changed-lines", c(3, 1)).html, /invoices\.ts.*\+120 −40/);
   const mid = render("changed-lines", c(3, 2));
   assert.equal(mid.rows, 4);
-  assert.match(mid.html, /aria-label="Lines added and removed per file in AcmeLedger, largest first"/);
+  assert.equal((mid.html.match(/class="nh-squares"/g) || []).length, 4, "each file shows how its change splits");
   const max = render("changed-lines", c(6, 4));
   assert.equal(max.rows, 7);
-  assert.match(max.html, /—<\/span><\/button><\/li><\/ul>/, "the unknown file is the last bar");
+  assert.match(max.html, /—<\/span><span class="nh-squares" aria-hidden="true">(<i data-unknown=""><\/i>){5}<\/span><\/button><\/li><\/ul>/, "the unknown file is last, drawn as unknown");
 });
 
 test("changed lines: unreadable counts fail with a retry, no changes is empty", () => {

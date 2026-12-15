@@ -47,6 +47,14 @@ export function nearestFree(taken: Iterable<Rect>, size: Cells, columns: number,
   return best;
 }
 
+/** The cells no widget covers, in reading order. */
+export function freeCells(taken: Iterable<Rect>, columns: number, rows: number): Spot[] {
+  const others = [...taken];
+  const free: Spot[] = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) if (!others.some((other) => overlaps(other, { x, y, w: 1, h: 1 }))) free.push({ x, y });
+  return free;
+}
+
 export type PushResult = { rects: Map<string, Rect>; shelved: string[]; swapped?: string };
 
 /**

@@ -110,7 +110,7 @@ export async function press(page: Page, f: Findings, locator: Locator, what: str
 export async function startTask(page: Page, f: Findings, mode: "Ask" | "Plan" | "Build", prompt: string) {
 
   if (!page.url().startsWith("http")) await openApp(page);
-  await page.getByRole("button", { name: "Create new section" }).first().click();
+  await page.getByRole("button", { name: "Create new thread" }).first().click();
   const box = page.getByRole("textbox", { name: "New task" });
   await expect(box).toBeVisible();
   await page.getByRole("combobox", { name: "Execution mode" }).selectOption({ label: mode });

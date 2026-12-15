@@ -72,6 +72,8 @@ export const ActivityStream = memo(function ActivityStream({ events, messages, h
   const recordCount = rows.length + (targetIntent ? 1 : 0);
   return (
     <section className="activity-stream" aria-label={t("Run activity", "実行アクティビティ")}>
+      {/* Not shown (the merged header carries it visually), but keeps the heading order for the plan steps (h3) below. */}
+      <h2 className="sr-only">{t("Run activity", "実行アクティビティ")}</h2>
       {historyState === "incomplete" && <p className="activity-gap" role="status">{t("Event history reached the 10,000-row paging limit. Some saved events may not be loaded.","イベント履歴が10,000件の上限に達したため、一部が未読込の可能性があります。")}</p>}
       {historyState === "failed" && <p className="activity-gap" role="status">{t("Saved event history could not be loaded. Reconnect to resynchronize this thread.","イベント履歴を読み込めませんでした。再接続して同期してください。")}</p>}
       {hiddenCount > 0 && <p className="activity-gap">{t(`${hiddenCount} earlier loaded events are hidden to keep this view responsive.`, `表示の応答性を保つため、以前のイベント${hiddenCount}件を省略しています。`)}</p>}

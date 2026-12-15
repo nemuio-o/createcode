@@ -2,7 +2,6 @@ package provider
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -82,20 +81,8 @@ func keyError(err error, tried int) error {
 }
 
 func providerNameForBaseURL(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return config.DefaultSecretName
+	if name := config.KeyNameForBaseURL(raw); name != "" {
+		return name
 	}
-	switch strings.ToLower(u.Hostname()) {
-	case "api.deepseek.com":
-		return "deepseek"
-	case "api.openai.com":
-		return "openai"
-	case "api.anthropic.com":
-		return "anthropic"
-	case "generativelanguage.googleapis.com":
-		return "gemini"
-	default:
-		return config.DefaultSecretName
-	}
+	return config.DefaultSecretName
 }

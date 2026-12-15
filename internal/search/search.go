@@ -51,7 +51,12 @@ func FromEnv() (Provider, error) {
 	country := strings.TrimSpace(os.Getenv("CREATECODE_SEARCH_COUNTRY"))
 	switch kind {
 	case "":
-		return nil, nil
+		// SearXNG is the default: a saved address is enough to turn search on.
+		base := SearxngBaseURL("")
+		if base == "" {
+			return nil, nil
+		}
+		return &searxngProvider{baseURL: strings.TrimRight(base, "/") + "/search", lang: lang, country: country}, nil
 	case "exa":
 		key := strings.TrimSpace(os.Getenv("EXA_API_KEY"))
 		if key == "" {

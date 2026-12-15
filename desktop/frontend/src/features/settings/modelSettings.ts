@@ -90,10 +90,21 @@ export function configOverrideAction(field: "endpoint" | "model", source: string
 export function providerError(error: unknown, language: "en" | "ja") {
   const message = error instanceof Error ? error.message : String(error);
   const status = message.match(/models endpoint returned (\d{3})/i)?.[1];
-  if (status === "401") return language === "ja" ? "プロバイダーで認証が拒否されました（HTTP 401）。サーバーの認証情報を確認してください。" : "The provider rejected authentication (HTTP 401). Check the credential configured on the server.";
+  if (status === "401") return language === "ja" ? "プロバイダーで認証が拒否されました（HTTP 401）。キーが正しいか確認してください。" : "The provider rejected authentication (HTTP 401). Check that the key is correct.";
   if (status === "403") return language === "ja" ? "プロバイダーでアクセスが拒否されました（HTTP 403）。モデルの権限を確認してください。" : "The provider denied access (HTTP 403). Check the account's model permissions.";
   if (status) return language === "ja" ? `モデル取得先がHTTP ${status}を返しました。` : `The provider model endpoint returned HTTP ${status}.`;
   return language === "ja" ? `プロバイダーを確認できませんでした: ${message}` : `The provider could not be checked: ${message}`;
+}
+
+/** Reads a provider check. A refusal by the provider is an answer, not a failed request. */
+export function readProviderCheck(response: unknown, language: "en" | "ja"): ProviderCheck {
+  const { ok, ids, providerStatus } = (response ?? {}) as { ok?: unknown; ids?: unknown; providerStatus?: unknown };
+  if (ok === false) {
+    if (!providerStatus) return { state: "failed", message: language === "ja" ? "プロバイダーから応答がありません。ネットワークを確認して、もう一度お試しください。" : "The provider did not answer. Check the network and try again." };
+    return { state: providerStatus === 401 || providerStatus === 403 ? "rejected" : "failed", message: providerError(new Error(`models endpoint returned ${providerStatus}`), language) };
+  }
+  if (!Array.isArray(ids) || ids.some((item) => typeof item !== "string")) throw new Error("The provider returned an invalid model list.");
+  return { state: "ok", ids: ids as string[], at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
 }
 
 export async function readSettings(signal?: AbortSignal): Promise<Settings> {

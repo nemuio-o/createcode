@@ -410,9 +410,29 @@ func TestNon2xxErrorRedacted(t *testing.T) {
 
 func TestFromEnvUnset(t *testing.T) {
 	t.Setenv("CREATECODE_SEARCH_PROVIDER", "")
+	t.Setenv("SEARXNG_URL", "")
+	t.Setenv("CREATECODE_USER_CONFIG", filepath.Join(t.TempDir(), "config"))
 	p, err := FromEnv()
 	if err != nil || p != nil {
 		t.Fatalf("FromEnv = %v, %v, want nil, nil", p, err)
+	}
+}
+
+func TestFromEnvUsesSavedSearxngAddressByDefault(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte("searxng.url=http://127.0.0.1:8890\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CREATECODE_SEARCH_PROVIDER", "")
+	t.Setenv("SEARXNG_URL", "")
+	t.Setenv("CREATECODE_USER_CONFIG", path)
+	p, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := p.(*searxngProvider)
+	if !ok || v.baseURL != "http://127.0.0.1:8890/search" {
+		t.Fatalf("FromEnv = %#v, want the saved SearXNG address", p)
 	}
 }
 

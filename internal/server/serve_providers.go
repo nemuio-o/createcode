@@ -1,13 +1,18 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nemuio-o/createcode/internal/config"
 	"github.com/nemuio-o/createcode/internal/model"
@@ -69,7 +74,7 @@ func (s *server) handleProviderSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	preset, ok := providerpreset.Find(strings.TrimSpace(input.Provider))
-	if !ok {
+	if !ok || preset.Model == "" {
 		writeProblem(w, http.StatusBadRequest, "unsupported provider", "choose a listed provider")
 		return
 	}
@@ -241,15 +246,54 @@ func (s *server) handleProviderCheck(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusConflict, "no API key", "save an API key for this provider first")
 		return
 	}
+	if preset.KeyCheckURL != "" {
+		if err := verifyProviderKey(r.Context(), preset.KeyCheckURL, key); err != nil {
+			writeProviderCheckFailure(w, preset, err)
+			return
+		}
+	}
 	ids, err := fetchProviderModels(r.Context(), preset.BaseURL, key, preset.Model)
 	if err != nil {
-		writeProblem(w, http.StatusBadGateway, "provider check failed", err.Error())
+		writeProviderCheckFailure(w, preset, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"provider": preset.ID, "ids": ids})
+	writeJSON(w, http.StatusOK, map[string]any{"provider": preset.ID, "ok": true, "ids": ids})
+}
+
+var providerStatusPattern = regexp.MustCompile(`returned (\d{3})$`)
+
+// writeProviderCheckFailure answers 200: the check itself worked, and details of
+// 5xx answers are withheld from clients, which would hide a rejected key.
+// providerStatus is 0 when the provider did not answer.
+func writeProviderCheckFailure(w http.ResponseWriter, preset providerpreset.Preset, err error) {
+	status := 0
+	if match := providerStatusPattern.FindStringSubmatch(err.Error()); match != nil {
+		status, _ = strconv.Atoi(match[1])
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"provider": preset.ID, "ok": false, "ids": []string{}, "providerStatus": status})
 }
 
 var fetchProviderModels = model.FetchIDsForModel
+
+var verifyProviderKey = func(ctx context.Context, endpoint, key string) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// Same wording as the model list, so clients read one kind of rejection.
+		return fmt.Errorf("models endpoint returned %d", resp.StatusCode)
+	}
+	return nil
+}
 
 func secureCredentialTransport(s *server, r *http.Request) bool {
 	if r.TLS != nil || s.localIPC {

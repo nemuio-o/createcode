@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { CUSTOM_PROVIDER, safeProviderHost } from "./modelSettings";
 import type { ProviderCheck, ProviderChoice, Settings } from "./modelSettings";
 
-type Tone = "ok" | "error" | "warn" | "muted";
+type Tone = "error" | "warn" | "muted";
 
 export type ProviderActions = {
   saveKey: (provider: ProviderChoice, key: string) => Promise<boolean>;
   removeKey: (provider: ProviderChoice) => Promise<boolean>;
   check: (id: string) => void;
   use: (provider: ProviderChoice) => void;
+  /** Opens the form for an address that is none of the listed providers. */
+  otherEndpoint: () => void;
 };
 
 export function ProviderList({ settings, providers, inUse, checks, busy, useBlocked, actions }: {
@@ -26,15 +28,21 @@ export function ProviderList({ settings, providers, inUse, checks, busy, useBloc
   actions: ProviderActions;
 }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(() => (settings.apiKeySet || inUse === CUSTOM_PROVIDER ? "" : inUse));
-  // "Connect" disappears when pressed, so focus goes on to the key field.
+  const [open, setOpen] = useState("");
+  // Picked in the list of providers to add, but without a key yet.
   const [connecting, setConnecting] = useState("");
+  const [adding, setAdding] = useState(false);
   const canEdit = !!settings.canEditUserConfig;
+  const isConnected = (provider: ProviderChoice) => provider.keyConfigured || (provider.id === inUse && settings.apiKeySet);
+  const anyConnected = inUse === CUSTOM_PROVIDER || providers.some(isConnected);
+  // Only what the user connected is listed; the rest waits behind "Add provider".
+  const listed = providers.filter((provider) => isConnected(provider) || provider.id === connecting || (provider.id === inUse && anyConnected));
+  const catalogOpen = canEdit && !connecting && (adding || !anyConnected);
 
   function stateOf(id: string, keySaved: boolean): { text: string; tone: Tone } {
     const check = checks[id];
     if (check?.state === "checking") return { text: t("Checking…", "確認中…"), tone: "muted" };
-    if (check?.state === "ok") return { text: t("Connected", "接続を確認済み"), tone: "ok" };
+    if (check?.state === "ok") return { text: t("Connected", "接続を確認済み"), tone: "muted" };
     if (check?.state === "rejected") return { text: t("Key rejected", "キーが拒否されました"), tone: "error" };
     if (check?.state === "failed") return { text: t("Check failed", "確認できません"), tone: "error" };
     if (keySaved) return { text: t("Key saved", "キー保存済み"), tone: "muted" };
@@ -48,7 +56,7 @@ export function ProviderList({ settings, providers, inUse, checks, busy, useBloc
     const bodyID = `provider-body-${id}`;
     return <li key={id} className="pv-row" data-provider={id}>
       <div className="pv-head">
-        <button type="button" className="pv-toggle" aria-expanded={expanded} aria-controls={expanded ? bodyID : undefined} onClick={() => { setConnecting(""); setOpen(expanded ? "" : id); }}>
+        <button type="button" className="pv-toggle" aria-expanded={expanded} aria-controls={expanded ? bodyID : undefined} onClick={() => { if (id !== connecting) setConnecting(""); setOpen(expanded ? "" : id); }}>
           <ChevronRight className="settings-fold-chevron" size={14} aria-hidden="true" />
           <span className="pv-text">
             <span className="pv-name">{name}{detail && <small>{detail}</small>}</span>
@@ -61,14 +69,26 @@ export function ProviderList({ settings, providers, inUse, checks, busy, useBloc
     </li>;
   }
 
-  const rows = providers.map((provider) => {
-    const connected = provider.keyConfigured || (provider.id === inUse && settings.apiKeySet);
+  const rows = listed.map((provider) => {
+    const connected = isConnected(provider);
     const othersConnected = providers.some((item) => item.id !== provider.id && item.keyConfigured);
     const action = !canEdit ? null : connected
       ? <button type="button" className="secondary" disabled={busy || useBlocked || !settings.etag} aria-label={t(`Use ${provider.name}`, `${provider.name} を使う`)} onClick={() => actions.use(provider)}>{t("Use", "使う")}</button>
-      : open === provider.id ? null : <button type="button" className="secondary" aria-label={t(`Connect ${provider.name}`, `${provider.name} をつなぐ`)} onClick={() => { setConnecting(provider.id); setOpen(provider.id); }}>{t("Connect", "つなぐ")}</button>;
+      : <button type="button" className="secondary" disabled={busy} onClick={() => { setConnecting(""); setOpen(""); setAdding(true); }}>{t("Cancel", "キャンセル")}</button>;
     return row(provider.id, provider.name, "", provider.keyConfigured, action,
-      <ProviderBody focusOnOpen={connecting === provider.id} provider={provider} connected={connected} canEdit={canEdit} busy={busy} check={checks[provider.id]} inUse={provider.id === inUse} removalBlocked={provider.id === inUse && othersConnected} actions={actions} />);
+      <ProviderBody focusOnOpen={connecting === provider.id} provider={provider} connected={connected} canEdit={canEdit} busy={busy} check={checks[provider.id]} inUse={provider.id === inUse} removalBlocked={provider.id === inUse && othersConnected} actions={{
+        ...actions,
+        saveKey: async (target, key) => {
+          const saved = await actions.saveKey(target, key);
+          if (saved) { setConnecting(""); setAdding(false); }
+          return saved;
+        },
+        removeKey: async (target) => {
+          const removed = await actions.removeKey(target);
+          if (removed) setOpen("");
+          return removed;
+        },
+      }} />);
   });
   if (inUse === CUSTOM_PROVIDER) {
     rows.unshift(row(CUSTOM_PROVIDER, t("Custom endpoint", "独自の接続先"), safeProviderHost(settings.baseURL), false, null, <>
@@ -77,7 +97,38 @@ export function ProviderList({ settings, providers, inUse, checks, busy, useBloc
       <CheckResult check={checks[CUSTOM_PROVIDER]} />
     </>));
   }
-  return <ul className="pv-list">{rows}</ul>;
+  return <>
+    <div className="pv-section-head">
+      <h4>{t("Providers", "プロバイダー")}</h4>
+      {canEdit && anyConnected && !connecting && <button type="button" className="secondary" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? t("Close", "閉じる") : <><Plus size={14} aria-hidden="true" />{t("Add provider", "プロバイダーを追加")}</>}</button>}
+    </div>
+    {!canEdit && !anyConnected && <p className="pv-note" role="status">{t("Admin access is required to change provider keys.", "プロバイダーのキーを変えるには管理者権限が必要です。")}</p>}
+    {catalogOpen && <ProviderCatalog providers={providers.filter((provider) => !isConnected(provider))} focusOnOpen={adding} onOther={() => { setAdding(false); actions.otherEndpoint(); }}
+      onPick={(id) => { setAdding(false); setConnecting(id); setOpen(id); }} />}
+    {rows.length > 0 && <ul className="pv-list">{rows}</ul>}
+  </>;
+}
+
+/** Every provider that is not connected yet, searchable by name. */
+function ProviderCatalog({ providers, focusOnOpen, onPick, onOther }: {
+  providers: ProviderChoice[];
+  focusOnOpen: boolean;
+  onPick: (id: string) => void;
+  onOther: () => void;
+}) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (focusOnOpen) searchRef.current?.focus(); }, []);
+  const wanted = query.trim().toLocaleLowerCase();
+  const shown = providers.filter((provider) => !wanted || `${provider.name} ${provider.id}`.toLocaleLowerCase().includes(wanted));
+  return <div className="pv-catalog" role="group" aria-label={t("Add a provider", "追加するプロバイダー")}>
+    <input ref={searchRef} type="search" aria-label={t("Find a provider", "プロバイダーを検索")} placeholder={t("Find a provider", "プロバイダーを検索")} value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
+    <ul>
+      {shown.map((provider) => <li key={provider.id}><button type="button" data-add={provider.id} onClick={() => onPick(provider.id)}>{provider.name}</button></li>)}
+      <li><button type="button" data-add="other" onClick={onOther}>{t("Another address (OpenAI-compatible)", "ほかの接続先（OpenAI互換）")}</button></li>
+    </ul>
+  </div>;
 }
 
 function CheckResult({ check }: { check?: ProviderCheck }) {

@@ -302,3 +302,25 @@ export function handoverDraftView(value: unknown): HandoverDraftView {
   };
 }
 
+
+/** Which service web search uses now, and the SearXNG container the server manages. */
+export type SearchSetup = {
+  provider: string;
+  problem: string;
+  searxng: { runtime: string; runtimeReady: boolean; managed: boolean; running: boolean; state: "idle" | "working" | "failed"; step: string; error: string };
+};
+
+export function parseSearchSetup(value: unknown): SearchSetup {
+  const raw = (value ?? {}) as Record<string, unknown>;
+  const box = raw.searxng as Record<string, unknown> | undefined;
+  if (typeof raw.provider !== "string" || !box || typeof box !== "object") throw new Error("The server returned an invalid web search status.");
+  const text = (item: unknown) => (typeof item === "string" ? item : "");
+  return {
+    provider: raw.provider,
+    problem: text(raw.problem),
+    searxng: {
+      runtime: text(box.runtime), runtimeReady: box.runtimeReady === true, managed: box.managed === true, running: box.running === true,
+      state: box.state === "working" || box.state === "failed" ? box.state : "idle", step: text(box.step), error: text(box.error),
+    },
+  };
+}

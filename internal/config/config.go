@@ -156,12 +156,27 @@ func envSecret(name string) string {
 	return strings.TrimSpace(os.Getenv(name))
 }
 
-var trustedKeyHosts = map[string]bool{
-	"api.commandcode.ai":                true,
-	"api.deepseek.com":                  true,
-	"api.openai.com":                    true,
-	"api.anthropic.com":                 true,
-	"generativelanguage.googleapis.com": true,
+// keyHosts maps each host that may receive a stored key to the name its own key
+// is stored under.
+var keyHosts = map[string]string{
+	"api.commandcode.ai":                DefaultSecretName,
+	"api.deepseek.com":                  "deepseek",
+	"api.openai.com":                    "openai",
+	"api.anthropic.com":                 "anthropic",
+	"generativelanguage.googleapis.com": "gemini",
+	"openrouter.ai":                     "openrouter",
+	"api.x.ai":                          "xai",
+	"api.mistral.ai":                    "mistral",
+	"api.groq.com":                      "groq",
+	"api.cerebras.ai":                   "cerebras",
+	"api.moonshot.ai":                   "moonshot",
+}
+
+// ownKeyOnly lists key names that never fall back to the default key: without a
+// key of their own, a request must fail rather than carry another provider's.
+// The older providers keep the fallback because existing setups rely on it.
+var ownKeyOnly = map[string]bool{
+	"openrouter": true, "xai": true, "mistral": true, "groq": true, "cerebras": true, "moonshot": true,
 }
 
 var keyEnvPrefixes = []string{"COMMANDCODE", "DEEPSEEK", "OPENAI", "ANTHROPIC", "GEMINI", "GOOGLE", "TAVILY", "SERPER", "BRAVE", "EXA", "CREATECODE"}
@@ -189,7 +204,7 @@ func trustedBaseURL(raw string, allowLoopback bool) bool {
 	if allowLoopback && (host == "localhost" || host == "127.0.0.1" || host == "::1") {
 		return true
 	}
-	if trustedKeyHosts[host] {
+	if keyHosts[host] != "" {
 		return true
 	}
 	for _, allowed := range splitEnvList(os.Getenv("CREATECODE_TRUSTED_HOSTS")) {
@@ -230,9 +245,9 @@ func resolveAPIKey(trustBase bool, baseURL, envName string) (string, []string, s
 		return "", nil, DefaultSecretName, []string{fmt.Sprintf("refusing to send credentials to untrusted base_url %q (add the host to CREATECODE_TRUSTED_HOSTS to allow it)", baseURL)}
 	}
 	var warnings []string
-	envKeys := []string{
-		strings.TrimSpace(os.Getenv("CREATECODE_API_KEY")),
-		strings.TrimSpace(os.Getenv("COMMANDCODE_API_KEY")),
+	envKeys := []string{strings.TrimSpace(os.Getenv("CREATECODE_API_KEY"))}
+	if !ownKeyOnly[KeyNameForBaseURL(baseURL)] {
+		envKeys = append(envKeys, strings.TrimSpace(os.Getenv("COMMANDCODE_API_KEY")))
 	}
 	if envName != "" {
 		switch {
@@ -262,8 +277,12 @@ func selectedKeyProvider(baseURL, envName string) string {
 			candidates = append(candidates, provider)
 		}
 	}
-	if provider := providerFromBaseURL(baseURL); provider != "" {
-		candidates = append(candidates, provider)
+	hostProvider := KeyNameForBaseURL(baseURL)
+	if ownKeyOnly[hostProvider] {
+		return hostProvider
+	}
+	if hostProvider != "" {
+		candidates = append(candidates, hostProvider)
 	}
 	candidates = append(candidates, DefaultSecretName)
 	seen := map[string]bool{}
@@ -294,23 +313,16 @@ func providerFromEnvName(envName string) string {
 	return strings.ToLower(strings.Trim(name, "_"))
 }
 
-func providerFromBaseURL(raw string) string {
+// KeyNameForBaseURL returns the name the key for this endpoint is stored under.
+func KeyNameForBaseURL(raw string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return ""
 	}
-	switch strings.ToLower(u.Hostname()) {
-	case "api.deepseek.com":
-		return "deepseek"
-	case "api.openai.com":
-		return "openai"
-	case "api.anthropic.com":
-		return "anthropic"
-	case "generativelanguage.googleapis.com":
-		return "gemini"
-	default:
-		return DefaultSecretName
+	if name := keyHosts[strings.ToLower(u.Hostname())]; name != "" {
+		return name
 	}
+	return DefaultSecretName
 }
 
 func dedupeKeys(keys []string) []string {

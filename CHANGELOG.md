@@ -27,6 +27,19 @@ CreateCode is pre-1.0. Until `1.0.0`:
 
 ## Unreleased
 
+### Added
+
+- Web search can be turned on with one confirmation: CreateCode downloads
+  SearXNG, runs it in Docker or Podman on a loopback port, tests it, and saves
+  its address (`GET`, `POST`, `DELETE /api/v1/search/setup`).
+- OpenRouter, xAI, Mistral AI, Groq, Cerebras, and Moonshot AI can be connected
+  with a key. They only ever receive their own key.
+
+### Fixed
+
+- A SearXNG address saved in Settings is now used by the websearch tool. Before,
+  it was ignored unless `CREATECODE_SEARCH_PROVIDER=searxng` was also set.
+
 ### Changed
 
 - Settings > Models lists each AI provider with its own key and state. A key can

@@ -134,9 +134,9 @@ func providerSetupCanPrompt() bool {
 }
 
 func chooseProvider(args []string) (providerpreset.Preset, error) {
-	items := providerpreset.All()
+	items := providerpreset.WithDefaultModel()
 	if len(args) == 1 {
-		if preset, ok := providerpreset.Find(strings.TrimSpace(args[0])); ok {
+		if preset, ok := providerpreset.Find(strings.TrimSpace(args[0])); ok && preset.Model != "" {
 			return preset, nil
 		}
 		return providerpreset.Preset{}, fmt.Errorf("unknown provider %q; choose one of: %s", args[0], providerIDs(items))

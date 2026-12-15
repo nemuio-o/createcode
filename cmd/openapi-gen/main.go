@@ -1741,6 +1741,42 @@ func operations() map[string]opDetail {
 			}, "ok", "status", "results", "message", "url")},
 			extras: []string{"400", "403"},
 		},
+		"GET /api/v1/search/setup": {
+			summary:     "Web search status",
+			description: "Names the service the websearch tool uses now (empty when none) and the state of the SearXNG container CreateCode manages. Changes nothing.",
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{
+				"provider": str(), "problem": str(),
+				"searxng": object(map[string]any{
+					"runtime": str(), "runtimeReady": boolean(), "managed": boolean(), "running": boolean(),
+					"state": str(), "step": str(), "error": str(),
+				}, "runtime", "runtimeReady", "managed", "running", "state"),
+			}, "provider", "problem", "searxng")},
+		},
+		"POST /api/v1/search/setup": {
+			summary:     "Set up web search",
+			description: "Downloads SearXNG, starts it in Docker or Podman on a loopback port, runs one test search, and saves its address. Returns before the download finishes; poll GET until searxng.state is no longer working. Requires admin scope.",
+			successCode:    "202",
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{
+				"provider": str(), "problem": str(),
+				"searxng": object(map[string]any{
+					"runtime": str(), "runtimeReady": boolean(), "managed": boolean(), "running": boolean(),
+					"state": str(), "step": str(), "error": str(),
+				}, "runtime", "runtimeReady", "managed", "running", "state"),
+			}, "provider", "problem", "searxng")},
+			extras: []string{"403", "409"},
+		},
+		"DELETE /api/v1/search/setup": {
+			summary:     "Remove the managed web search",
+			description: "Deletes the SearXNG container CreateCode created and clears the saved address if it points there. Requires admin scope.",
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{
+				"provider": str(), "problem": str(),
+				"searxng": object(map[string]any{
+					"runtime": str(), "runtimeReady": boolean(), "managed": boolean(), "running": boolean(),
+					"state": str(), "step": str(), "error": str(),
+				}, "runtime", "runtimeReady", "managed", "running", "state"),
+			}, "provider", "problem", "searxng")},
+			extras: []string{"403", "409"},
+		},
 
 		"GET /api/v1/search": {
 			summary: "Full-text session search",

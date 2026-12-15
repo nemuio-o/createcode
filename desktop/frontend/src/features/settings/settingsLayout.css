@@ -87,10 +87,6 @@
   column-gap: var(--cc-gap-inline);
 }
 
-.settings-layout[data-layout="switch"] .settings-group-label {
-  display: none;
-}
-
 .settings-layout[data-layout="switch"] .settings-main-description {
   order: 1;
 }

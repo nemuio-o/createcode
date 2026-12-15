@@ -56,6 +56,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/run"
 	"github.com/nemuio-o/createcode/internal/sandboxmode"
 	"github.com/nemuio-o/createcode/internal/schedule"
+	"github.com/nemuio-o/createcode/internal/searxng"
 	"github.com/nemuio-o/createcode/internal/session"
 	"github.com/nemuio-o/createcode/internal/share"
 	"github.com/nemuio-o/createcode/internal/skill"
@@ -335,6 +336,7 @@ func (r *agentRegistry) pending() map[string]int {
 }
 
 type server struct {
+	searxng  *searxng.Manager
 	st       *session.Store
 	token    string
 	localIPC bool
@@ -458,6 +460,7 @@ func newServer(st *session.Store, token string, ledger *run.Store, max int, wait
 	asks := newAskBroker()
 	asks.st = st
 	s := &server{
+		searxng: newSearchManager(),
 		st:                st,
 		token:             token,
 		ledger:            ledger,

@@ -28,6 +28,7 @@ function fakeServer(options: { keys?: string[]; settings?: Record<string, unknow
   const presets = [
     { id: "commandcode", name: "CreateCode", baseURL: COMMANDCODE, model: "deepseek/deepseek-v4.1-flash", modelName: "V4.1 Flash", keyURL: "https://commandcode.ai/studio/" },
     { id: "deepseek", name: "DeepSeek", baseURL: DEEPSEEK, model: "deepseek-flash", modelName: "DeepSeek V4.1 Flash", keyURL: "https://platform.deepseek.com/api_keys" },
+    { id: "groq", name: "Groq", baseURL: "https://api.groq.com/openai/v1", model: "", modelName: "", keyURL: "https://console.groq.com/keys" },
   ];
   const respond = (call: Call): Reply => {
     const scripted = options.override?.(call);
@@ -49,7 +50,7 @@ function fakeServer(options: { keys?: string[]; settings?: Record<string, unknow
       else keys.delete(id);
       return { body: { provider: id, keyConfigured: keys.has(id) } };
     }
-    if (action === "check" || path === "/models/refresh") return { body: { ids: options.ids ?? ["deepseek-flash", "deepseek-new"] } };
+    if (action === "check" || path === "/models/refresh") return { body: { ok: true, ids: options.ids ?? ["deepseek-flash", "deepseek-new"] } };
     throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
   };
   const original = globalThis.fetch;
@@ -80,6 +81,11 @@ async function open(server: ReturnType<typeof fakeServer>, props: Parameters<typ
     text: () => container.textContent || "",
     row: (id: string) => container.querySelector(`[data-provider="${id}"]`)!,
     click: (label: string, scope?: ParentNode) => act(async () => { button(label, scope).click(); await settle(); }),
+    add: async (name: string) => {
+      const opener = [...container.querySelectorAll("button")].find((item) => item.textContent === "Add provider");
+      if (opener) await act(async () => { opener.click(); await settle(); });
+      await act(async () => { button(name, container.querySelector(".pv-catalog")!).click(); await settle(); });
+    },
     toggle: (id: string) => act(async () => { container.querySelector<HTMLButtonElement>(`[data-provider="${id}"] .pv-toggle`)!.click(); await settle(); }),
     type: (label: string, value: string) => act(async () => {
       const input = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
@@ -97,9 +103,9 @@ test("the first key is saved, checked, and becomes the default in one step", asy
   let selected = "";
   const view = await open(server, { onModelSelected: (model) => { selected = model.id; } });
   try {
-    assert.match(view.row("commandcode").textContent || "", /No key/);
-    assert.ok(view.container.querySelector('input[aria-label="CreateCode API key"]'), "the provider in use asks for its key at once");
-    await view.click("Connect DeepSeek");
+    assert.match(view.text(), /Not set\. Connect a provider first/);
+    assert.equal(view.container.querySelector(".pv-row"), null, "nothing is listed before it is connected");
+    await view.add("DeepSeek");
     assert.equal(document.activeElement?.getAttribute("aria-label"), "DeepSeek API key");
     await view.type("DeepSeek API key", "sample-key-value");
     await view.submit();
@@ -120,7 +126,7 @@ test("saving another provider's key leaves the default model alone", async () =>
   const server = fakeServer({ keys: ["commandcode"] });
   const view = await open(server);
   try {
-    await view.click("Connect DeepSeek");
+    await view.add("DeepSeek");
     await view.type("DeepSeek API key", "sample-key-value");
     await view.submit();
     assert.equal(server.sent("PUT", "/settings").length, 0);
@@ -135,10 +141,10 @@ test("saving another provider's key leaves the default model alone", async () =>
 });
 
 test("a rejected first key stays saved but never becomes the default", async () => {
-  const server = fakeServer({ override: (call) => (call.path.endsWith("/check") ? { status: 502, body: { title: "provider check failed", detail: "models endpoint returned 401" } } : undefined) });
+  const server = fakeServer({ override: (call) => (call.path.endsWith("/check") ? { body: { ok: false, ids: [], providerStatus: 401 } } : undefined) });
   const view = await open(server);
   try {
-    await view.click("Connect DeepSeek");
+    await view.add("DeepSeek");
     await view.type("DeepSeek API key", "sample-key-value");
     await view.submit();
     assert.match(view.row("deepseek").textContent || "", /Key rejected/);
@@ -152,7 +158,7 @@ test("a first key whose account lacks the usual model asks for a model instead",
   const server = fakeServer({ ids: ["deepseek-new"] });
   const view = await open(server);
   try {
-    await view.click("Connect DeepSeek");
+    await view.add("DeepSeek");
     await view.type("DeepSeek API key", "sample-key-value");
     await view.submit();
     assert.equal(server.sent("PUT", "/settings").length, 0);
@@ -174,7 +180,7 @@ test("removing a key asks first, and the one in use is kept while another provid
     assert.equal(server.calls.some((call) => call.method === "DELETE"), false);
     await view.click("Remove key", view.container.querySelector(".pv-confirm")!);
     assert.equal(server.sent("DELETE", "/providers/deepseek/key").length, 1);
-    assert.match(view.row("deepseek").textContent || "", /Not connected/);
+    assert.equal(view.row("deepseek"), null);
   } finally { view.close(); }
 });
 
@@ -271,7 +277,7 @@ test("a failed catalog is reported while the rest of the page works", async () =
   const view = await open(server);
   try {
     assert.match(view.text(), /Could not load all model settings/);
-    assert.ok(view.row("deepseek"));
+    assert.ok(view.button("DeepSeek"));
   } finally { view.close(); }
 });
 
@@ -333,5 +339,58 @@ test("requires explicit confirmation before changing the provider endpoint", asy
     assert.equal(save.disabled, false);
     await view.click("Save settings");
     assert.deepEqual(JSON.parse(server.sent("PUT", "/settings")[0].body || "{}"), { baseURL: "https://new.example/v1" });
+  } finally { view.close(); }
+});
+
+test("only connected providers are listed; the rest are found by name", async () => {
+  const server = fakeServer({ keys: ["commandcode"] });
+  const view = await open(server);
+  try {
+    assert.equal(view.container.querySelectorAll(".pv-row").length, 1);
+    assert.match(view.container.querySelector(".pv-default")!.textContent || "", /Provider.*CreateCode.*Model.*V4\.1 Flash/);
+    await view.click("Add provider");
+    assert.equal(document.activeElement?.getAttribute("aria-label"), "Find a provider");
+    await view.type("Find a provider", "gro");
+    assert.deepEqual([...view.container.querySelectorAll("[data-add]")].map((item) => item.getAttribute("data-add")), ["groq", "other"]);
+    await view.click("Another address (OpenAI-compatible)");
+    assert.equal(view.container.querySelector<HTMLDetailsElement>(".pv-advanced")!.open, true);
+    assert.equal(document.activeElement?.getAttribute("aria-label"), "Provider endpoint");
+  } finally { view.close(); }
+});
+
+test("cancelling a new provider returns to the list without saving", async () => {
+  const server = fakeServer({ keys: ["commandcode"] });
+  const view = await open(server);
+  try {
+    await view.add("Groq");
+    assert.ok(view.row("groq"));
+    await view.click("Cancel");
+    assert.equal(view.row("groq"), null);
+    assert.ok(view.container.querySelector(".pv-catalog"));
+    assert.equal(server.calls.some((call) => call.method === "PUT"), false);
+  } finally { view.close(); }
+});
+
+test("a provider without a usual model asks for one from its own list", async () => {
+  const server = fakeServer({ ids: ["fast-model"] });
+  const view = await open(server);
+  try {
+    await view.add("Groq");
+    await view.type("Groq API key", "sample-key-value");
+    await view.submit();
+    assert.equal(server.sent("PUT", "/settings").length, 0, "no model is guessed");
+    assert.match(view.text(), /Choose a default model to start/);
+    await act(async () => { view.container.querySelector<HTMLButtonElement>(".pv-models li button")!.click(); await settle(); });
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/settings")[0].body || "{}"), { baseURL: "https://api.groq.com/openai/v1", model: "fast-model" });
+  } finally { view.close(); }
+});
+
+test("a provider that does not answer is not called a rejected key", async () => {
+  const server = fakeServer({ keys: ["commandcode"], override: (call) => (call.path.endsWith("/check") ? { body: { ok: false, ids: [], providerStatus: 0 } } : undefined) });
+  const view = await open(server);
+  try {
+    await view.toggle("commandcode");
+    await view.click("Check");
+    assert.match(view.row("commandcode").textContent || "", /Check failed.*did not answer/);
   } finally { view.close(); }
 });

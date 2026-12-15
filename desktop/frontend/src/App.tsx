@@ -4460,7 +4460,7 @@ function SettingsDialog({
     Agents: t("Manage agent definitions and their workspace behavior.", "エージェントの定義と作業場所の動作を管理します。"),
     "MCP and plugins": t("Connect MCP services and review installed plugins.", "MCPサービスへの接続とインストール済みプラグインを管理します。"),
     Models: t("Choose the default model and connect providers.", "既定のモデルを選び、プロバイダーをつなぎます。"),
-    "Web search": t("Point the websearch tool at a SearXNG server and check the connection.", "websearchツールの接続先SearXNGを設定し、接続を確認します。"),
+    "Web search": t("Let the agent look things up on the web.", "エージェントがウェブで調べものをできるようにします。"),
     "Editor and handover": t("Choose the editor command and the handover documents threads read.", "エディタのコマンドと、スレッドが読む引き継ぎ文書を設定します。"),
     "Memory and folder modes": t("Review memory suggestions and set a default mode per folder.", "メモリの提案を確認し、フォルダごとの既定モードを設定します。"),
     "Folder access": t("Let the agent use folders outside the working folder.", "作業フォルダの外のフォルダをエージェントに使わせます。"),
@@ -4496,8 +4496,6 @@ function SettingsDialog({
     if (item === "MCP and plugins") setExtensionsVisited(true);
     if (item === "Models") setModelsVisited(true);
   }
-  const selectedGroup = categoryGroups.find((group) => group.items.includes(selectedCategory));
-  const SelectedIcon = categoryIcons[selectedCategory] || Settings;
   const currentConnection = connectionStatus(initial, t);
 
   const connectHint = (text: string) => (
@@ -4566,8 +4564,7 @@ function SettingsDialog({
               requestAnimationFrame(() => document.querySelector<HTMLElement>('.settings-categories [role="tab"][aria-selected="true"]')?.focus());
             }}><ChevronLeft size={14} aria-hidden="true" />{t("All settings", "設定の一覧")}</button>}
             {selectedCategory && <div className="settings-main-heading">
-              <span className="settings-category-icon"><SelectedIcon size={15} aria-hidden="true" /></span>
-              <h3>{selectedGroup?.label && <span className="settings-group-label">{selectedGroup.label}</span>}{categoryLabels[selectedCategory]}</h3>
+              <h3>{categoryLabels[selectedCategory]}</h3>
             </div>}
             {selectedCategory && <p className="settings-main-description" title={categoryDescriptions[selectedCategory]}>{categoryDescriptions[selectedCategory]}</p>}
           </div>

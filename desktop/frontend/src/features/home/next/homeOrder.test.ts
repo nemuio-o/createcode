@@ -212,3 +212,13 @@ test("shelved widgets are saved as held without a cell, and arrange moves widget
   const { held: _held, ...copySource } = entries[2];
   assert.equal(duplicateEntry(entries, "c")[3].held, undefined, `copy of ${copySource.uid} starts off the shelf`);
 });
+
+test("arrange keeps the cell of a widget that is only out of room for now", () => {
+  const entries: HomeEntry[] = [
+    { uid: "a", kind: "approvals", w: 3, h: 2, x: 0, y: 0 },
+    { uid: "far", kind: "todos", w: 2, h: 1, x: 6, y: 4 },
+  ];
+  const arranged = arrangeEntries(entries, [{ id: "a", column: 1, row: 0, columns: 3, rows: 2 }]);
+  assert.deepEqual(arranged[0], { uid: "a", kind: "approvals", w: 3, h: 2, x: 1, y: 0 });
+  assert.deepEqual(arranged[1], entries[1]);
+});

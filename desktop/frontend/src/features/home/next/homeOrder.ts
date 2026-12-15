@@ -230,13 +230,18 @@ export function restoreEntry(entries: readonly HomeEntry[], removed: { entry: Ho
 
 /**
  * Saves a finished move, resize or add: placed widgets keep their cell and size and leave the shelf,
- * `shelved` ones go onto the shelf, and the rest keep their shelf flag but lose any old pin.
+ * `shelved` ones go onto the shelf, and the rest are left as they are (a widget out of room keeps its cell).
  */
 export function arrangeEntries(entries: readonly HomeEntry[], placements: readonly { id: string; column: number; row: number; columns: number; rows: number }[], shelved: readonly string[] = []): HomeEntry[] {
-  return pinEntries(entries, placements).map((entry) => {
-    const placed = placements.some((placement) => placement.id === entry.uid);
-    if (placed && entry.held) { const { held: _held, ...rest } = entry; return rest; }
+  return entries.map((entry) => {
+    const at = placements.find((placement) => placement.id === entry.uid);
+    if (at) {
+      const size = clampToKind(widgetKind(entry.kind)!, { w: at.columns, h: at.rows });
+      const { held: _held, ...rest } = entry;
+      return { ...rest, x: at.column, y: at.row, w: size.w, h: size.h };
+    }
     if (shelved.includes(entry.uid)) { const { x: _x, y: _y, ...rest } = entry; return { ...rest, held: true }; }
+    // Not placed and not shelved: the window has no room for it now; it keeps its cell for when room comes back.
     return entry;
   });
 }

@@ -5,7 +5,7 @@ import { useFeeds, type Feeds } from "./feeds";
 import { migrateOldLayout, oldLayoutKey } from "./migrateOldHome";
 import { projectKey, uniqueByFolder, useGitSummaries, type GitSummary } from "./gitSummary";
 import { useGithubSummaries, type GithubSummary } from "./githubSummary";
-import { GRID_GAP, gridColumns, layoutGrid, MAX_WIDGETS, type Cells, type GridItem, type GridLayout, type Placement } from "./gridLayout";
+import { GRID_GAP, gridColumns, layoutGrid, MAX_WIDGETS, OVERFLOW_ROW_HEIGHT, type Cells, type GridItem, type GridLayout, type Placement } from "./gridLayout";
 import { addEntry, arrangeEntries, cannotAdd, defaultEntries, duplicateEntry, entryCells, holdEntry, homeOrderKey, MAX_COPIES, parseEntries, PROJECT_KINDS, projectEntries, removeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
 import WidgetFrame from "./WidgetFrame";
 import { HomeMenu } from "./HomeMenu";
@@ -235,6 +235,14 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   const [preview, setPreview] = useState<Preview | null>(null);
   const [hoverCell, setHoverCell] = useState<Spot | null>(null);
   const [target, setTarget] = useState<Spot | null>(null);
+  /** After a widget moves to or from the shelf, focus follows it (the control just pressed is gone). */
+  const pendingFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const selector = pendingFocus.current;
+    if (!selector) return;
+    pendingFocus.current = null;
+    document.querySelector<HTMLElement>(selector)?.focus();
+  });
   const gesture = useRef<Gesture | null>(null);
   const [announcement, setAnnouncement] = useState("");
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
@@ -302,7 +310,10 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   /** The board as saved. A move, resize or add in progress is drawn on top of it with pushAside. */
   // The row under the board: in edit mode the shelf and notices sit in the edit bar instead, so the board keeps its rows.
   const footShown = !editing && (held.length > 0 || !!undo || !!resetFrom);
-  const saved = layoutGrid(items, board.width, board.height, undefined, editing ? "never" : footShown ? "always" : "auto");
+  // The row under the board is --cc-row-h tall (44px on narrow windows), so the layout reserves what is really drawn.
+  const rowStyle = ref.current?.ownerDocument.defaultView?.getComputedStyle(ref.current);
+  const footHeight = (rowStyle && parseFloat(rowStyle.getPropertyValue("--cc-row-h"))) || OVERFLOW_ROW_HEIGHT;
+  const saved = layoutGrid(items, board.width, board.height, undefined, editing ? "never" : footShown ? "always" : "auto", footHeight);
   const savedRects = new Map(saved.placements.map((placement) => [placement.id, rectOfPlacement(placement)]));
   const pushed = preview ? pushAside(savedRects, preview.uid, preview.rect, saved.columns, saved.rows, preview.from) : null;
   const entryOrder = (id: string) => { const index = entries.findIndex((entry) => entry.uid === id); return index < 0 ? entries.length : index; };
@@ -312,38 +323,42 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     overflow: saved.overflow.filter((id) => id !== preview.uid),
   } : saved;
   /** The holding shelf: widgets the user put there, then ones the window has no room for; `incoming` would be pushed there by the drag. */
-  const shelf = [...held.map((entry) => entry.uid).filter((uid) => uid !== preview?.uid), ...layout.overflow];
+  // A widget dragged off the shelf stays listed (dimmed) so the element holding the pointer is not unmounted mid-drag.
+  const shelf = [...held.map((entry) => entry.uid), ...saved.overflow];
   const incoming = pushed?.shelved ?? [];
   const kindName = (id: WidgetKindId) => kindText(widgetKind(id)!.name, language);
   const byUid = (uid: string) => entries.find((entry) => entry.uid === uid);
 
-  const name = (entry: HomeEntry) => {
+  /** `list`: the entries to number copies against (a just-added widget is not in `entries` yet). */
+  const name = (entry: HomeEntry, list: readonly HomeEntry[] = entries) => {
     const own = ownProject(entry);
     const label = own ? `${kindName(entry.kind)} · ${projectName(own)}` : kindName(entry.kind);
-    const same = entries.filter((other) => other.kind === entry.kind && ownProject(other) === own);
+    const same = list.filter((other) => other.kind === entry.kind && ownProject(other) === own);
     const at = same.findIndex((other) => other.uid === entry.uid);
     return same.length > 1 && at >= 0 ? `${label} (${at + 1})` : label;
   };
   const viewOf = (entry: HomeEntry, cells: Cells) => widgetView(entry.kind, { cells, data: dataFor(ownProject(entry), feeds), actions: actionsFor(entry), t, language });
   const gridStyle = { "--nh-columns": layout.columns, "--nh-rows": layout.rows } as CSSProperties;
 
-  const nameOf = (list: readonly HomeEntry[], uid: string) => { const entry = list.find((item) => item.uid === uid); return entry ? name(entry) : ""; };
+  const nameOf = (list: readonly HomeEntry[], uid: string) => { const entry = list.find((item) => item.uid === uid); return entry ? name(entry, list) : ""; };
   /** Saves `uid` at `rect` with everything it lands on pushed aside (or onto the shelf), and says what moved. */
-  const commit = (list: HomeEntry[], uid: string, rect: Rect, mode: Mode | "add", from?: Rect) => {
+  const commit = (list: HomeEntry[], uid: string, rect: Rect, mode: Mode | "add", from?: Rect, base: ReadonlyMap<string, Rect> = savedRects): string => {
     const entry = list.find((item) => item.uid === uid);
-    if (!entry) return;
-    const result = pushAside(savedRects, uid, rect, saved.columns, saved.rows, from);
+    if (!entry) return "";
+    const result = pushAside(base, uid, rect, saved.columns, saved.rows, from);
     saveEntries(arrangeEntries(list, [...result.rects].map(([id, spot]) => placementOf(id, spot)), result.shelved));
     const at = result.rects.get(uid) ?? rect;
+    const label = name(entry, list);
     const what = mode === "add"
-      ? t(`${name(entry)} was added at column ${at.x + 1}, row ${at.y + 1}.`, `${name(entry)}を ${at.x + 1} 列目・${at.y + 1} 行目に足しました。`)
+      ? t(`${label} was added at column ${at.x + 1}, row ${at.y + 1}.`, `${label}を ${at.x + 1} 列目・${at.y + 1} 行目に足しました。`)
       : mode === "move"
-        ? t(`${name(entry)} is at column ${at.x + 1}, row ${at.y + 1}.`, `${name(entry)}を ${at.x + 1} 列目・${at.y + 1} 行目に動かしました。`)
-        : t(`${name(entry)} is ${at.w} by ${at.h}.`, `${name(entry)}の大きさは ${at.w}×${at.h} です。`);
+        ? t(`${label} is at column ${at.x + 1}, row ${at.y + 1}.`, `${label}を ${at.x + 1} 列目・${at.y + 1} 行目に動かしました。`)
+        : t(`${label} is ${at.w} by ${at.h}.`, `${label}の大きさは ${at.w}×${at.h} です。`);
     const swapped = result.swapped ? t(` Swapped with ${nameOf(list, result.swapped)}.`, ` ${nameOf(list, result.swapped)}と入れ替えました。`) : "";
     const names = result.shelved.map((id) => nameOf(list, id));
     const shelved = names.length ? t(` ${names.join(", ")} moved to the holding area.`, ` ${names.join("、")}を置き場へ移しました。`) : "";
     setAnnouncement(what + swapped + shelved);
+    return what + swapped + shelved;
   };
   const stepKey = (entry: HomeEntry, kind: WidgetKind, mode: Mode) => (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     const arrow = ARROWS[event.key];
@@ -387,7 +402,10 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     else {
       // From the shelf or the gallery the widget follows the pointer, centred on the cell under it, while it is over the board.
       const column = Math.floor((event.clientX - now.left) / now.pitchX), row = Math.floor((event.clientY - now.top) / now.pitchY);
-      const over = column >= 0 && row >= 0 && column < saved.columns && row < saved.rows;
+      // Over the gallery sheet (a strip while dragging) means "not on the board": releasing there cancels.
+      const sheet = (event.currentTarget as HTMLElement).closest(".nh-gallery")?.getBoundingClientRect();
+      const onSheet = !!sheet && event.clientX >= sheet.left && event.clientX <= sheet.right && event.clientY >= sheet.top && event.clientY <= sheet.bottom;
+      const over = !onSheet && column >= 0 && row >= 0 && column < saved.columns && row < saved.rows;
       const { w, h } = now.size;
       next = over ? {
         w, h,
@@ -452,6 +470,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     const entry = byUid(uid);
     if (!entry) return;
     saveEntries(holdEntry(entries, uid));
+    pendingFocus.current = `.nh-shelf-item[data-uid="${CSS.escape(uid)}"] button`;
     setAnnouncement(t(`${name(entry)} is in the holding area.`, `${name(entry)}を置き場へ移しました。`));
   };
   const putBack = (uid: string) => {
@@ -464,13 +483,14 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
       setAnnouncement(t(`No room to put ${name(entry)} back. Move a widget to the holding area or drag ${name(entry)} onto one.`, `${name(entry)}を戻す空きがありません。ほかのウィジェットを置き場へ移すか、${name(entry)}をドラッグして押しのけます。`));
       return;
     }
+    pendingFocus.current = `.nh-cell[data-uid="${CSS.escape(uid)}"] .nh-move`;
     commit(entries, uid, spot, "move");
   };
   /** In edit mode, the empty cell under the pointer offers a + to add a widget there. */
   const hoverAt = (event: ReactPointerEvent<HTMLElement>) => {
     const box = gridRef.current?.getBoundingClientRect();
     let next: Spot | null = null;
-    if (editing && !adding && !gesture.current && box) {
+    if (editing && !adding && !gesture.current && entries.length < MAX_WIDGETS && box) {
       const x = Math.floor((event.clientX - box.left) / ((box.width + GRID_GAP) / Math.max(1, saved.columns)));
       const y = Math.floor((event.clientY - box.top) / ((box.height + GRID_GAP) / Math.max(1, saved.rows)));
       const inside = x >= 0 && y >= 0 && x < saved.columns && y < saved.rows;
@@ -498,10 +518,24 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   const add = (id: WidgetKindId, replace?: string) => {
     if (!replace) { addAt(id, undefined, target ?? undefined); return; }
     const replaced = byUid(replace);
-    saveEntries(addEntry(entries, id, replace));
+    const kind = widgetKind(id);
+    const next = addEntry(entries, id, replace);
+    const added = next.find((entry) => !entries.some((old) => old.uid === entry.uid));
     setAdding(false);
     setTarget(null);
-    setAnnouncement(replaced ? t(`${kindName(id)} replaced ${name(replaced)}.`, `${name(replaced)}を${kindName(id)}に入れ替えました。`) : t(`${kindName(id)} was added.`, `${kindName(id)}を足しました。`));
+    if (!replaced || !kind || !added) return;
+    const said = t(`${kindName(id)} replaced ${name(replaced)}.`, `${name(replaced)}を${kindName(id)}に入れ替えました。`);
+    // The new widget takes the old one's place: its cell on the board (others move aside, nobody shrinks), or the shelf.
+    const others = new Map(savedRects);
+    others.delete(replace);
+    const old = savedRects.get(replace);
+    const size = clampToKind(kind, kind.size, saved.columns);
+    const spot = old
+      ? { ...size, x: Math.max(0, Math.min(old.x, saved.columns - size.w)), y: Math.max(0, Math.min(old.y, saved.rows - size.h)) }
+      : replaced.held ? undefined
+        : nearestFree(others.values(), size, saved.columns, saved.rows) ?? nearestFree(others.values(), clampToKind(kind, kind.min, saved.columns), saved.columns, saved.rows);
+    if (!spot) { saveEntries(holdEntry(next, added.uid)); setAnnouncement(`${said} ${t("It is in the holding area.", "置き場にあります。")}`); return; }
+    setAnnouncement(`${said} ${commit(next, added.uid, spot, "add", undefined, others)}`);
   };
   const closeGallery = () => { setAdding(false); setTarget(null); };
   const galleryPreview = (kind: WidgetKind) => widgetView(kind.id, { cells: kind.size, data: dataFor("", feeds), actions: fullActions, t, language });
@@ -525,7 +559,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
           if (editing) {
             const coming = incoming.includes(uid);
             const handlers = pointerHandlers(uid, "move", "shelf");
-            return <li key={uid} className="nh-shelf-item" data-incoming={coming || undefined} data-moving={preview?.uid === uid || undefined}
+            return <li key={uid} className="nh-shelf-item" data-uid={uid} data-incoming={coming || undefined} data-moving={preview?.uid === uid || undefined}
               {...(coming ? {} : { ...handlers, onPointerDown: (event: ReactPointerEvent<HTMLElement>) => { if (!(event.target as HTMLElement).closest("button")) handlers.onPointerDown(event); } })}>
               <span>{name(entry)}</span>{answer}
               {coming ? <small className="nh-note">{t("Moves here", "ここへ移ります")}</small>
@@ -587,7 +621,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
         const own = ownProject(entry);
         const entryName = name(entry);
         const cardHandlers = editing ? pointerHandlers(uid, "move") : {};
-        return <div key={uid} className="nh-cell" data-moving={preview?.uid === uid || undefined}
+        return <div key={uid} className="nh-cell" data-uid={uid} data-moving={preview?.uid === uid || undefined}
           data-pushed={pushed && preview?.uid !== uid && !sameRect(rectOfPlacement(placement), savedRects.get(uid) ?? rectOfPlacement(placement)) || undefined}
           data-under-menu={!editing && placement.row === 0 && placement.column + placement.columns === layout.columns || undefined}
           style={area}

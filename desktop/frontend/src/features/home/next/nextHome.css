@@ -252,7 +252,7 @@
 .nh-edit-strip > * { flex-shrink: 0; }
 .nh-edit-strip button { padding: var(--cc-space-2) var(--cc-space-8); font-size: var(--cc-type-md); }
 
-.nh-edit-strip .nh-edit-icon { min-width: 28px; min-height: 28px; padding: var(--cc-space-4); }
+.nh-edit-strip .nh-edit-icon, .nh-shelf-item .nh-edit-icon { min-width: 28px; min-height: 28px; padding: var(--cc-space-4); }
 .nh-edit-group { display: flex; gap: var(--cc-space-4); }
 .nh-edit-remove { margin-left: auto; }
 .nh-edit-project { align-items: center; font-size: var(--cc-type-md); }
@@ -538,6 +538,7 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
   cursor: grab;
   touch-action: none;
 }
+.nh-shelf-item .nh-note { flex: none; }
 .nh-shelf-item strong { font-weight: var(--cc-weight-strong); font-variant-numeric: tabular-nums; }
 .nh-shelf-item[data-incoming] { padding-right: var(--cc-space-12); border-style: solid; border-color: var(--cc-accent); background: var(--cc-accent-soft); cursor: default; }
 .nh-shelf-item[data-moving] { opacity: 0.4; }
@@ -545,7 +546,7 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
 /* The gallery is a sheet over the lower half of Home, so the board stays in view while choosing or dragging. */
 .nh-add-panel.nh-gallery {
   right: var(--cc-page-margin);
-  bottom: var(--cc-page-margin);
+  bottom: 0;
   left: var(--cc-page-margin);
   width: auto;
   max-height: 50%;
@@ -553,5 +554,7 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
 }
 .nh-gallery header .nh-note { flex: 1; min-width: 0; }
 .nh-gallery-item[data-draggable] { cursor: grab; touch-action: none; }
-/* While a new widget is dragged out of it, the sheet fades so the board below shows. */
-.nh-gallery[data-dragging] { opacity: 0.25; }
+/* While a new widget is dragged out of it, the sheet slides down to a strip, so the whole board takes the drop; releasing on the strip cancels. */
+.nh-gallery { transition: transform 160ms ease; }
+.nh-gallery[data-dragging] { transform: translateY(calc(100% - var(--cc-row-h) - var(--cc-space-12))); }
+@media (prefers-reduced-motion: reduce) { .nh-gallery { transition: none; } }

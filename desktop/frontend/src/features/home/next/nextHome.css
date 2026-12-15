@@ -9,7 +9,7 @@
   box-sizing: border-box;
 }
 /* The board and the row under it; its height is what the layout divides into rows. */
-.nh-stage { display: flex; flex: 1; flex-direction: column; gap: var(--cc-space-12); min-height: 0; }
+.nh-stage { position: relative; display: flex; flex: 1; flex-direction: column; gap: var(--cc-space-12); min-height: 0; }
 .nh-board {
   flex: 1;
   min-height: 0;
@@ -241,12 +241,10 @@
 .nh-foot { position: relative; display: flex; flex: none; align-items: center; gap: var(--cc-space-8); height: var(--cc-row-h); }
 .nh-undo { display: flex; flex: none; align-items: center; gap: var(--cc-space-8); margin: 0 0 0 auto; font-size: var(--cc-type-md); }
 .nh-undo button { padding: var(--cc-space-2) var(--cc-space-8); font-size: var(--cc-type-md); }
-.nh-edit-bar { display: flex; flex: none; align-items: center; gap: var(--cc-space-8); font-size: var(--cc-type-base); }
-/* The note, or the holding shelf once it has widgets, plus undo notices; it scrolls sideways instead of wrapping onto the board. */
-.nh-edit-middle { display: flex; flex: 1; align-items: center; gap: var(--cc-space-8); min-width: 0; overflow-x: auto; }
-.nh-edit-middle > .nh-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.nh-edit-bar > strong, .nh-edit-bar > button { flex: none; }
-.nh-edit-bar .nh-note { flex: 1 1 240px; min-width: 0; }
+/* In edit mode a drag can push a widget onto a shelf that has no row yet: the row then floats over the board's foot instead of taking a row from it. */
+.nh-foot[data-floating] { position: absolute; right: 0; bottom: 0; left: 0; z-index: 6; padding-inline: var(--cc-space-8); border-radius: var(--cc-radius-md); background: var(--cc-elevated); box-shadow: 0 8px 22px var(--cc-shadow); }
+/* While a new widget is dragged out of the gallery, its strip sits over the foot: the foot comes above it, so "Moves here" stays in view. */
+.nh-home[data-gallery-drag] .nh-foot { z-index: 11; padding-inline: var(--cc-space-8); border-radius: var(--cc-radius-md); background: var(--cc-elevated); }
 
 .nh-edit-strip { display: flex; flex: none; flex-wrap: nowrap; align-items: center; gap: var(--cc-space-8); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .nh-edit-strip > * { flex-shrink: 0; }
@@ -261,31 +259,20 @@
 .nh-edit-why { font-size: var(--cc-type-md); }
 .nh-home[data-editing] .nh-cell { cursor: grab; }
 .nh-home[data-editing] .nh-widget { border-style: dashed; }
-/* Corner handles sit just inside each corner, so two neighbours never share one spot in the gap. */
-.nh-corner {
-  position: absolute;
-  z-index: 5;
-  width: 24px;
-  height: 24px;
-  min-height: 0;
-  padding: 0;
-  border: 1px solid var(--cc-border-control);
-  border-radius: var(--cc-radius-md);
-  background: var(--cc-surface);
-  touch-action: none;
-}
-.nh-corner::after { content: ""; position: absolute; inset: 0; margin: auto; width: 8px; height: 8px; border-radius: var(--cc-radius-xs); background: var(--cc-muted); }
-.nh-corner[data-corner="nw"] { top: var(--cc-space-2); left: var(--cc-space-2); cursor: nwse-resize; }
-.nh-corner[data-corner="ne"] { top: var(--cc-space-2); right: var(--cc-space-2); cursor: nesw-resize; }
-.nh-corner[data-corner="sw"] { bottom: var(--cc-space-2); left: var(--cc-space-2); cursor: nesw-resize; }
-.nh-corner[data-corner="se"] { right: var(--cc-space-2); bottom: var(--cc-space-2); cursor: nwse-resize; }
-.nh-corner:hover, .nh-corner:focus-visible { border-color: var(--cc-accent); }
-.nh-corner:hover::after, .nh-corner:focus-visible::after { background: var(--cc-accent); }
+/* A card's corners are drag areas for resizing, with no visible handle. */
+.nh-corner { position: absolute; z-index: 5; width: var(--cc-space-16); height: var(--cc-space-16); border: 0 solid transparent; border-radius: var(--cc-radius-sm); touch-action: none; }
+/* Pointing at a corner draws that corner of the card in the accent, so the grip shows where it is without a handle. */
+.nh-corner:hover { border-color: var(--cc-accent); }
+.nh-corner[data-corner="nw"]:hover { border-width: 2px 0 0 2px; }
+.nh-corner[data-corner="ne"]:hover { border-width: 2px 2px 0 0; }
+.nh-corner[data-corner="sw"]:hover { border-width: 0 0 2px 2px; }
+.nh-corner[data-corner="se"]:hover { border-width: 0 2px 2px 0; }
+@media (pointer: coarse) { .nh-corner { width: var(--cc-space-24); height: var(--cc-space-24); } }
+.nh-corner[data-corner="nw"] { top: 0; left: 0; cursor: nwse-resize; }
+.nh-corner[data-corner="ne"] { top: 0; right: 0; cursor: nesw-resize; }
+.nh-corner[data-corner="sw"] { bottom: 0; left: 0; cursor: nesw-resize; }
+.nh-corner[data-corner="se"] { right: 0; bottom: 0; cursor: nwse-resize; }
 .nh-home[data-editing] .nh-cell { touch-action: none; }
-/* Handles appear on the card under the pointer, the card with focus, and the card being changed, not on all at once. */
-.nh-corner { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
-.nh-cell:hover > .nh-corner, .nh-cell:focus-within > .nh-corner, .nh-cell[data-moving] > .nh-corner { opacity: 1; pointer-events: auto; }
-@media (prefers-reduced-motion: reduce) { .nh-corner { transition: none; } }
 .nh-cell[data-moving] { z-index: 4; }
 .nh-cell[data-moving] .nh-widget { border-color: var(--cc-accent); border-style: solid; box-shadow: 0 8px 22px var(--cc-shadow); }
 .nh-move { cursor: grab; touch-action: none; }
@@ -414,11 +401,13 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
   z-index: 20;
 }
 
-/* Room for the + and the menu, which sit over the top-right card. */
-.nh-cell[data-under-menu] .nh-widget-head { margin-right: calc(var(--nh-menu-room) + var(--nh-menu-size) + var(--cc-space-4) - var(--cc-pad-surface)); }
+/* Room for the menu (in edit mode, the Add and Done buttons), which sit over the top-right card. */
+.nh-cell[data-under-menu] .nh-widget-head { margin-right: calc(var(--nh-menu-room) - var(--cc-pad-surface)); }
+.nh-home[data-editing] { --nh-menu-room: calc(2 * var(--nh-menu-size) + var(--cc-space-4) + 2 * var(--nh-menu-inset)); }
 
 .nh-menu .nh-menu-trigger,
-.nh-quick-add {
+.nh-edit-add,
+.nh-edit-done {
   display: inline-grid;
   place-items: center;
   width: var(--nh-menu-size);
@@ -430,7 +419,8 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
   background: var(--cc-surface);
   color: var(--cc-muted);
 }
-.nh-quick-add:hover,
+.nh-edit-add:hover,
+.nh-edit-add[aria-expanded="true"],
 .nh-menu .nh-menu-trigger:hover,
 .nh-menu .nh-menu-trigger[aria-expanded="true"] { border-color: var(--cc-accent); color: var(--cc-accent); }
 .nh-menu-list {
@@ -483,13 +473,18 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
 .nh-gallery-text p { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); }
 .nh-gallery-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-8); }
 
-/* Add from the normal Home: the + left of the menu. */
-.nh-quick-add {
+/* Edit mode: Add and Done take the menu's corner, so the board does not move. */
+.nh-edit-tools {
   position: absolute;
   top: var(--nh-menu-inset);
-  right: calc(var(--nh-menu-inset) + var(--nh-menu-size) + var(--cc-space-4));
+  right: var(--nh-menu-inset);
   z-index: 20;
+  display: flex;
+  gap: var(--cc-space-4);
 }
+/* Done is the way out, so it is the filled one. */
+.nh-home .nh-edit-done { border-color: var(--cc-accent); background: var(--cc-accent); color: var(--cc-on-accent); }
+.nh-home .nh-edit-done:hover { background: var(--cc-accent); filter: brightness(0.94); }
 
 /* Edit mode: the empty cell under the pointer offers a +. */
 .nh-add-here {

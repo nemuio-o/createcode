@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, Copy, Move, Plus, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Check, Copy, Move, Plus, X } from "lucide-react";
 import { useI18n } from "../../../i18n";
 import { useFeeds, type Feeds } from "./feeds";
 import { migrateOldLayout, oldLayoutKey } from "./migrateOldHome";
@@ -9,7 +9,7 @@ import { GRID_GAP, gridColumns, layoutGrid, MAX_WIDGETS, OVERFLOW_ROW_HEIGHT, ty
 import { addEntry, arrangeEntries, cannotAdd, defaultEntries, duplicateEntry, entryCells, holdEntry, homeOrderKey, MAX_COPIES, parseEntries, PROJECT_KINDS, projectEntries, removeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
 import WidgetFrame from "./WidgetFrame";
 import { HomeMenu } from "./HomeMenu";
-import { CORNERS, nearestFree, pushAside, transformRect, type Corner, type Mode, type Rect, type Spot } from "./editGeometry";
+import { CORNERS, nearestFree, pushAside, transformRect, type Mode, type Rect, type Spot } from "./editGeometry";
 import { clampToKind, FAMILIES, WIDGET_KINDS, widgetKind, type WidgetKind, type WidgetKindId } from "./widgetKinds";
 import type { NextHomeActions, NextHomeData, Translate, WidgetView } from "./widgetTypes";
 import { changesProjectFor, feedContextFor, folderName } from "./widgetUtils";
@@ -95,11 +95,12 @@ const kindText = (text: { en: string; ja: string }, language: string) => languag
 
 type ProjectChoice = { value: string; projects: readonly { path: string; name: string }[]; onChange: (path: string) => void };
 
-function EditStrip({ name, at, onMoveKey, onMoveStart, onHold, onRemove, duplicateBlocked, onDuplicate, project, t }: { name: string; at: Spot; onMoveKey: (event: ReactKeyboardEvent<HTMLButtonElement>) => void; onMoveStart: (event: ReactPointerEvent<HTMLButtonElement>) => void; onHold: () => void; onRemove: () => void; duplicateBlocked?: { text: string; shown: boolean }; onDuplicate: () => void; project?: ProjectChoice; t: Translate }) {
+function EditStrip({ name, at, size, onMoveKey, onMoveStart, onHold, onRemove, duplicateBlocked, onDuplicate, project, t }: { name: string; at: Spot; size: Cells; onMoveKey: (event: ReactKeyboardEvent<HTMLButtonElement>) => void; onMoveStart: (event: ReactPointerEvent<HTMLButtonElement>) => void; onHold: () => void; onRemove: () => void; duplicateBlocked?: { text: string; shown: boolean }; onDuplicate: () => void; project?: ProjectChoice; t: Translate }) {
   return <div className="nh-edit-strip">
     <button type="button" className="secondary nh-edit-icon nh-move" data-gesture="move"
-      aria-label={t(`Move ${name}, column ${at.x + 1}, row ${at.y + 1}`, `${name}を動かす（${at.x + 1} 列目・${at.y + 1} 行目）`)}
-      title={t("Drag, or use the arrow keys, to move", "ドラッグか矢印キーで動かします")}
+      aria-label={t(`Move ${name}, column ${at.x + 1}, row ${at.y + 1}, ${size.w} by ${size.h}`, `${name}を動かす（${at.x + 1} 列目・${at.y + 1} 行目、${size.w}×${size.h}）`)}
+      aria-describedby="nh-edit-hint"
+      title={t("Drag, or use the arrow keys, to move. Shift with the arrow keys resizes.", "ドラッグか矢印キーで動かします。Shift と矢印キーで大きさを変えます。")}
       onKeyDown={onMoveKey} onPointerDown={onMoveStart}><Move size={14} aria-hidden="true" /></button>
     {project && <label className="nh-edit-group nh-edit-project"><span>{t("Project", "プロジェクト")}</span>
       <select value={project.value} aria-label={t(`Project ${name} shows`, `${name}が見るプロジェクト`)} onChange={(event) => project.onChange(event.target.value)}>
@@ -113,7 +114,6 @@ function EditStrip({ name, at, onMoveKey, onMoveStart, onHold, onRemove, duplica
   </div>;
 }
 
-const CORNER_NAMES: Record<Corner, [string, string]> = { nw: ["top-left", "左上"], ne: ["top-right", "右上"], sw: ["bottom-left", "左下"], se: ["bottom-right", "右下"] };
 const ARROWS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
 /** Pointer travel (px) before a press on a card turns into a move. */
 const MOVE_SLOP = 4;
@@ -229,6 +229,8 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   const [refreshKey, setRefreshKey] = useState(0);
   const [entries, saveEntries] = useHomeEntries(serverURL, !!scope);
   const [editing, setEditing] = useState(false);
+  /** Whether the row under the board was there when editing began; it stays as it was until Done, so the board never changes rows mid-edit. */
+  const [editFoot, setEditFoot] = useState(false);
   const [adding, setAdding] = useState(false);
   const [undo, setUndo] = useState<{ entry: HomeEntry; index: number } | null>(null);
   const [resetFrom, setResetFrom] = useState<HomeEntry[] | null>(null);
@@ -308,12 +310,14 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     return [{ id: entry.uid, size: entryCells(entry), min: kind.min, max, at: entry.x !== undefined && entry.y !== undefined ? { x: entry.x, y: entry.y } : undefined }];
   });
   /** The board as saved. A move, resize or add in progress is drawn on top of it with pushAside. */
-  // The row under the board: in edit mode the shelf and notices sit in the edit bar instead, so the board keeps its rows.
-  const footShown = !editing && (held.length > 0 || !!undo || !!resetFrom);
+  // The row under the board (shelf and notices). Edit mode keeps the rows the board had when it began, so entering edit mode
+  // never moves a widget and a first shelved widget or an undo notice never takes a row mid-edit (the row floats instead).
+  const footShown = held.length > 0 || !!undo || !!resetFrom;
   // The row under the board is --cc-row-h tall (44px on narrow windows), so the layout reserves what is really drawn.
   const rowStyle = ref.current?.ownerDocument.defaultView?.getComputedStyle(ref.current);
   const footHeight = (rowStyle && parseFloat(rowStyle.getPropertyValue("--cc-row-h"))) || OVERFLOW_ROW_HEIGHT;
-  const saved = layoutGrid(items, board.width, board.height, undefined, editing ? "never" : footShown ? "always" : "auto", footHeight);
+  const saved = layoutGrid(items, board.width, board.height, undefined, editing ? (editFoot ? "always" : "never") : footShown ? "always" : "auto", footHeight);
+  const footReserved = editing ? editFoot : footShown || saved.overflow.length > 0;
   const savedRects = new Map(saved.placements.map((placement) => [placement.id, rectOfPlacement(placement)]));
   const pushed = preview ? pushAside(savedRects, preview.uid, preview.rect, saved.columns, saved.rows, preview.from) : null;
   const entryOrder = (id: string) => { const index = entries.findIndex((entry) => entry.uid === id); return index < 0 ? entries.length : index; };
@@ -365,8 +369,9 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     const from = savedRects.get(entry.uid);
     if (!arrow || !from) return;
     event.preventDefault();
-    const next = transformRect(mode, from, arrow[0], arrow[1], kind, saved.columns, saved.rows);
-    if (!sameRect(next, from)) commit(entries, entry.uid, next, mode, mode === "move" ? from : undefined);
+    const step: Mode = mode === "move" && event.shiftKey ? "se" : mode;
+    const next = transformRect(step, from, arrow[0], arrow[1], kind, saved.columns, saved.rows);
+    if (!sameRect(next, from)) commit(entries, entry.uid, next, step, step === "move" ? from : undefined);
   };
   /** Starts a move, a corner resize, a drag off the shelf or out of the gallery; nothing changes until the pointer travels. */
   const begin = (uid: string, mode: Mode, event: ReactPointerEvent<HTMLElement>, source: Source = "board", newKind?: WidgetKindId) => {
@@ -537,11 +542,18 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     if (!spot) { saveEntries(holdEntry(next, added.uid)); setAnnouncement(`${said} ${t("It is in the holding area.", "置き場にあります。")}`); return; }
     setAnnouncement(`${said} ${commit(next, added.uid, spot, "add", undefined, others)}`);
   };
+  const startEditing = (withGallery: boolean) => {
+    setEditFoot(footReserved);
+    setEditing(true);
+    setAdding(withGallery);
+    if (!withGallery) pendingFocus.current = ".nh-edit-done";
+  };
+  const stopEditing = () => { setEditing(false); setAdding(false); pendingFocus.current = ".nh-menu-trigger"; };
   const closeGallery = () => { setAdding(false); setTarget(null); };
   const galleryPreview = (kind: WidgetKind) => widgetView(kind.id, { cells: kind.size, data: dataFor("", feeds), actions: fullActions, t, language });
   const menu = <HomeMenu t={t} items={[
-    { id: "edit", label: editing ? t("Finish editing", "編集を終える") : t("Edit Home", "Home を編集"), onSelect: () => { setEditing((value) => !value); setAdding(false); } },
-    { id: "add", label: t("Add widget", "ウィジェットを足す"), onSelect: () => { setEditing(true); setAdding(true); } },
+    { id: "edit", label: editing ? t("Finish editing", "編集を終える") : t("Edit Home", "Home を編集"), onSelect: () => { if (editing) stopEditing(); else startEditing(false); } },
+    { id: "add", label: t("Add widget", "ウィジェットを足す"), onSelect: () => startEditing(true) },
     { id: "refresh", label: t("Refresh Home", "ホームを更新"), onSelect: refresh },
     { id: "reset", label: t("Reset to the default layout", "初期の配置に戻す"), onSelect: () => { setResetFrom(entries); setUndo(null); saveEntries(scope ? projectEntries() : defaultEntries()); setAnnouncement(t("Home is back to the default layout.", "Home を初期の配置に戻しました。")); } },
   ]} />;
@@ -595,18 +607,17 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     {header}
     {top}
     {!scope && <MovedNotice key={serverURL} serverURL={serverURL} t={t} />}
-    {editing && <div className="nh-edit-bar" role="toolbar" aria-label={t("Edit Home", "Home の編集")}>
-      <strong>{t("Editing Home", "Home を編集中")}</strong>
-      <div className="nh-edit-middle">{shelfNav || <span className="nh-note">{t("Drag a widget to move it; drag any corner to resize. Widgets in the way move aside.", "ウィジェットをつかんで動かし、4 つの角のどれかで大きさを変えます。重なる相手はよけます。")}{entries.length >= MAX_WIDGETS && t(` Home is full (${MAX_WIDGETS}); remove one to add or duplicate.`, ` Home は ${MAX_WIDGETS} 個で満杯です。足す・複製するには 1 つ外します。`)}</span>}{notices}</div>
-      <button type="button" className="secondary" onClick={() => { setTarget(null); setAdding((value) => !value); }} aria-expanded={adding}>{t("Add widget", "ウィジェットを足す")}</button>
-      <button type="button" onClick={() => { setEditing(false); setAdding(false); }}>{t("Done", "完了")}</button>
-    </div>}
     <div className="nh-stage" ref={ref}>
     <div className="nh-board" ref={gridRef} style={gridStyle} data-has-more={shelfItems.length ? "" : undefined}
       onPointerMove={editing ? hoverAt : undefined} onPointerLeave={editing ? () => setHoverCell(null) : undefined}>
-      {!editing && <button type="button" className="nh-quick-add" aria-label={t("Add widget", "ウィジェットを足す")} title={t("Add widget", "ウィジェットを足す")}
-        onClick={() => { setEditing(true); setTarget(null); setAdding(true); }}><Plus size={16} aria-hidden="true" /></button>}
       {!editing && menu}
+      {/* Edit mode keeps the board exactly as it was: its controls take the menu's corner instead of a row of their own. */}
+      {editing && <div className="nh-edit-tools" role="group" aria-label={t("Editing Home", "Home を編集中")} aria-describedby="nh-edit-hint">
+        <button type="button" className="nh-edit-add" aria-label={t("Add widget", "ウィジェットを足す")} title={t("Add widget", "ウィジェットを足す")} aria-expanded={adding}
+          onClick={() => { setTarget(null); setAdding((value) => !value); }}><Plus size={16} aria-hidden="true" /></button>
+        <button type="button" className="nh-edit-done" aria-label={t("Done editing", "編集を終える")} title={t("Done", "完了")} onClick={stopEditing}><Check size={16} aria-hidden="true" /></button>
+      </div>}
+      {editing && <p id="nh-edit-hint" className="sr-only">{t("Drag a widget to move it, or drag one of its corners to resize it; with the keyboard, the arrow keys on its move button move it and Shift with the arrow keys resizes it. Widgets in the way move aside.", "ウィジェットをつかんで動かし、角をつかんで大きさを変えます。キーボードでは移動ボタンで矢印キーを押すと動き、Shift と矢印キーで大きさが変わります。重なる相手はよけます。")}{entries.length >= MAX_WIDGETS && t(` Home is full (${MAX_WIDGETS}); remove one to add or duplicate.`, ` Home は ${MAX_WIDGETS} 個で満杯です。足す・複製するには 1 つ外します。`)}</p>}
       {board.width > 0 && layout.placements.map((placement) => {
         const uid = placement.id;
         const area = { gridColumn: `${placement.column + 1} / span ${placement.columns}`, gridRow: `${placement.row + 1} / span ${placement.rows}` };
@@ -623,7 +634,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
         const cardHandlers = editing ? pointerHandlers(uid, "move") : {};
         return <div key={uid} className="nh-cell" data-uid={uid} data-moving={preview?.uid === uid || undefined}
           data-pushed={pushed && preview?.uid !== uid && !sameRect(rectOfPlacement(placement), savedRects.get(uid) ?? rectOfPlacement(placement)) || undefined}
-          data-under-menu={!editing && placement.row === 0 && placement.column + placement.columns === layout.columns || undefined}
+          data-under-menu={placement.row === 0 && placement.column + placement.columns === layout.columns || undefined}
           style={area}
           {...cardHandlers}
           onPointerDown={editing ? (event) => {
@@ -632,16 +643,14 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
             begin(uid, "move", event);
           } : undefined}>
           <WidgetFrame id={uid} name={kindName(entry.kind)} icon={kind.icon} cells={cells} {...view} detail={view.detail ?? (own ? projectName(own) : undefined)}
-            edit={editing ? <EditStrip name={entryName} at={{ x: placement.column, y: placement.row }}
+            edit={editing ? <EditStrip name={entryName} at={{ x: placement.column, y: placement.row }} size={cells}
               onMoveKey={stepKey(entry, kind, "move")} onMoveStart={(event) => { event.stopPropagation(); begin(uid, "move", event); }}
               onHold={() => hold(uid)} onRemove={() => remove(uid)}
               duplicateBlocked={duplicateBlocked(entry)} onDuplicate={() => duplicate(uid)}
               project={!scope && PROJECT_KINDS.has(entry.kind) && projectChoices.length > 1 ? { value: own, projects: projectChoices, onChange: (path) => saveEntries(setEntryProject(entries, uid, path)) } : undefined}
               t={t} /> : undefined} />
-          {editing && CORNERS.map((corner) => <button key={corner} type="button" className="nh-corner" data-corner={corner} draggable={false}
-            aria-label={t(`Resize ${entryName} from the ${CORNER_NAMES[corner][0]} corner, ${cells.w} by ${cells.h}`, `${entryName}の大きさを${CORNER_NAMES[corner][1]}の角で変える（${cells.w}×${cells.h}）`)}
-            title={t("Drag, or use the arrow keys, to resize", "ドラッグか矢印キーで大きさを変えます")}
-            {...pointerHandlers(uid, corner)} onKeyDown={stepKey(entry, kind, corner)} />)}
+          {/* The card's own corners resize it; they are drag areas, not buttons (the keyboard resizes with Shift and the arrows on the move button). */}
+          {editing && CORNERS.map((corner) => <span key={corner} className="nh-corner" data-corner={corner} aria-hidden="true" {...pointerHandlers(uid, corner)} />)}
         </div>;
       })}
       {editing && !adding && !preview && hoverCell && <button type="button" className="nh-add-here"
@@ -651,8 +660,8 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
         onClick={() => { setTarget(hoverCell); setAdding(true); setHoverCell(null); }}><Plus size={16} aria-hidden="true" /></button>}
     </div>
     <span className="sr-only" role="status">{announcement}</span>
-    {!editing && (shelfItems.length > 0 || undo || resetFrom) && <div className="nh-foot">
-      {!editing && shelfNav}
+    {(shelfItems.length > 0 || undo || resetFrom) && <div className="nh-foot" data-floating={footReserved ? undefined : ""}>
+      {shelfNav}
       {notices}
     </div>}
     </div>

@@ -5,7 +5,8 @@ export type EntrySettings = { project?: string };
 
 /** One widget on Home. Only order and size are saved, never positions. */
 /** x / y pin the widget to a cell (column, row); without them it fills the first free space. */
-export type HomeEntry = { uid: string; kind: WidgetKindId; w: number; h: number; x?: number; y?: number; settings?: EntrySettings };
+/** `held`: the user put this widget on the holding shelf; it stays there until put back. */
+export type HomeEntry = { uid: string; kind: WidgetKindId; w: number; h: number; x?: number; y?: number; held?: true; settings?: EntrySettings };
 
 export const MAX_COPIES = 3;
 
@@ -85,7 +86,7 @@ export function migrateSize(kind: WidgetKindId, size: unknown): Cells {
   return clampToKind(meta, wanted);
 }
 
-type RawItem = { uid?: unknown; id?: unknown; kind?: unknown; preferred?: unknown; size?: unknown; view?: unknown; settings?: unknown; w?: unknown; h?: unknown; x?: unknown; y?: unknown } | null;
+type RawItem = { uid?: unknown; id?: unknown; kind?: unknown; preferred?: unknown; size?: unknown; view?: unknown; settings?: unknown; w?: unknown; h?: unknown; x?: unknown; y?: unknown; held?: unknown } | null;
 
 export function parseEntries(raw: string | null): HomeEntry[] | undefined {
   if (raw === null) return undefined;
@@ -125,7 +126,8 @@ export function parseEntries(raw: string | null): HomeEntry[] | undefined {
     if (entries.some((entry) => entry.uid === uid)) continue;
     const entry: HomeEntry = { uid, kind, w: size.w, h: size.h };
     const spot = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 64;
-    if (version === 3 && spot(item?.x) && spot(item?.y)) { entry.x = item!.x as number; entry.y = item!.y as number; }
+    if (version === 3 && item?.held === true) entry.held = true;
+    else if (version === 3 && spot(item?.x) && spot(item?.y)) { entry.x = item!.x as number; entry.y = item!.y as number; }
     const settings = version === 1 ? undefined : cleanSettings(kind, item?.settings);
     if (settings) entry.settings = settings;
     entries.push(entry);
@@ -137,7 +139,7 @@ export function parseEntries(raw: string | null): HomeEntry[] | undefined {
 export function serializeEntries(entries: readonly HomeEntry[]) {
   return JSON.stringify({
     version: 3,
-    items: entries.map(({ uid, kind, w, h, x, y, settings }) => ({ uid, kind, w, h, ...(x !== undefined && y !== undefined ? { x, y } : {}), ...(settings?.project ? { settings: { project: settings.project } } : {}) })),
+    items: entries.map(({ uid, kind, w, h, x, y, held, settings }) => ({ uid, kind, w, h, ...(held ? { held: true } : x !== undefined && y !== undefined ? { x, y } : {}), ...(settings?.project ? { settings: { project: settings.project } } : {}) })),
   });
 }
 
@@ -205,7 +207,7 @@ export function duplicateEntry(entries: readonly HomeEntry[], uid: string): Home
   const index = entries.findIndex((entry) => entry.uid === uid);
   if (index < 0 || cannotAdd(entries, entries[index].kind)) return [...entries];
   const source = entries[index];
-  const { x: _x, y: _y, ...unpinned } = source;
+  const { x: _x, y: _y, held: _held, ...unpinned } = source;
   // The copy is not pinned: it takes the first free space instead of sitting on the original.
   const copy: HomeEntry = { ...unpinned, uid: newUid(source.kind, entries), ...(source.settings ? { settings: { ...source.settings } } : {}) };
   const next = [...entries];
@@ -224,4 +226,26 @@ export function restoreEntry(entries: readonly HomeEntry[], removed: { entry: Ho
   const next = [...entries];
   next.splice(Math.min(removed.index, next.length), 0, removed.entry);
   return next;
+}
+
+/**
+ * Saves a finished move, resize or add: placed widgets keep their cell and size and leave the shelf,
+ * `shelved` ones go onto the shelf, and the rest keep their shelf flag but lose any old pin.
+ */
+export function arrangeEntries(entries: readonly HomeEntry[], placements: readonly { id: string; column: number; row: number; columns: number; rows: number }[], shelved: readonly string[] = []): HomeEntry[] {
+  return pinEntries(entries, placements).map((entry) => {
+    const placed = placements.some((placement) => placement.id === entry.uid);
+    if (placed && entry.held) { const { held: _held, ...rest } = entry; return rest; }
+    if (shelved.includes(entry.uid)) { const { x: _x, y: _y, ...rest } = entry; return { ...rest, held: true }; }
+    return entry;
+  });
+}
+
+/** Puts one widget on the holding shelf (or takes it off with `held` false, to be placed in the first free space). */
+export function holdEntry(entries: readonly HomeEntry[], uid: string, held = true): HomeEntry[] {
+  return entries.map((entry) => {
+    if (entry.uid !== uid) return entry;
+    const { x: _x, y: _y, held: _held, ...rest } = entry;
+    return held ? { ...rest, held: true } : rest;
+  });
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_WIDGETS } from "./gridLayout";
-import { addEntry, cannotAdd, defaultEntries, duplicateEntry, entriesFor, MAX_COPIES, migrateKind, moveEntry, newUid, parseEntries, pinEntries, projectEntries, removeEntry, resizeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
+import { addEntry, arrangeEntries, cannotAdd, defaultEntries, duplicateEntry, entriesFor, holdEntry, MAX_COPIES, migrateKind, moveEntry, newUid, parseEntries, pinEntries, projectEntries, removeEntry, resizeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
 import { DEFAULT_HOME, widgetKind } from "./widgetKinds";
 
 const kinds = (entries: readonly HomeEntry[] | undefined) => entries?.map((entry) => entry.kind);
@@ -190,4 +190,25 @@ test("a duplicate is not pinned on top of its original", () => {
   const copy = duplicateEntry(entries, "todos")[1];
   assert.equal(copy.x, undefined);
   assert.equal(copy.y, undefined);
+});
+
+test("shelved widgets are saved as held without a cell, and arrange moves widgets on and off the shelf", () => {
+  const entries: HomeEntry[] = [
+    { uid: "a", kind: "approvals", w: 3, h: 2, x: 0, y: 0 },
+    { uid: "b", kind: "todos", w: 2, h: 1, x: 3, y: 0 },
+    { uid: "c", kind: "running", w: 3, h: 2, held: true },
+  ];
+  const round = parseEntries(serializeEntries(entries))!;
+  assert.deepEqual(round, entries);
+  assert.deepEqual(parseEntries(JSON.stringify({ version: 3, items: [{ uid: "c", kind: "running", w: 3, h: 2, x: 1, y: 1, held: true }] })), [{ uid: "c", kind: "running", w: 3, h: 2, held: true }]);
+  const arranged = arrangeEntries(entries, [{ id: "a", column: 0, row: 0, columns: 3, rows: 2 }, { id: "c", column: 3, row: 0, columns: 3, rows: 2 }], ["b"]);
+  assert.deepEqual(arranged, [
+    { uid: "a", kind: "approvals", w: 3, h: 2, x: 0, y: 0 },
+    { uid: "b", kind: "todos", w: 2, h: 1, held: true },
+    { uid: "c", kind: "running", w: 3, h: 2, x: 3, y: 0 },
+  ]);
+  assert.deepEqual(holdEntry(entries, "a")[0], { uid: "a", kind: "approvals", w: 3, h: 2, held: true });
+  assert.deepEqual(holdEntry(entries, "c", false)[2], { uid: "c", kind: "running", w: 3, h: 2 });
+  const { held: _held, ...copySource } = entries[2];
+  assert.equal(duplicateEntry(entries, "c")[3].held, undefined, `copy of ${copySource.uid} starts off the shelf`);
 });

@@ -1,4 +1,5 @@
 .nh-home {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--cc-gap-group);
@@ -7,6 +8,8 @@
   padding: var(--cc-page-margin);
   box-sizing: border-box;
 }
+/* The board and the row under it; its height is what the layout divides into rows. */
+.nh-stage { display: flex; flex: 1; flex-direction: column; gap: var(--cc-space-12); min-height: 0; }
 .nh-board {
   flex: 1;
   min-height: 0;
@@ -182,10 +185,10 @@
 .nh-skeleton i:nth-child(2) { width: 80%; }
 .nh-skeleton i:nth-child(3) { width: 60%; }
 
-.nh-more { position: relative; flex: 1; min-width: 0; }
-.nh-more ul { display: flex; gap: var(--cc-space-8); margin: 0; padding: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; list-style: none; }
+.nh-more { position: relative; display: flex; flex: 1; align-items: center; gap: var(--cc-space-8); min-width: 0; }
+.nh-more ul { display: flex; flex: 1; min-width: 0; gap: var(--cc-space-8); margin: 0; padding: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; list-style: none; }
 .nh-more li { flex-shrink: 0; }
-.nh-more button {
+.nh-more li > button {
   display: inline-flex;
   align-items: center;
   gap: var(--cc-space-8);
@@ -197,7 +200,7 @@
   color: var(--cc-text);
   font-size: var(--cc-type-md);
 }
-.nh-more button strong { font-weight: var(--cc-weight-strong); font-variant-numeric: tabular-nums; }
+.nh-more li > button strong { font-weight: var(--cc-weight-strong); font-variant-numeric: tabular-nums; }
 .nh-more-panel {
   position: absolute;
   bottom: calc(100% + var(--cc-space-8));
@@ -234,10 +237,15 @@
 .nh-note-text span { color: var(--cc-muted); }
 .nh-note-text textarea { min-height: 4lh; resize: none; }
 
-.nh-foot { position: relative; display: flex; flex: none; align-items: center; gap: var(--cc-space-8); min-height: var(--cc-row-h); }
+/* One row tall (the layout reserves exactly that), so nothing in it may wrap. */
+.nh-foot { position: relative; display: flex; flex: none; align-items: center; gap: var(--cc-space-8); height: var(--cc-row-h); }
 .nh-undo { display: flex; flex: none; align-items: center; gap: var(--cc-space-8); margin: 0 0 0 auto; font-size: var(--cc-type-md); }
 .nh-undo button { padding: var(--cc-space-2) var(--cc-space-8); font-size: var(--cc-type-md); }
-.nh-edit-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--cc-space-8); font-size: var(--cc-type-base); }
+.nh-edit-bar { display: flex; flex: none; align-items: center; gap: var(--cc-space-8); font-size: var(--cc-type-base); }
+/* The note, or the holding shelf once it has widgets, plus undo notices; it scrolls sideways instead of wrapping onto the board. */
+.nh-edit-middle { display: flex; flex: 1; align-items: center; gap: var(--cc-space-8); min-width: 0; overflow-x: auto; }
+.nh-edit-middle > .nh-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nh-edit-bar > strong, .nh-edit-bar > button { flex: none; }
 .nh-edit-bar .nh-note { flex: 1 1 240px; min-width: 0; }
 
 .nh-edit-strip { display: flex; flex: none; flex-wrap: nowrap; align-items: center; gap: var(--cc-space-8); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
@@ -279,7 +287,7 @@
 .nh-cell:hover > .nh-corner, .nh-cell:focus-within > .nh-corner, .nh-cell[data-moving] > .nh-corner { opacity: 1; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .nh-corner { transition: none; } }
 .nh-cell[data-moving] { z-index: 4; }
-.nh-cell[data-moving] .nh-widget { border-color: var(--cc-accent); border-style: solid; box-shadow: var(--cc-shadow); }
+.nh-cell[data-moving] .nh-widget { border-color: var(--cc-accent); border-style: solid; box-shadow: 0 8px 22px var(--cc-shadow); }
 .nh-move { cursor: grab; touch-action: none; }
 .nh-add-panel {
   position: absolute;
@@ -296,7 +304,7 @@
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
   background: var(--cc-elevated);
-  box-shadow: var(--cc-shadow);
+  box-shadow: 0 8px 22px var(--cc-shadow);
 }
 .nh-add-panel header { display: flex; align-items: center; justify-content: space-between; gap: var(--cc-space-8); }
 .nh-add-panel h2 { margin: 0; font-size: var(--cc-type-base); }
@@ -406,9 +414,11 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
   z-index: 20;
 }
 
-.nh-cell[data-under-menu] .nh-widget-head { margin-right: calc(var(--nh-menu-room) - var(--cc-pad-surface)); }
+/* Room for the + and the menu, which sit over the top-right card. */
+.nh-cell[data-under-menu] .nh-widget-head { margin-right: calc(var(--nh-menu-room) + var(--nh-menu-size) + var(--cc-space-4) - var(--cc-pad-surface)); }
 
-.nh-menu .nh-menu-trigger {
+.nh-menu .nh-menu-trigger,
+.nh-quick-add {
   display: inline-grid;
   place-items: center;
   width: var(--nh-menu-size);
@@ -420,6 +430,7 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
   background: var(--cc-surface);
   color: var(--cc-muted);
 }
+.nh-quick-add:hover,
 .nh-menu .nh-menu-trigger:hover,
 .nh-menu .nh-menu-trigger[aria-expanded="true"] { border-color: var(--cc-accent); color: var(--cc-accent); }
 .nh-menu-list {
@@ -471,3 +482,76 @@ button.nh-hbar:hover .nh-hbar-name strong { text-decoration: underline; }
 .nh-gallery-text strong { font-size: var(--cc-type-base); font-weight: var(--cc-weight-strong); }
 .nh-gallery-text p { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); }
 .nh-gallery-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-8); }
+
+/* Add from the normal Home: the + left of the menu. */
+.nh-quick-add {
+  position: absolute;
+  top: var(--nh-menu-inset);
+  right: calc(var(--nh-menu-inset) + var(--nh-menu-size) + var(--cc-space-4));
+  z-index: 20;
+}
+
+/* Edit mode: the empty cell under the pointer offers a +. */
+.nh-add-here {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px dashed var(--cc-border-control);
+  border-radius: var(--cc-radius-lg);
+  background: transparent;
+  color: var(--cc-muted);
+}
+.nh-add-here:hover, .nh-add-here:focus-visible { border-color: var(--cc-accent); color: var(--cc-accent); background: var(--cc-accent-soft); }
+
+/* Where a widget dragged from the gallery would land. */
+.nh-ghost {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  border: 1px dashed var(--cc-accent);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+  font-size: var(--cc-type-md);
+  font-weight: var(--cc-weight-strong);
+  pointer-events: none;
+}
+/* A card moved aside by the drag in progress. */
+.nh-cell[data-pushed] .nh-widget { border-style: dashed; border-color: var(--cc-accent); }
+
+/* The holding shelf while editing: drag an item onto the board, or put it back. */
+.nh-shelf-label { flex: none; color: var(--cc-muted); font-size: var(--cc-type-sm); font-weight: var(--cc-weight-strong); }
+.nh-shelf-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  box-sizing: border-box;
+  height: var(--cc-row-h);
+  padding: 0 var(--cc-space-4) 0 var(--cc-space-12);
+  border: 1px dashed var(--cc-border-control);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  font-size: var(--cc-type-md);
+  cursor: grab;
+  touch-action: none;
+}
+.nh-shelf-item strong { font-weight: var(--cc-weight-strong); font-variant-numeric: tabular-nums; }
+.nh-shelf-item[data-incoming] { padding-right: var(--cc-space-12); border-style: solid; border-color: var(--cc-accent); background: var(--cc-accent-soft); cursor: default; }
+.nh-shelf-item[data-moving] { opacity: 0.4; }
+
+/* The gallery is a sheet over the lower half of Home, so the board stays in view while choosing or dragging. */
+.nh-add-panel.nh-gallery {
+  right: var(--cc-page-margin);
+  bottom: var(--cc-page-margin);
+  left: var(--cc-page-margin);
+  width: auto;
+  max-height: 50%;
+  box-shadow: var(--cc-shadow-dialog);
+}
+.nh-gallery header .nh-note { flex: 1; min-width: 0; }
+.nh-gallery-item[data-draggable] { cursor: grab; touch-action: none; }
+/* While a new widget is dragged out of it, the sheet fades so the board below shows. */
+.nh-gallery[data-dragging] { opacity: 0.25; }

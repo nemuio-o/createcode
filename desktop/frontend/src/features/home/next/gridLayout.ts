@@ -100,10 +100,14 @@ function shrinkOne(sizes: Cells[], items: readonly GridItem[], columns: number):
 }
 
 /** `first` is placed before the other pinned items, so the widget being moved or resized wins its cells. */
-export function layoutGrid(allItems: readonly GridItem[], width: number, height: number, first?: string): GridLayout {
+/**
+ * `height` is the space for the board and the row under it (the holding shelf). `foot` says whether that row is shown:
+ * "auto" only when something does not fit, "always" (the shelf has widgets, or a notice is up) or "never" (edit mode keeps the shelf in its bar).
+ */
+export function layoutGrid(allItems: readonly GridItem[], width: number, height: number, first?: string, foot: "auto" | "always" | "never" = "auto"): GridLayout {
   const columns = gridColumns(width);
   const items = allItems.slice(0, MAX_WIDGETS);
-  const rowsFor = (hasOverflow: boolean) => hasOverflow ? gridRows(height - OVERFLOW_ROW_HEIGHT - GRID_GAP) : gridRows(height);
+  const rowsFor = (hasOverflow: boolean) => foot === "always" || (foot === "auto" && hasOverflow) ? gridRows(height - OVERFLOW_ROW_HEIGHT - GRID_GAP) : gridRows(height);
   let shown = items.slice();
   const overflow: string[] = [];
   for (;;) {

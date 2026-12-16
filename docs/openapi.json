@@ -16080,12 +16080,6 @@
               "schema": {
                 "properties": {
                   "service": {
-                    "enum": [
-                      "brave",
-                      "tavily",
-                      "exa",
-                      "serper"
-                    ],
                     "type": "string"
                   },
                   "url": {
@@ -16164,6 +16158,875 @@
           },
           "405": {
             "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/search/custom": {
+      "post": {
+        "tags": [
+          "search"
+        ],
+        "operationId": "postApiV1SearchCustom",
+        "summary": "Add a web search service",
+        "description": "Defines a service by URL: compatible with brave, tavily, exa, or serper, a SearXNG instance, or any JSON search API. Creates an id from the name, saves the optional key, and selects the service in one settings update. A duplicate address and format is 409. A key over plain http to a remote host is 400 and nothing is saved. Requires admin scope.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "apiKey": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "enum": [
+                      "searxng",
+                      "brave",
+                      "tavily",
+                      "exa",
+                      "serper",
+                      "json"
+                    ],
+                    "type": "string"
+                  },
+                  "keyIn": {
+                    "enum": [
+                      "header",
+                      "query"
+                    ],
+                    "type": "string"
+                  },
+                  "keyName": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "enum": [
+                      "GET",
+                      "POST"
+                    ],
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "queryParam": {
+                    "type": "string"
+                  },
+                  "resultsPath": {
+                    "type": "string"
+                  },
+                  "snippetField": {
+                    "type": "string"
+                  },
+                  "titleField": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "urlField": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url",
+                  "format"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fixedBy": {
+                      "type": "string"
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "searxng": {
+                      "properties": {
+                        "canSetUp": {
+                          "type": "boolean"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "managed": {
+                          "type": "boolean"
+                        },
+                        "method": {
+                          "type": "string"
+                        },
+                        "running": {
+                          "type": "boolean"
+                        },
+                        "runtime": {
+                          "type": "string"
+                        },
+                        "runtimeReady": {
+                          "type": "boolean"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "step": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "runtime",
+                        "runtimeReady",
+                        "managed",
+                        "running",
+                        "state"
+                      ],
+                      "type": "object"
+                    },
+                    "selected": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "items": {
+                        "properties": {
+                          "custom": {
+                            "properties": {
+                              "format": {
+                                "enum": [
+                                  "searxng",
+                                  "brave",
+                                  "tavily",
+                                  "exa",
+                                  "serper",
+                                  "json"
+                                ],
+                                "type": "string"
+                              },
+                              "keyIn": {
+                                "enum": [
+                                  "header",
+                                  "query",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "keyName": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "enum": [
+                                  "GET",
+                                  "POST",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "queryParam": {
+                                "type": "string"
+                              },
+                              "resultsPath": {
+                                "type": "string"
+                              },
+                              "snippetField": {
+                                "type": "string"
+                              },
+                              "titleField": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "urlField": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "format"
+                            ],
+                            "type": "object"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "keySource": {
+                            "enum": [
+                              "environment",
+                              "saved",
+                              ""
+                            ],
+                            "type": "string"
+                          },
+                          "keyURL": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "keyURL",
+                          "keySource"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "problem",
+                    "searxng"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting state or in-flight request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/search/custom/{service}": {
+      "delete": {
+        "tags": [
+          "search"
+        ],
+        "operationId": "deleteApiV1SearchCustomService",
+        "summary": "Remove a web search service",
+        "description": "Removes the custom service and its saved key, and clears the saved choice when it was selected. Requires admin scope.",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "description": "Custom search service id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fixedBy": {
+                      "type": "string"
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "searxng": {
+                      "properties": {
+                        "canSetUp": {
+                          "type": "boolean"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "managed": {
+                          "type": "boolean"
+                        },
+                        "method": {
+                          "type": "string"
+                        },
+                        "running": {
+                          "type": "boolean"
+                        },
+                        "runtime": {
+                          "type": "string"
+                        },
+                        "runtimeReady": {
+                          "type": "boolean"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "step": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "runtime",
+                        "runtimeReady",
+                        "managed",
+                        "running",
+                        "state"
+                      ],
+                      "type": "object"
+                    },
+                    "selected": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "items": {
+                        "properties": {
+                          "custom": {
+                            "properties": {
+                              "format": {
+                                "enum": [
+                                  "searxng",
+                                  "brave",
+                                  "tavily",
+                                  "exa",
+                                  "serper",
+                                  "json"
+                                ],
+                                "type": "string"
+                              },
+                              "keyIn": {
+                                "enum": [
+                                  "header",
+                                  "query",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "keyName": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "enum": [
+                                  "GET",
+                                  "POST",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "queryParam": {
+                                "type": "string"
+                              },
+                              "resultsPath": {
+                                "type": "string"
+                              },
+                              "snippetField": {
+                                "type": "string"
+                              },
+                              "titleField": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "urlField": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "format"
+                            ],
+                            "type": "object"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "keySource": {
+                            "enum": [
+                              "environment",
+                              "saved",
+                              ""
+                            ],
+                            "type": "string"
+                          },
+                          "keyURL": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "keyURL",
+                          "keySource"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "problem",
+                    "searxng"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "search"
+        ],
+        "operationId": "putApiV1SearchCustomService",
+        "summary": "Change a web search service",
+        "description": "Replaces the fields of a custom service. A change of scheme, host, or port removes its saved key before the new URL is stored. A duplicate address and format is 409. Requires admin scope.",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "description": "Custom search service id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "format": {
+                    "enum": [
+                      "searxng",
+                      "brave",
+                      "tavily",
+                      "exa",
+                      "serper",
+                      "json"
+                    ],
+                    "type": "string"
+                  },
+                  "keyIn": {
+                    "enum": [
+                      "header",
+                      "query"
+                    ],
+                    "type": "string"
+                  },
+                  "keyName": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "enum": [
+                      "GET",
+                      "POST"
+                    ],
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "queryParam": {
+                    "type": "string"
+                  },
+                  "resultsPath": {
+                    "type": "string"
+                  },
+                  "snippetField": {
+                    "type": "string"
+                  },
+                  "titleField": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "urlField": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url",
+                  "format"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fixedBy": {
+                      "type": "string"
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "searxng": {
+                      "properties": {
+                        "canSetUp": {
+                          "type": "boolean"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "managed": {
+                          "type": "boolean"
+                        },
+                        "method": {
+                          "type": "string"
+                        },
+                        "running": {
+                          "type": "boolean"
+                        },
+                        "runtime": {
+                          "type": "string"
+                        },
+                        "runtimeReady": {
+                          "type": "boolean"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "step": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "runtime",
+                        "runtimeReady",
+                        "managed",
+                        "running",
+                        "state"
+                      ],
+                      "type": "object"
+                    },
+                    "selected": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "items": {
+                        "properties": {
+                          "custom": {
+                            "properties": {
+                              "format": {
+                                "enum": [
+                                  "searxng",
+                                  "brave",
+                                  "tavily",
+                                  "exa",
+                                  "serper",
+                                  "json"
+                                ],
+                                "type": "string"
+                              },
+                              "keyIn": {
+                                "enum": [
+                                  "header",
+                                  "query",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "keyName": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "enum": [
+                                  "GET",
+                                  "POST",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "queryParam": {
+                                "type": "string"
+                              },
+                              "resultsPath": {
+                                "type": "string"
+                              },
+                              "snippetField": {
+                                "type": "string"
+                              },
+                              "titleField": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "urlField": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "format"
+                            ],
+                            "type": "object"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "keySource": {
+                            "enum": [
+                              "environment",
+                              "saved",
+                              ""
+                            ],
+                            "type": "string"
+                          },
+                          "keyURL": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "keyURL",
+                          "keySource"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "problem",
+                    "searxng"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting state or in-flight request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16275,6 +17138,63 @@
                     "services": {
                       "items": {
                         "properties": {
+                          "custom": {
+                            "properties": {
+                              "format": {
+                                "enum": [
+                                  "searxng",
+                                  "brave",
+                                  "tavily",
+                                  "exa",
+                                  "serper",
+                                  "json"
+                                ],
+                                "type": "string"
+                              },
+                              "keyIn": {
+                                "enum": [
+                                  "header",
+                                  "query",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "keyName": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "enum": [
+                                  "GET",
+                                  "POST",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "queryParam": {
+                                "type": "string"
+                              },
+                              "resultsPath": {
+                                "type": "string"
+                              },
+                              "snippetField": {
+                                "type": "string"
+                              },
+                              "titleField": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "urlField": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "format"
+                            ],
+                            "type": "object"
+                          },
                           "id": {
                             "type": "string"
                           },
@@ -16288,10 +17208,14 @@
                           },
                           "keyURL": {
                             "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
                           }
                         },
                         "required": [
                           "id",
+                          "name",
                           "keyURL",
                           "keySource"
                         ],
@@ -16378,13 +17302,13 @@
         ],
         "operationId": "putApiV1SearchServicesService",
         "summary": "Select a web search service",
-        "description": "Saves an optional API key for the service, then saves it as the chosen web search service. SearXNG takes no key and needs a saved or environment address. A keyed service needs a saved or environment key. Requires admin scope.",
+        "description": "Saves an optional API key for the service, then saves it as the chosen web search service. SearXNG takes no key and needs a saved or environment address. A keyed service needs a saved or environment key. A custom service may be chosen without a key; a key is accepted only for an https or local address. Requires admin scope.",
         "parameters": [
           {
             "name": "service",
             "in": "path",
             "required": true,
-            "description": "searxng, brave, tavily, exa, or serper",
+            "description": "searxng, brave, tavily, exa, serper, or a custom service id",
             "schema": {
               "type": "string"
             }
@@ -16466,6 +17390,63 @@
                     "services": {
                       "items": {
                         "properties": {
+                          "custom": {
+                            "properties": {
+                              "format": {
+                                "enum": [
+                                  "searxng",
+                                  "brave",
+                                  "tavily",
+                                  "exa",
+                                  "serper",
+                                  "json"
+                                ],
+                                "type": "string"
+                              },
+                              "keyIn": {
+                                "enum": [
+                                  "header",
+                                  "query",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "keyName": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "enum": [
+                                  "GET",
+                                  "POST",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "queryParam": {
+                                "type": "string"
+                              },
+                              "resultsPath": {
+                                "type": "string"
+                              },
+                              "snippetField": {
+                                "type": "string"
+                              },
+                              "titleField": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "urlField": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "format"
+                            ],
+                            "type": "object"
+                          },
                           "id": {
                             "type": "string"
                           },
@@ -16479,10 +17460,14 @@
                           },
                           "keyURL": {
                             "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
                           }
                         },
                         "required": [
                           "id",
+                          "name",
                           "keyURL",
                           "keySource"
                         ],
@@ -16653,6 +17638,63 @@
                     "services": {
                       "items": {
                         "properties": {
+                          "custom": {
+                            "properties": {
+                              "format": {
+                                "enum": [
+                                  "searxng",
+                                  "brave",
+                                  "tavily",
+                                  "exa",
+                                  "serper",
+                                  "json"
+                                ],
+                                "type": "string"
+                              },
+                              "keyIn": {
+                                "enum": [
+                                  "header",
+                                  "query",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "keyName": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "enum": [
+                                  "GET",
+                                  "POST",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "queryParam": {
+                                "type": "string"
+                              },
+                              "resultsPath": {
+                                "type": "string"
+                              },
+                              "snippetField": {
+                                "type": "string"
+                              },
+                              "titleField": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "urlField": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "format"
+                            ],
+                            "type": "object"
+                          },
                           "id": {
                             "type": "string"
                           },
@@ -16666,10 +17708,14 @@
                           },
                           "keyURL": {
                             "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
                           }
                         },
                         "required": [
                           "id",
+                          "name",
                           "keyURL",
                           "keySource"
                         ],
@@ -16818,6 +17864,63 @@
                     "services": {
                       "items": {
                         "properties": {
+                          "custom": {
+                            "properties": {
+                              "format": {
+                                "enum": [
+                                  "searxng",
+                                  "brave",
+                                  "tavily",
+                                  "exa",
+                                  "serper",
+                                  "json"
+                                ],
+                                "type": "string"
+                              },
+                              "keyIn": {
+                                "enum": [
+                                  "header",
+                                  "query",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "keyName": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "enum": [
+                                  "GET",
+                                  "POST",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "queryParam": {
+                                "type": "string"
+                              },
+                              "resultsPath": {
+                                "type": "string"
+                              },
+                              "snippetField": {
+                                "type": "string"
+                              },
+                              "titleField": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "urlField": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "format"
+                            ],
+                            "type": "object"
+                          },
                           "id": {
                             "type": "string"
                           },
@@ -16831,10 +17934,14 @@
                           },
                           "keyURL": {
                             "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
                           }
                         },
                         "required": [
                           "id",
+                          "name",
                           "keyURL",
                           "keySource"
                         ],
@@ -16973,6 +18080,63 @@
                     "services": {
                       "items": {
                         "properties": {
+                          "custom": {
+                            "properties": {
+                              "format": {
+                                "enum": [
+                                  "searxng",
+                                  "brave",
+                                  "tavily",
+                                  "exa",
+                                  "serper",
+                                  "json"
+                                ],
+                                "type": "string"
+                              },
+                              "keyIn": {
+                                "enum": [
+                                  "header",
+                                  "query",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "keyName": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "enum": [
+                                  "GET",
+                                  "POST",
+                                  ""
+                                ],
+                                "type": "string"
+                              },
+                              "queryParam": {
+                                "type": "string"
+                              },
+                              "resultsPath": {
+                                "type": "string"
+                              },
+                              "snippetField": {
+                                "type": "string"
+                              },
+                              "titleField": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "urlField": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "format"
+                            ],
+                            "type": "object"
+                          },
                           "id": {
                             "type": "string"
                           },
@@ -16986,10 +18150,14 @@
                           },
                           "keyURL": {
                             "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
                           }
                         },
                         "required": [
                           "id",
+                          "name",
                           "keyURL",
                           "keySource"
                         ],

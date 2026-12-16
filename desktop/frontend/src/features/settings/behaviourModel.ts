@@ -303,7 +303,27 @@ export function handoverDraftView(value: unknown): HandoverDraftView {
 }
 
 
-export type SearchService = { id: string; keyURL: string; keySource: "saved" | "environment" | "" };
+export type CustomSearch = {
+  url: string;
+  format: "searxng" | "brave" | "tavily" | "exa" | "serper" | "json";
+  method: "GET" | "POST"; queryParam: string; keyIn: "header" | "query"; keyName: string;
+  resultsPath: string; titleField: string; urlField: string; snippetField: string;
+};
+export type CustomSearchInput = CustomSearch & { name: string; apiKey?: string };
+export type SearchService = { id: string; name: string; keyURL: string; keySource: "saved" | "environment" | ""; /** Set for a service the user added. */ custom?: CustomSearch };
+
+const SEARCH_FORMATS = ["searxng", "brave", "tavily", "exa", "serper", "json"] as const;
+function parseCustomSearch(value: unknown): CustomSearch | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const text = (item: unknown, fallback: string) => (typeof item === "string" && item ? item : fallback);
+  return {
+    url: text(raw.url, ""), format: SEARCH_FORMATS.find((item) => item === raw.format) ?? "json",
+    method: raw.method === "POST" ? "POST" : "GET", queryParam: text(raw.queryParam, "q"),
+    keyIn: raw.keyIn === "query" ? "query" : "header", keyName: text(raw.keyName, "Authorization"),
+    resultsPath: text(raw.resultsPath, raw.format === "json" ? "." : "results"), titleField: text(raw.titleField, "title"), urlField: text(raw.urlField, "url"), snippetField: text(raw.snippetField, "snippet"),
+  };
+}
 
 /** Which service web search uses, the ones that take a key, and the SearXNG the server manages. */
 export type SearchSetup = {
@@ -330,7 +350,7 @@ export function parseSearchSetup(value: unknown): SearchSetup {
     services: (Array.isArray(raw.services) ? raw.services : []).flatMap((item) => {
       const service = (item ?? {}) as Record<string, unknown>;
       if (typeof service.id !== "string" || !service.id) return [];
-      return [{ id: service.id, keyURL: text(service.keyURL), keySource: service.keySource === "saved" || service.keySource === "environment" ? service.keySource : "" as const }];
+      return [{ id: service.id, name: text(service.name), custom: parseCustomSearch(service.custom), keyURL: text(service.keyURL), keySource: service.keySource === "saved" || service.keySource === "environment" ? service.keySource : "" as const }];
     }),
     searxng: {
       method: box.method === "container" || box.method === "native" ? box.method : "", canSetUp: box.canSetUp === true,

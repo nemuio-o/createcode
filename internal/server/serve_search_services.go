@@ -72,13 +72,17 @@ func (s *server) putSearchService(w http.ResponseWriter, r *http.Request, id str
 		writeProblem(w, http.StatusBadRequest, "secure connection required", "search keys may be submitted only over local IPC, loopback HTTP, or HTTPS")
 		return
 	}
+	if key != "" && svc.Custom != nil && !config.PlainHTTPAllowed(svc.Custom.URL) {
+		writeProblem(w, http.StatusBadRequest, "https required", "use an https search URL for non-local hosts when saving a key")
+		return
+	}
 	if key != "" {
 		if _, err := config.ReplaceSecretKey(svc.KeyName(), key); err != nil {
 			writeProblem(w, http.StatusInternalServerError, "key not saved", "the API key could not be saved")
 			return
 		}
 	}
-	if search.ServiceKeySource(svc.ID) == "" {
+	if svc.Custom == nil && search.ServiceKeySource(svc.ID) == "" {
 		writeProblem(w, http.StatusConflict, "no API key", "save an API key for this service first")
 		return
 	}
@@ -97,6 +101,11 @@ func (s *server) deleteSearchService(w http.ResponseWriter, r *http.Request, id 
 	}
 	if _, err := config.RemoveSecretKeys(svc.KeyName(), 0); err != nil {
 		writeProblem(w, http.StatusInternalServerError, "key not removed", "the API key could not be removed")
+		return
+	}
+	// A custom service keeps its saved choice while its key is gone.
+	if svc.Custom != nil {
+		s.writeSearchSetup(w, r, http.StatusOK)
 		return
 	}
 	if search.ServiceKeySource(svc.ID) != "environment" {
@@ -125,17 +134,21 @@ func saveSearchChoice(id string) error {
 func (s *server) handleSearchServiceCheck(w http.ResponseWriter, r *http.Request, id string) {
 	svc, ok := search.FindService(id)
 	if !ok {
-		writeProblem(w, http.StatusBadRequest, "unknown search service", "choose brave, tavily, exa, or serper")
+		writeProblem(w, http.StatusBadRequest, "unknown search service", "choose brave, tavily, exa, serper, or a custom service")
 		return
 	}
 	key := search.ServiceKey(svc.ID)
-	if key == "" {
+	if key == "" && svc.Custom == nil {
 		writeJSON(w, http.StatusOK, searchCheckResult{Message: "Save an API key for this service first."})
 		return
 	}
 	provider, err := search.NewService(svc.ID, key)
 	if err != nil {
-		writeJSON(w, http.StatusOK, searchCheckResult{Message: "Save an API key for this service first."})
+		if svc.Custom == nil {
+			writeJSON(w, http.StatusOK, searchCheckResult{Message: "Save an API key for this service first."})
+			return
+		}
+		writeJSON(w, http.StatusOK, searchCheckResult{Message: "Could not use this search service."})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), searchCheckTimeout)
@@ -149,7 +162,8 @@ func (s *server) handleSearchServiceCheck(w http.ResponseWriter, r *http.Request
 		var statusErr *search.HTTPError
 		if errors.As(err, &statusErr) {
 			// Brave answers 422 to a key it does not know; the query is fixed and valid.
-			if svc.ID == "brave" && statusErr.Status == http.StatusUnprocessableEntity {
+			brave := svc.ID == "brave" || (svc.Custom != nil && svc.Custom.Format == "brave")
+			if brave && statusErr.Status == http.StatusUnprocessableEntity {
 				statusErr.Status = http.StatusUnauthorized
 			}
 			switch statusErr.Status {
@@ -160,6 +174,11 @@ func (s *server) handleSearchServiceCheck(w http.ResponseWriter, r *http.Request
 			default:
 				writeJSON(w, http.StatusOK, searchCheckResult{Status: statusErr.Status, Message: fmt.Sprintf("The service returned HTTP %d.", statusErr.Status)})
 			}
+			return
+		}
+		var formatErr *search.FormatError
+		if errors.As(err, &formatErr) {
+			writeJSON(w, http.StatusOK, searchCheckResult{Status: http.StatusOK, Message: "The answer does not have the expected format."})
 			return
 		}
 		writeJSON(w, http.StatusOK, searchCheckResult{Message: "Could not reach the search service."})

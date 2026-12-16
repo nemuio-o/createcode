@@ -4,10 +4,14 @@ import { ChevronRight } from "lucide-react";
 import { json } from "../../api";
 import { useI18n } from "../../i18n";
 import { behaviourChanges, parseSearchSetup, searchCheckView, searxngEnvironmentOverride, searxngUrlIssue } from "./behaviourModel";
-import type { SearchCheckView, SearchService, SearchSetup } from "./behaviourModel";
+import type { CustomSearchInput, SearchCheckView, SearchService, SearchSetup } from "./behaviourModel";
+import { safeProviderHost } from "./modelSettings";
+import { NEW_SEARCH_SERVICE, SearchServiceForm } from "./SearchServiceForm";
 import { useBehaviourSettings } from "./useBehaviourSettings";
 
 const POLL_MS = 2000;
+/** The row that adds a service; "+" cannot be part of a service id. */
+const NEW = "+new";
 const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 const serviceNames: Record<string, string> = { searxng: "SearXNG", exa: "Exa", tavily: "Tavily", brave: "Brave Search", serper: "Serper", deepseek: "DeepSeek" };
 
@@ -88,6 +92,26 @@ export function SearchSettings() {
     }
   }
 
+  /** Adds a service, or changes or deletes one the user added. Resolves to an error, or "". */
+  async function changeCustom(method: "POST" | "PUT" | "DELETE", id = "", input?: CustomSearchInput): Promise<string> {
+    setBusy(true);
+    setServiceError(undefined);
+    try {
+      const raw = await json<unknown>(`/search/custom${id ? `/${encodeURIComponent(id)}` : ""}`, method, input);
+      const next = parseSearchSetup(raw);
+      if (!mounted.current) return "";
+      setSetup(next);
+      const added = (raw as { id?: unknown }).id;
+      if (method === "POST" && typeof added === "string") setOpen(added);
+      if (method === "DELETE") setOpen("");
+      return "";
+    } catch (reason) {
+      return errorText(reason);
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
   async function use(id: string) {
     const problem = await changeService(id, "PUT");
     if (problem && mounted.current) setServiceError({ id, text: problem });
@@ -113,8 +137,10 @@ export function SearchSettings() {
   };
   const consent = (label: string) => <button type="button" className="primary" disabled={busy || !settings.canEdit} onClick={() => void change("POST")}>{label}</button>;
 
+  const nameOf = (id: string) => serviceNames[id] ?? (setup?.services.find((service) => service.id === id)?.name || id);
+
   function row(id: string, detail: string, state: { text: string; tone?: "warn" | "error" }, ready: boolean, body: ReactNode) {
-    const name = serviceNames[id] ?? id;
+    const name = nameOf(id);
     const expanded = open === id;
     const bodyID = `search-service-${id}`;
     const action = ready
@@ -203,15 +229,81 @@ export function SearchSettings() {
         : t("The tools configuration decides the service, so it cannot be changed here.", "ツール設定ファイルで決まっているため、ここでは変えられません。")}</p>}
       {!inUse && !setup.problem && !working && <p className="pv-note">{t("Web search is off. Turn on SearXNG, or choose another service.", "ウェブ検索はまだ使えません。標準の SearXNG を使い始めるか、ほかのサービスを選んでください。")}</p>}
       <ul className="pv-list">
-        {inUse && !listed.includes(inUse) && <li className="pv-row"><div className="pv-head"><span className="pv-name search-other">{serviceNames[inUse] ?? inUse}</span><span className="pv-in-use">{t("In use", "使用中")}</span></div></li>}
+        {inUse && !listed.includes(inUse) && <li className="pv-row"><div className="pv-head"><span className="pv-name search-other">{nameOf(inUse)}</span><span className="pv-in-use">{t("In use", "使用中")}</span></div></li>}
         {row("searxng", searxngDetail, searxngState(), searxngReady && !working && !stopped, searxngBody())}
-        {setup.services.map((service) => row(service.id,
+        {setup.services.map((service) => service.custom ? row(service.id,
+          `${safeProviderHost(service.custom.url)}${service.keySource ? t(" · Key saved", "・キー保存済み") : ""}`, { text: "" }, true,
+          <CustomService service={service} inUse={service.id === inUse} busy={busy} canEdit={settings.canEdit} changeKey={(method, key) => changeService(service.id, method, key)} change={(method, input) => changeCustom(method, service.id, input)} />) : row(service.id,
           service.keySource === "environment" ? t("Key set on the server", "サーバー側でキー設定済み") : service.keySource === "saved" ? t("Key saved", "キー保存済み") : t("Needs an API key", "APIキーが必要"),
           { text: "" }, !!service.keySource,
           <KeyedService service={service} inUse={service.id === inUse} busy={busy} canEdit={settings.canEdit} canChange={canChange} change={(method, key) => changeService(service.id, method, key)} />))}
+        {settings.canEdit && <li className="pv-row" data-service="new">
+          <div className="pv-head">
+            <button type="button" className="pv-toggle" aria-expanded={open === NEW} aria-controls={open === NEW ? "search-service-new" : undefined} onClick={() => setOpen(open === NEW ? "" : NEW)}>
+              <ChevronRight className="settings-fold-chevron" size={14} aria-hidden="true" />
+              <span className="pv-text"><span className="pv-name">{t("Not in the list", "一覧にないサービス")}<small>{t("Connect any search service with its API URL", "APIのURLを入力して、好きな検索サービスをつなぐ")}</small></span></span>
+            </button>
+            {open !== NEW && <button type="button" className="secondary" aria-label={t("Add a service", "サービスを追加")} onClick={() => setOpen(NEW)}>{t("Add", "追加")}</button>}
+          </div>
+          {open === NEW && <div className="pv-body" id="search-service-new">
+            <SearchServiceForm initial={NEW_SEARCH_SERVICE} busy={busy} onCancel={() => setOpen("")} onSave={(input) => changeCustom("POST", "", input)} />
+          </div>}
+        </li>}
       </ul>
     </>}
   </section>;
+}
+
+/** A service the user added: try it, change its key or its settings, or delete it. */
+function CustomService({ service, inUse, busy, canEdit, changeKey, change }: {
+  service: SearchService;
+  inUse: boolean;
+  busy: boolean;
+  canEdit: boolean;
+  changeKey: (method: "PUT" | "DELETE", key?: string) => Promise<string>;
+  change: (method: "PUT" | "DELETE", input?: CustomSearchInput) => Promise<string>;
+}) {
+  const { t } = useI18n();
+  const [mode, setMode] = useState<"view" | "key" | "edit" | "delete">("view");
+  const [key, setKey] = useState("");
+  const [error, setError] = useState("");
+  const [check, setCheck] = useState<SearchCheckView | "checking">();
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const go = (next: typeof mode) => { setError(""); setKey(""); setCheck(undefined); setMode(next); };
+  const settle = (problem: string) => { if (!alive.current) return; if (problem) setError(problem); else go("view"); };
+  if (!canEdit || !service.custom) return <p className="pv-note" role="status">{t("Admin access is required to change search services.", "検索サービスを変えるには管理者権限が必要です。")}</p>;
+
+  if (mode === "edit") return <SearchServiceForm editing hasKey={!!service.keySource} initial={{ name: service.name, ...service.custom }} busy={busy} onCancel={() => go("view")}
+    onSave={async (input) => { const problem = await change("PUT", input); if (!problem) settle(""); return problem; }} />;
+  if (mode === "key") return <form className="pv-form" onSubmit={(event) => { event.preventDefault(); if (key.trim() && !busy) { const value = key.trim(); setKey(""); void changeKey("PUT", value).then(settle); } }}>
+    <label className="pv-field">{t("API key", "APIキー")}
+      <input ref={(node) => { if (node && !node.dataset.seen) { node.dataset.seen = "true"; node.focus(); } }} type="password" aria-label={t(`${service.name} API key`, `${service.name} の APIキー`)} autoComplete="new-password" spellCheck={false} value={key} disabled={busy} placeholder={t("Paste the key", "キーを貼り付け")} onChange={(event) => setKey(event.currentTarget.value)} />
+    </label>
+    <div className="pv-actions">
+      <button type="submit" className="primary" disabled={busy || !key.trim()}>{busy ? t("Saving…", "保存中…") : t("Save and use", "保存して使う")}</button>
+      <button type="button" className="secondary" disabled={busy} onClick={() => go("view")}>{t("Cancel", "キャンセル")}</button>
+      {service.keySource && <button type="button" className="text-button pv-remove" disabled={busy} onClick={() => void changeKey("DELETE").then(settle)}>{t("Remove key", "キーを外す")}</button>}
+    </div>
+    {error && <p className="pv-result" role="alert">{error}</p>}
+  </form>;
+  return <>
+    <div className="pv-actions">
+      <button type="button" className="secondary" disabled={busy || check === "checking"} onClick={() => { setCheck("checking"); void checkSearch({ service: service.id }).then((result) => { if (alive.current) setCheck(result); }); }}>{check === "checking" ? t("Checking…", "確認中…") : t("Check", "確認")}</button>
+      <button type="button" className="secondary" disabled={busy} onClick={() => go("key")}>{service.keySource ? t("Replace key", "キーを変える") : t("Add a key", "キーを追加")}</button>
+      <button type="button" className="secondary" disabled={busy} onClick={() => go("edit")}>{t("Edit", "編集")}</button>
+      {mode !== "delete" && <button type="button" className="text-button pv-remove" disabled={busy} onClick={() => go("delete")}>{t("Delete service", "サービスを削除")}</button>}
+    </div>
+    {mode === "delete" && <div className="pv-confirm" role="group" aria-label={t(`Delete ${service.name}`, `${service.name} を削除`)}>
+      <p>{inUse ? t("Its settings and key are deleted from this server, and searches stop using it.", "設定とキーをこのサーバーから削除し、このサービスでの検索を止めます。") : t("Its settings and key are deleted from this server.", "設定とキーをこのサーバーから削除します。")}</p>
+      <div className="pv-actions">
+        <button type="button" className="danger" disabled={busy} onClick={() => void change("DELETE").then(settle)}>{t("Delete", "削除する")}</button>
+        <button ref={(node) => node?.focus()} type="button" className="secondary" disabled={busy} onClick={() => go("view")}>{t("Cancel", "キャンセル")}</button>
+      </div>
+    </div>}
+    {error && <p className="pv-result" role="alert">{error}</p>}
+    <CheckLine check={check} service={service.name} noKey={!service.keySource} />
+  </>;
 }
 
 /** One service reached with an API key: save it, try it, replace it, or remove it. */
@@ -293,13 +385,14 @@ async function checkSearch(target: { url: string } | { service: string }): Promi
   }
 }
 
-function CheckLine({ check, service = "" }: { check?: SearchCheckView | "checking"; /** Name of a service reached with a key. */ service?: string }) {
+function CheckLine({ check, service = "", noKey = false }: { check?: SearchCheckView | "checking"; /** Name of a service reached with a key. */ service?: string; noKey?: boolean }) {
   const { t } = useI18n();
   if (!check || check === "checking") return null;
   if (check.ok) return <p className="pv-result" role="status">{t(`Connected. Results from a test search: ${check.count}.`, `接続できました。試しの検索で ${check.count} 件見つかりました。`)}</p>;
   if (service) return <p className="pv-result" role="alert">{check.status === 401 || check.status === 403
-    ? t(`${service} rejected the API key.`, `${service} に APIキーが拒否されました。`)
+    ? noKey ? t(`${service} needs an API key.`, `${service} には APIキーが必要です。`) : t(`${service} rejected the API key.`, `${service} が APIキーを拒否しました。`)
     : check.status === 429 ? t(`${service} says its limit is reached. Try again later or check your plan.`, `${service} の利用上限に達しています。時間をおくか、契約内容を確認してください。`)
+      : check.status === 200 ? t("It answered, but not in the expected format. Check the API format and the field names.", "応答はありましたが、形式が合いません。APIの形式と項目名を確認してください。")
       : check.status ? t(`${service} returned HTTP ${check.status}.`, `${service} がエラーを返しました（HTTP ${check.status}）。`)
         : t(`Could not reach ${service}.`, `${service} に接続できませんでした。`)}</p>;
   return <p className="pv-result" role="alert">{check.message || t("The test search failed.", "試しの検索に失敗しました。")}</p>;

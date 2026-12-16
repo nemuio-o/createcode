@@ -67,6 +67,10 @@ func writeSearchSetupProblem(w http.ResponseWriter, err error) {
 }
 
 func (s *server) writeSearchSetup(w http.ResponseWriter, r *http.Request, code int) {
+	writeJSON(w, code, s.searchSetupData(r))
+}
+
+func (s *server) searchSetupData(r *http.Request) map[string]any {
 	name, problem := "", ""
 	fixedBy := ""
 	if strings.TrimSpace(os.Getenv("CREATECODE_SEARCH_PROVIDER")) != "" {
@@ -102,22 +106,55 @@ func (s *server) writeSearchSetup(w http.ResponseWriter, r *http.Request, code i
 			selected = "searxng"
 		}
 	}
-	services := make([]map[string]any, 0, len(search.Services()))
-	for _, svc := range search.Services() {
-		services = append(services, map[string]any{
-			"id":        svc.ID,
-			"keyURL":    svc.KeyURL,
-			"keySource": search.ServiceKeySource(svc.ID),
-		})
+	// Clients match a custom service by its id, not its display name.
+	if svc, ok := search.FindService(selected); ok && svc.Custom != nil && strings.EqualFold(name, svc.Name) {
+		name = svc.ID
 	}
-	writeJSON(w, code, map[string]any{
+	services := make([]map[string]any, 0, len(search.Services())+len(config.CustomSearches()))
+	for _, svc := range search.Services() {
+		services = append(services, searchServiceEntry(svc))
+	}
+	for _, custom := range config.CustomSearches() {
+		entry := custom
+		services = append(services, searchServiceEntry(search.Service{ID: entry.ID, Name: entry.Name, Custom: &entry}))
+	}
+	return map[string]any{
 		"provider": name,
 		"problem":  problem,
 		"selected": selected,
 		"fixedBy":  fixedBy,
 		"services": services,
 		"searxng":  s.searxng.Status(r.Context()),
-	})
+	}
+}
+
+func searchServiceEntry(svc search.Service) map[string]any {
+	name := svc.Name
+	if name == "" {
+		name = svc.ID
+	}
+	entry := map[string]any{
+		"id":        svc.ID,
+		"name":      name,
+		"keyURL":    svc.KeyURL,
+		"keySource": search.ServiceKeySource(svc.ID),
+	}
+	if svc.Custom != nil {
+		c := svc.Custom
+		entry["custom"] = map[string]any{
+			"url":          c.URL,
+			"format":       c.Format,
+			"method":       c.Method,
+			"queryParam":   c.QueryParam,
+			"keyIn":        c.KeyIn,
+			"keyName":      c.KeyName,
+			"resultsPath":  c.ResultsPath,
+			"titleField":   c.TitleField,
+			"urlField":     c.URLField,
+			"snippetField": c.SnippetField,
+		}
+	}
+	return entry
 }
 
 // startSearch restarts the native SearXNG instance when the saved address

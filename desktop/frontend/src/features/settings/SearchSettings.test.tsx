@@ -12,7 +12,7 @@ type Call = { method: string; path: string; body?: string; headers?: Record<stri
 type Box = Partial<{ method: string; canSetUp: boolean; runtime: string; runtimeReady: boolean; managed: boolean; running: boolean; state: string; step: string; error: string }>;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
-const keyed = (saved: string[] = []) => ["brave", "tavily", "exa", "serper"].map((id) => ({ id, keyURL: `https://${id}.example/keys`, keySource: saved.includes(id) ? "saved" : "" }));
+const keyed = (saved: string[] = []) => ["brave", "tavily", "exa", "serper"].map((id) => ({ id, name: id, keyURL: `https://${id}.example/keys`, keySource: saved.includes(id) ? "saved" : "" }));
 const status = (provider: string, box: Box = {}, rest: Record<string, unknown> = {}) => ({ provider, selected: provider, fixedBy: "", services: keyed(), ...rest, problem: "", searxng: { method: "container", canSetUp: true, runtime: "docker", runtimeReady: true, managed: false, running: false, state: "idle", ...box } });
 
 async function open(options: { setup: (call: Call) => unknown; searxngURL?: string; sources?: Record<string, string>; check?: Record<string, unknown> }) {
@@ -24,7 +24,7 @@ async function open(options: { setup: (call: Call) => unknown; searxngURL?: stri
     calls.push(call);
     let body: unknown;
     if (call.path === "/api/v1/search/setup") body = options.setup(call);
-    else if (call.path.startsWith("/api/v1/search/services/")) body = options.setup(call);
+    else if (call.path.startsWith("/api/v1/search/services/") || call.path.startsWith("/api/v1/search/custom")) body = options.setup(call);
     else if (call.path === "/api/v1/search/check") body = options.check ?? { ok: true, status: 200, results: 3, message: "", url: "" };
     else if (call.path === "/api/v1/settings") {
       if (call.method === "PUT") searxngURL = (JSON.parse(String(call.body)) as { searxngURL: string | null }).searxngURL ?? "";
@@ -125,6 +125,46 @@ test("a service with a key is saved, chosen, and tried once", async () => {
     assert.deepEqual(JSON.parse(String(view.sent("POST", "/search/check")[0].body)), { service: "brave" });
     assert.match(view.container.querySelector('[data-service="brave"]')!.textContent || "", /Key saved.*In use.*Results from a test search: 3/);
     assert.equal(view.container.querySelector('input[type="password"]'), null);
+  } finally { view.close(); }
+});
+
+test("any other service is added by its API URL, then edited and deleted", async () => {
+  const custom = { url: "https://find.example/v2/search", format: "json", method: "GET", queryParam: "q", keyIn: "header", keyName: "Authorization", resultsPath: "data.items", titleField: "title", urlField: "url", snippetField: "snippet" };
+  let there = false;
+  const view = await open({ setup: (call) => {
+    if (call.method === "POST") there = true;
+    if (call.method === "DELETE") there = false;
+    return { id: "custom-find", ...(there ? status("custom-find", {}, { services: [...keyed(), { id: "custom-find", name: "Find", keyURL: "", keySource: "saved", custom }] }) : status("")) };
+  } });
+  const set = (label: string, value: string) => act(async () => {
+    const input = [...view.container.querySelectorAll<HTMLInputElement>("label.pv-field")].find((item) => item.querySelector("[aria-label]")?.getAttribute("aria-label") === label || item.textContent === label)!.querySelector("input")!;
+    const key = Object.keys(input).find((name) => name.startsWith("__reactProps$"))!;
+    (input as unknown as Record<string, { onChange: (event: never) => void }>)[key].onChange({ currentTarget: { value } } as never);
+  });
+  const row = () => view.container.querySelector<HTMLElement>('[data-service="custom-find"]')!;
+  try {
+    await view.click("Add a service");
+    await set("Service name", "Find");
+    await set("Service API URL", custom.url);
+    await set("List of results", "data.items");
+    await set("Service API key", "sample-key");
+    await view.click("Save and use");
+    assert.deepEqual(JSON.parse(String(view.sent("POST", "/search/custom")[0].body)), { name: "Find", ...custom, apiKey: "sample-key" });
+    assert.match(view.container.textContent || "", /Brave Search/, "known services keep their own spelling");
+    assert.match(row().textContent || "", /Find.*find\.example.*Key saved.*In use/);
+    assert.equal(view.container.querySelector('input[type="password"]'), null, "the form closes and the new service is open");
+
+    await view.click("Edit");
+    await set("Service API URL", "https://other.example/search");
+    assert.match(row().textContent || "", /belongs to the old URL and will be removed/);
+    await view.click("Save");
+    assert.deepEqual(JSON.parse(String(view.sent("PUT", "/search/custom/custom-find")[0].body)), { name: "Find", ...custom, url: "https://other.example/search" });
+
+    await view.click("Delete service");
+    assert.equal(view.sent("DELETE", "/search/custom/custom-find").length, 0);
+    await view.click("Delete");
+    assert.equal(view.sent("DELETE", "/search/custom/custom-find").length, 1);
+    assert.equal(row(), null);
   } finally { view.close(); }
 });
 

@@ -145,6 +145,10 @@
 .search-settings .pv-body .pv-advanced,
 .search-settings .pv-body .pv-confirm { margin-top: 0; }
 .search-settings .search-consent { margin: 0; padding-inline-start: var(--cc-space-16); }
+/* The names one JSON API uses: two per row where they fit. */
+.search-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--cc-gap-stack); margin: 0; padding: var(--cc-pad-card); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); }
+.search-fields legend { float: left; grid-column: 1 / -1; padding: 0; font-size: var(--cc-type-md); font-weight: var(--cc-weight-strong); }
+.search-fields > .pv-note { grid-column: 1 / -1; }
 .search-settings details .pv-form { margin-top: var(--cc-gap-stack); }
 :where(:root[data-narrow]) .search-settings .primary,
 :where(:root[data-narrow]) .search-settings .secondary,

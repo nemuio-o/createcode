@@ -1061,8 +1061,13 @@ func operations() map[string]opDetail {
 		return object(map[string]any{
 			"provider": str(), "problem": str(), "selected": str(), "fixedBy": str(),
 			"services": array(object(map[string]any{
-				"id": str(), "keyURL": str(), "keySource": strEnum("environment", "saved", ""),
-			}, "id", "keyURL", "keySource")),
+				"id": str(), "name": str(), "keyURL": str(), "keySource": strEnum("environment", "saved", ""),
+				"custom": object(map[string]any{
+					"url": str(), "format": strEnum("searxng", "brave", "tavily", "exa", "serper", "json"),
+					"method": strEnum("GET", "POST", ""), "queryParam": str(), "keyIn": strEnum("header", "query", ""),
+					"keyName": str(), "resultsPath": str(), "titleField": str(), "urlField": str(), "snippetField": str(),
+				}, "url", "format"),
+			}, "id", "name", "keyURL", "keySource")),
 			"searxng": object(map[string]any{
 				"runtime": str(), "runtimeReady": boolean(), "method": str(), "canSetUp": boolean(), "managed": boolean(), "running": boolean(),
 				"state": str(), "step": str(), "error": str(),
@@ -1746,7 +1751,7 @@ func operations() map[string]opDetail {
 			summary:     "Check a web search service",
 			description: "With url, requests <url>/search?q=createcode&format=json for SearXNG with an 8s timeout through the shared network guard. An empty url checks SEARXNG_URL, then the searxngURL setting. With service, runs one search for createcode (limit 3) against that service's key. Returns HTTP 200 with ok=false and a message when the service is misconfigured or unreachable. url and service together are 400. Requires admin scope.",
 			body: &requestBody{Content: map[string]mediaType{
-				"application/json": {Schema: object(map[string]any{"url": str(), "service": strEnum("brave", "tavily", "exa", "serper")})},
+				"application/json": {Schema: object(map[string]any{"url": str(), "service": str()})},
 			}},
 			successContent: map[string]map[string]any{"application/json": object(map[string]any{
 				"ok": boolean(), "status": integer(), "results": integer(), "message": str(), "url": str(),
@@ -1754,27 +1759,27 @@ func operations() map[string]opDetail {
 			extras: []string{"400", "403"},
 		},
 		"GET /api/v1/search/setup": {
-			summary:     "Web search status",
-			description: "Names the service the websearch tool uses now (empty when none), the saved selected service, whether the environment or tools configuration fixes the provider, the available keyed services, and the state of the SearXNG CreateCode manages. searxng.method says how it runs or would run: container (Docker or Podman) or native (a child process of this server); canSetUp is false when neither is possible here. Changes nothing.",
+			summary:        "Web search status",
+			description:    "Names the service the websearch tool uses now (empty when none), the saved selected service, whether the environment or tools configuration fixes the provider, the available keyed services, and the state of the SearXNG CreateCode manages. searxng.method says how it runs or would run: container (Docker or Podman) or native (a child process of this server); canSetUp is false when neither is possible here. Changes nothing.",
 			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
 		},
 		"POST /api/v1/search/setup": {
-			summary:     "Set up web search",
-			description: "Downloads SearXNG and starts it on a loopback port, in Docker or Podman when one is running and otherwise as a child process of this server with its own Python, runs one test search, and saves its address. Returns before the download finishes; poll GET until searxng.state is no longer working. Requires admin scope.",
+			summary:        "Set up web search",
+			description:    "Downloads SearXNG and starts it on a loopback port, in Docker or Podman when one is running and otherwise as a child process of this server with its own Python, runs one test search, and saves its address. Returns before the download finishes; poll GET until searxng.state is no longer working. Requires admin scope.",
 			successCode:    "202",
 			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
 			extras:         []string{"403", "409"},
 		},
 		"DELETE /api/v1/search/setup": {
-			summary:     "Remove the managed web search",
-			description: "Removes the SearXNG CreateCode set up (its container, or its folder and process) and clears the saved address if it points there. Requires admin scope.",
+			summary:        "Remove the managed web search",
+			description:    "Removes the SearXNG CreateCode set up (its container, or its folder and process) and clears the saved address if it points there. Requires admin scope.",
 			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
 			extras:         []string{"403", "409"},
 		},
 		"PUT /api/v1/search/services/{service}": {
 			summary:     "Select a web search service",
-			description: "Saves an optional API key for the service, then saves it as the chosen web search service. SearXNG takes no key and needs a saved or environment address. A keyed service needs a saved or environment key. Requires admin scope.",
-			params: []parameter{{Name: "service", In: "path", Required: true, Description: "searxng, brave, tavily, exa, or serper", Schema: str()}},
+			description: "Saves an optional API key for the service, then saves it as the chosen web search service. SearXNG takes no key and needs a saved or environment address. A keyed service needs a saved or environment key. A custom service may be chosen without a key; a key is accepted only for an https or local address. Requires admin scope.",
+			params:      []parameter{{Name: "service", In: "path", Required: true, Description: "searxng, brave, tavily, exa, serper, or a custom service id", Schema: str()}},
 			body: &requestBody{Content: map[string]mediaType{
 				"application/json": {Schema: object(map[string]any{"apiKey": str()})},
 			}},
@@ -1782,9 +1787,40 @@ func operations() map[string]opDetail {
 			extras:         []string{"400", "403", "404", "409"},
 		},
 		"DELETE /api/v1/search/services/{service}": {
-			summary:     "Remove a search service key",
-			description: "Removes the saved API key for a keyed service and clears the saved choice when it was selected and no environment key remains. Requires admin scope.",
-			params:      []parameter{{Name: "service", In: "path", Required: true, Description: "brave, tavily, exa, or serper", Schema: str()}},
+			summary:        "Remove a search service key",
+			description:    "Removes the saved API key for a keyed service and clears the saved choice when it was selected and no environment key remains. Requires admin scope.",
+			params:         []parameter{{Name: "service", In: "path", Required: true, Description: "brave, tavily, exa, or serper", Schema: str()}},
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"403", "404"},
+		},
+		"POST /api/v1/search/custom": {
+			summary:     "Add a web search service",
+			description: "Defines a service by URL: compatible with brave, tavily, exa, or serper, a SearXNG instance, or any JSON search API. Creates an id from the name, saves the optional key, and selects the service in one settings update. A duplicate address and format is 409. A key over plain http to a remote host is 400 and nothing is saved. Requires admin scope.",
+			body: &requestBody{Required: true, Content: map[string]mediaType{"application/json": {Schema: object(map[string]any{
+				"name": str(), "url": str(), "format": strEnum("searxng", "brave", "tavily", "exa", "serper", "json"),
+				"method": strEnum("GET", "POST"), "queryParam": str(), "keyIn": strEnum("header", "query"), "keyName": str(),
+				"resultsPath": str(), "titleField": str(), "urlField": str(), "snippetField": str(), "apiKey": str(),
+			}, "name", "url", "format")}}},
+			successCode:    "201",
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"400", "403", "409"},
+		},
+		"PUT /api/v1/search/custom/{service}": {
+			summary:     "Change a web search service",
+			description: "Replaces the fields of a custom service. A change of scheme, host, or port removes its saved key before the new URL is stored. A duplicate address and format is 409. Requires admin scope.",
+			params:      []parameter{{Name: "service", In: "path", Required: true, Description: "Custom search service id", Schema: str()}},
+			body: &requestBody{Required: true, Content: map[string]mediaType{"application/json": {Schema: object(map[string]any{
+				"name": str(), "url": str(), "format": strEnum("searxng", "brave", "tavily", "exa", "serper", "json"),
+				"method": strEnum("GET", "POST"), "queryParam": str(), "keyIn": strEnum("header", "query"), "keyName": str(),
+				"resultsPath": str(), "titleField": str(), "urlField": str(), "snippetField": str(),
+			}, "name", "url", "format")}}},
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"400", "403", "404", "409"},
+		},
+		"DELETE /api/v1/search/custom/{service}": {
+			summary:        "Remove a web search service",
+			description:    "Removes the custom service and its saved key, and clears the saved choice when it was selected. Requires admin scope.",
+			params:         []parameter{{Name: "service", In: "path", Required: true, Description: "Custom search service id", Schema: str()}},
 			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
 			extras:         []string{"403", "404"},
 		},

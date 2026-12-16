@@ -66,6 +66,8 @@ func (s *server) registerLifecycleRoutes(mux *apiroutes.Mux) {
 	mux.HandleFunc("/api/v1/search/check", s.handleSearchCheck)
 	mux.HandleFunc("/api/v1/search/setup", s.handleSearchSetup)
 	mux.HandleFunc("/api/v1/search/services/{service}", s.handleSearchService)
+	mux.HandleFunc("/api/v1/search/custom", s.handleSearchCustomCreate)
+	mux.HandleFunc("/api/v1/search/custom/{service}", s.handleSearchCustomItem)
 	mux.HandleFunc("/api/v1/sessions/search", s.handleSessionsSearch)
 	mux.HandleFunc("/api/v1/setup", s.handleSetup)
 	mux.HandleFunc("/api/v1/devserver", s.handleDevserver)

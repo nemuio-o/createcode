@@ -215,6 +215,8 @@ var definitions = []definition{
 	{"/api/v1/search/check", []string{"POST"}, false},
 	{"/api/v1/search/setup", []string{"GET", "POST", "DELETE"}, false},
 	{"/api/v1/search/services/{service}", []string{"PUT", "DELETE"}, false},
+	{"/api/v1/search/custom", []string{"POST"}, false},
+	{"/api/v1/search/custom/{service}", []string{"PUT", "DELETE"}, false},
 	{"/api/v1/sessions/search", []string{"GET"}, false},
 	{"/api/v1/setup", []string{"GET"}, false},
 	{"/api/v1/devserver", []string{"GET"}, false},

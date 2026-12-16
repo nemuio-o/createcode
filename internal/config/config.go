@@ -34,6 +34,7 @@ var (
 		"budget.steps":          true,
 		"serve.max_concurrency": true,
 		"providers.custom":      true,
+		"search.custom":         true,
 
 		"desktop.control":      true,
 		"desktop.allowed_apps": true,

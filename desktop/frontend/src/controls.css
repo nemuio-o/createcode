@@ -1,0 +1,89 @@
+/*
+ * Choice controls drawn by the app, not by the operating system: lists (select), check boxes and radio buttons.
+ * One look everywhere. `:root:root` puts these above the per-screen rules, which only decide width and place.
+ */
+:root { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+:root:root select:not(.composer-mode-select) {
+  appearance: none;
+  min-height: var(--cc-control-h-md);
+  padding: var(--cc-space-4) calc(var(--cc-space-24) + var(--cc-space-4)) var(--cc-space-4) var(--cc-space-12);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background-color: var(--cc-surface);
+  /* The arrow: two halves of a small triangle, so it takes the theme's colour. */
+  background-image: linear-gradient(45deg, transparent 50%, var(--cc-muted) 50%), linear-gradient(-45deg, transparent 50%, var(--cc-muted) 50%);
+  background-position: right 15px center, right 11px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  color: var(--cc-text);
+  font-size: var(--cc-type-md);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+:root:root select:not(.composer-mode-select):hover:not(:disabled) { border-color: var(--cc-border-control); background-color: var(--cc-hover); }
+:root:root select:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* The open list. Engines without this keep their own list, with the same field above it. */
+@supports (appearance: base-select) {
+  :root:root select:not(.composer-mode-select), :root:root .composer-mode-select { appearance: base-select; display: inline-flex; align-items: center; }
+  :root:root select::picker(select) {
+    appearance: base-select;
+    max-height: 20rem;
+    margin-block: var(--cc-space-4);
+    padding: var(--cc-space-4);
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-lg);
+    background: var(--cc-elevated);
+    box-shadow: 0 8px 24px var(--cc-shadow);
+    color: var(--cc-text);
+  }
+  :root:root select::picker-icon { display: none; }
+  :root:root select option {
+    display: flex;
+    align-items: center;
+    gap: var(--cc-space-8);
+    min-height: var(--cc-row-h);
+    padding: var(--cc-space-4) var(--cc-space-12) var(--cc-space-4) var(--cc-space-8);
+    border-radius: var(--cc-radius-md);
+    background: transparent;
+    color: var(--cc-text);
+    font-size: var(--cc-type-md);
+    font-weight: var(--cc-weight-regular);
+    cursor: pointer;
+  }
+  :root:root select option:hover, :root:root select option:focus-visible { outline: none; background: var(--cc-hover); }
+  :root:root select option:checked { font-weight: var(--cc-weight-medium); }
+  :root:root select option:disabled { color: var(--cc-muted); cursor: not-allowed; }
+  :root:root select option::checkmark { color: var(--cc-text); }
+}
+
+:root:root input:is([type="checkbox"], [type="radio"]) {
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--cc-border-control);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface);
+  cursor: pointer;
+}
+:root:root input[type="radio"] { border-radius: 50%; }
+:root:root input:is([type="checkbox"], [type="radio"]):hover:not(:disabled) { border-color: var(--cc-muted); }
+:root:root input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate) { border-color: var(--cc-accent); background: var(--cc-accent); }
+:root:root input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate)::before { content: ""; box-sizing: border-box; }
+:root:root input[type="checkbox"]:checked::before { width: 5px; height: 9px; border: solid var(--cc-on-accent); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+:root:root input[type="checkbox"]:indeterminate::before { width: 8px; height: 2px; border: 0; background: var(--cc-on-accent); transform: none; }
+:root:root input[type="radio"]:checked::before { width: 6px; height: 6px; border-radius: 50%; background: var(--cc-on-accent); }
+:root:root input:is([type="checkbox"], [type="radio"]):disabled { opacity: 0.45; cursor: not-allowed; }
+@media (forced-colors: active) {
+  :root:root input:is([type="checkbox"], [type="radio"]) { appearance: auto; }
+}

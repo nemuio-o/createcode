@@ -30,6 +30,17 @@ export type TodoState = {
 
 export type NoteState = { text: string; readFailed: boolean; saveFailed: boolean };
 
+/** Stands in for a server in the widget gallery: its to-dos and note are examples and are never saved. */
+export const SAMPLE_SERVER = "sample:gallery";
+
+function sampleTodos(now: number): Todo[] {
+  const ja = document.documentElement.lang === "ja";
+  const today = new Date(now);
+  const due = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  return (ja ? ["レビューに返事をする", "リリースノートを書く", "夜間テストを確かめる", "手順書を直す"] : ["Reply to the review", "Write the release notes", "Check the nightly tests", "Fix the setup guide"])
+    .map((label, index) => ({ id: `sample-${index}`, label, done: index >= 2, due }));
+}
+
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -78,6 +89,7 @@ const writeTodos = (key: string, todos: readonly Todo[]) => localStorage.setItem
  * v1 values are never changed or deleted.
  */
 export function loadTodos(serverURL: string): TodoState {
+  if (serverURL === SAMPLE_SERVER) return { todos: sampleTodos(Date.now()), readFailed: false, saveFailed: false, migrationSkipped: false };
   const key = homeTodosKey(serverURL);
   let raw: string | null;
   try { raw = localStorage.getItem(key); } catch { return { todos: [], readFailed: true, saveFailed: false, migrationSkipped: false }; }
@@ -94,6 +106,7 @@ export function loadTodos(serverURL: string): TodoState {
 }
 
 export function loadNote(serverURL: string): NoteState {
+  if (serverURL === SAMPLE_SERVER) return { text: document.documentElement.lang === "ja" ? "公開前に確かめること\n・スマホの表示\n・エラーの文言" : "Before release\nCheck the phone layout\nCheck the error text", readFailed: false, saveFailed: false };
   try { return { text: localStorage.getItem(homeNoteKey(serverURL)) ?? "", readFailed: false, saveFailed: false }; }
   catch { return { text: "", readFailed: true, saveFailed: false }; }
 }

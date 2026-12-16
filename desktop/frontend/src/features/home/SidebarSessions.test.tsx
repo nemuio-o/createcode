@@ -77,7 +77,7 @@ function renderSidebar(overrides: Partial<Parameters<typeof SidebarSessions>[0]>
   const root = createRoot(container);
   const props = {
     sessions: [], projects: [], associations: {}, runs: [], notices: [], approvals: [], activeSessionID: "",
-    onOpenSession: () => {}, onOpenProject: () => {}, onPin: () => {},
+    onOpenSession: () => {}, onOpenProject: () => {}, onPin: () => {}, onTrash: () => {},
     ...overrides,
   };
   act(() => root.render(createElement(SidebarSessions, props)));
@@ -98,4 +98,21 @@ test("the sidebar renders the shared status icon with an accessible name", () =>
   } finally {
     view.cleanup();
   }
+});
+
+test("each thread has a trash button beside its pin; a running thread cannot be moved", () => {
+  const moved: string[] = [];
+  const view = renderSidebar({
+    sessions: [sidebarSession("idle", "/work"), sidebarSession("busy", "/work")],
+    projects: [{ path: "/work", name: "Work", sessions: 2 }],
+    runs: [runFor("r", "busy", "running", 1)],
+    onTrash: (session) => { moved.push(session.id); },
+  });
+  try {
+    const button = (id: string) => view.container.querySelector<HTMLButtonElement>(`[aria-label="Move ${id} to the trash"]`)!;
+    assert.ok(button("idle").previousElementSibling?.classList.contains("session-pin"));
+    act(() => { button("busy").click(); button("idle").click(); });
+    assert.equal(button("busy").disabled, true);
+    assert.deepEqual(moved, ["idle"]);
+  } finally { view.cleanup(); }
 });

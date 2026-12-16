@@ -245,7 +245,7 @@ function silenceView({ cells, data, actions, t }: WidgetCtx): WidgetView {
         <span className="nh-row-main"><small>{threadName(data, run, t)}</small></span>
         <StopControl name={threadName(data, run, t)} onStop={() => actions.stopRun?.(run)} t={t} />
       </li>)}</ul>}
-      {excluded && <p className="nh-note">{excluded}</p>}
+      {excluded && <p className="nh-note nh-note-line" title={excluded}>{excluded}</p>}
     </div>,
   };
 }

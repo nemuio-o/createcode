@@ -1,16 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowUpFromLine, Check, Plus, X } from "lucide-react";
+import { ArrowUpFromLine, Check, Minus, Plus, X } from "lucide-react";
 import { useI18n } from "../../../i18n";
 import { useFeeds, type Feeds } from "./feeds";
 import { migrateOldLayout, oldLayoutKey } from "./migrateOldHome";
 import { projectKey, uniqueByFolder, useGitSummaries, type GitSummary } from "./gitSummary";
 import { useGithubSummaries, type GithubSummary } from "./githubSummary";
-import { GRID_GAP, gridColumns, layoutGrid, MAX_WIDGETS, OVERFLOW_ROW_HEIGHT, type Cells, type GridItem, type GridLayout, type Placement } from "./gridLayout";
+import { CELL_MIN_HEIGHT, gridColumns, gridGap, layoutGrid, MAX_WIDGETS, OVERFLOW_ROW_HEIGHT, type Cells, type GridItem, type GridLayout, type Placement } from "./gridLayout";
 import { addEntry, arrangeEntries, cannotAdd, defaultEntries, duplicateEntry, entryCells, holdEntry, homeOrderKey, MAX_COPIES, parseEntries, PROJECT_KINDS, projectEntries, removeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
+import Gallery, { type PointerHandlers } from "./Gallery";
 import WidgetFrame from "./WidgetFrame";
 import { HomeMenu, MenuList } from "./HomeMenu";
 import { CORNERS, nearestFree, freeCells, pushAside, transformRect, type Corner, type Mode, type Rect, type Spot } from "./editGeometry";
-import { clampToKind, FAMILIES, WIDGET_KINDS, widgetKind, type WidgetKind, type WidgetKindId } from "./widgetKinds";
+import { clampToKind, widgetKind, type WidgetKind, type WidgetKindId } from "./widgetKinds";
 import type { NextHomeActions, NextHomeData, Translate, WidgetView } from "./widgetTypes";
 import { changesProjectFor, feedContextFor, folderName } from "./widgetUtils";
 import { feedPathsFor, widgetView } from "./widgetView";
@@ -62,6 +63,7 @@ const LINE_KINDS: ReadonlySet<WidgetKindId> = new Set<WidgetKindId>(["changed-li
 
 const CHANGES_PROJECT_KEY = "createcode.homeNext.changesProject";
 const UNDO_MS = 8000;
+const GALLERY_CELL_MAX_HEIGHT = 120;
 
 function readChangesProject() {
   try { return window.localStorage.getItem(CHANGES_PROJECT_KEY) || ""; } catch { return ""; }
@@ -126,65 +128,6 @@ const NEW_UID = "new-widget";
 const rectOfPlacement = (placement: Placement): Rect => ({ x: placement.column, y: placement.row, w: placement.columns, h: placement.rows });
 const placementOf = (id: string, rect: Rect): Placement => ({ id, column: rect.x, row: rect.y, columns: rect.w, rows: rect.h });
 const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-type PointerHandlers = { onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void; onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void; onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void; onPointerCancel: () => void };
-
-function Gallery({ entries, name, preview, onAdd, onClose, target, drag, dragging, t, language }: { entries: readonly HomeEntry[]; name: (entry: HomeEntry) => string; preview: (kind: WidgetKind) => WidgetView; onAdd: (id: WidgetKindId, replace?: string) => void; onClose: () => void; target: Spot | null; drag: (id: WidgetKindId) => PointerHandlers; dragging: boolean; t: Translate; language: string }) {
-  const full = entries.length >= MAX_WIDGETS;
-  const [replace, setReplace] = useState<string>(full ? entries.at(-1)?.uid ?? "" : "");
-  const panelRef = useRef<HTMLElement | null>(null);
-  useEffect(() => { panelRef.current?.querySelector<HTMLElement>("button, select")?.focus(); }, []);
-  useEffect(() => {
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape" && panelRef.current?.contains(document.activeElement)) { event.stopPropagation(); onClose(); } };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [onClose]);
-  const others = full && replace ? entries.filter((entry) => entry.uid !== replace) : entries;
-  const blocked = (kind: WidgetKind) => {
-    const why = cannotAdd(others, kind.id);
-    return why === "copies" ? t(`Up to ${MAX_COPIES} of one kind`, `同じ種類は ${MAX_COPIES} つまで`) : why === "full" ? t(`Home is full (${MAX_WIDGETS})`, `Home は ${MAX_WIDGETS} 個で満杯です`) : undefined;
-  };
-  return <section ref={panelRef} className="nh-add-panel nh-gallery" data-dragging={dragging || undefined} aria-label={t("Add a widget", "ウィジェットを足す")}>
-    <header><h2>{t("Add a widget", "ウィジェットを足す")}</h2>
-      <p className="nh-note">{full ? "" : target
-        ? t(`Add puts it at column ${target.x + 1}, row ${target.y + 1}.`, `「足す」で ${target.x + 1} 列目・${target.y + 1} 行目に置きます。`)
-        : t("Drag one onto Home to place it, or press Add for the first free space.", "Home へドラッグして好きな場所に置くか、「足す」で最初の空きに置きます。")}</p>
-      <button type="button" className="secondary" onClick={onClose}>{t("Close", "閉じる")}</button></header>
-    {full && <label className="nh-chooser"><span>{t(`Home is full (${MAX_WIDGETS}). Replace`, `Home は ${MAX_WIDGETS} 個で満杯です。入れ替える相手`)}</span>
-      <select value={replace} onChange={(event) => setReplace(event.target.value)}>
-        {entries.map((entry) => <option key={entry.uid} value={entry.uid}>{name(entry)}</option>)}
-      </select></label>}
-    {FAMILIES.map((family) => {
-      const kinds = WIDGET_KINDS.filter((kind) => kind.family === family.id);
-      const headingId = `nh-gallery-${family.id}`;
-      return <section key={family.id} className="nh-gallery-family" aria-labelledby={headingId}>
-        <h3 id={headingId}>{kindText(family.name, language)}</h3>
-        <ul className="nh-gallery-list">{kinds.map((kind) => {
-          const why = blocked(kind);
-          const kindName = kindText(kind.name, language);
-          const handlers = drag(kind.id);
-          // A press on the card (not its buttons) drags a new widget onto the board; replacing keeps the old way.
-          return <li key={kind.id} className="nh-gallery-item" data-draggable={!why && !full || undefined} {...(!why && !full ? {
-            ...handlers,
-            onPointerDown: (event: ReactPointerEvent<HTMLElement>) => { if (!(event.target as HTMLElement).closest("button, select")) handlers.onPointerDown(event); },
-          } : {})}>
-            <div className="nh-gallery-preview" inert style={{ "--nh-w": kind.size.w, "--nh-h": kind.size.h } as CSSProperties}>
-              <WidgetFrame id={`gallery-${kind.id}`} name={kindName} icon={kind.icon} cells={kind.size} {...preview(kind)} />
-            </div>
-            <div className="nh-gallery-text">
-              <strong>{kindName}</strong>
-              <p>{kindText(kind.description, language)}</p>
-              <span className="nh-gallery-add">
-                <button type="button" className="secondary" disabled={!!why} aria-label={t(`Add ${kindName}`, `${kindName}を足す`)} onClick={() => onAdd(kind.id, full && replace ? replace : undefined)}>{t("Add", "足す")}</button>
-                {why && <small className="nh-note">{why}</small>}
-              </span>
-            </div>
-          </li>;
-        })}</ul>
-      </section>;
-    })}
-  </section>;
-}
-
 function MovedNotice({ serverURL, t }: { serverURL: string; t: Translate }) {
   const [moved, setMoved] = useState<string[]>(() => { try { const value = JSON.parse(window.localStorage.getItem(movedKey(serverURL)) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } });
   if (!moved.length) return null;
@@ -265,10 +208,10 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
 
   const gitPaths = uniqueByFolder([changesProject, ...entries.map(ownProject), ...uniqueByFolder(base.projects).map((project) => project.path)]
     .filter(Boolean).map((path) => ({ path }))).map((item) => item.path);
-  const linesFor = [...entries.filter((entry) => LINE_KINDS.has(entry.kind)).map(projectOf), ...(adding ? [changesProject] : [])].filter(Boolean);
+  const linesFor = [...entries.filter((entry) => LINE_KINDS.has(entry.kind)).map(projectOf)].filter(Boolean);
   const git = useGitSummaries(gitPaths, refreshKey, linesFor);
   const gitFor = (path: string): GitSummary => path ? git[projectKey(path)] ?? { state: "loading" } : { state: "not-git" };
-  const githubPaths = [...entries.filter((entry) => GITHUB_KINDS.has(entry.kind)).map(projectOf), ...(adding ? [changesProject] : [])].filter(Boolean);
+  const githubPaths = [...entries.filter((entry) => GITHUB_KINDS.has(entry.kind)).map(projectOf)].filter(Boolean);
   const githubSummaries = useGithubSummaries(githubPaths, refreshKey);
   const githubFor = (path: string): GithubSummary => path ? githubSummaries[projectKey(path)] ?? { state: "loading" } : { state: "none" };
 
@@ -276,7 +219,6 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   const feeds = useFeeds((current) => {
     const contextFor = (own: string) => feedContextFor({ sessions: scopedFor(own).sessions, project: own || changesProject, feeds: current });
     const paths = entries.flatMap((entry) => feedPathsFor(entry.kind, contextFor(ownProject(entry))));
-    if (adding) for (const kind of WIDGET_KINDS) paths.push(...feedPathsFor(kind.id, contextFor("")));
     return paths;
   }, refreshKey);
 
@@ -315,7 +257,13 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   // The row under the board is --cc-row-h tall (44px on narrow windows), so the layout reserves what is really drawn.
   const rowStyle = ref.current?.ownerDocument.defaultView?.getComputedStyle(ref.current);
   const footHeight = (rowStyle && parseFloat(rowStyle.getPropertyValue("--cc-row-h"))) || OVERFLOW_ROW_HEIGHT;
-  const saved = layoutGrid(items, board.width, board.height, undefined, editing ? (editFoot ? "always" : "never") : footShown ? "always" : "auto", footHeight);
+  const footMode = editing ? (editFoot ? "always" : "never") : footShown ? "always" : "auto";
+  const layoutWith = (space: number) => layoutGrid(items, board.width, board.height, undefined, footMode, footHeight, space);
+  const openGap = gridGap(board.width, board.height, footMode === "always" ? footHeight : 0);
+  const openLayout = layoutWith(openGap);
+  // Widgets that do not fit bring the row under the board with them, so the space is worked out again with that row.
+  const gap = footMode === "auto" && openLayout.overflow.length > 0 ? gridGap(board.width, board.height, footHeight) : openGap;
+  const saved = gap === openGap ? openLayout : layoutWith(gap);
   const footReserved = editing ? editFoot : footShown || saved.overflow.length > 0;
   const savedRects = new Map(saved.placements.map((placement) => [placement.id, rectOfPlacement(placement)]));
   const pushed = preview ? pushAside(savedRects, preview.uid, preview.rect, saved.columns, saved.rows, preview.from) : null;
@@ -387,7 +335,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     gesture.current = {
       uid, mode, source, kind: kindId, from, size: from ? { w: from.w, h: from.h } : clampToKind(kind, entry ? entryCells(entry) : kind.size, saved.columns),
       startX: event.clientX, startY: event.clientY, left: box.left, top: box.top, pointer: event.pointerId, live: mode !== "move",
-      pitchX: (box.width + GRID_GAP) / Math.max(1, saved.columns), pitchY: (box.height + GRID_GAP) / Math.max(1, saved.rows),
+      pitchX: (box.width + gap) / Math.max(1, saved.columns), pitchY: (box.height + gap) / Math.max(1, saved.rows),
     };
     setCardMenu(null);
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer may already be gone */ }
@@ -556,8 +504,12 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     if (!withGallery) pendingFocus.current = ".nh-edit-done";
   };
   const stopEditing = () => { setEditing(false); setCardMenu(null); setAdding(false); pendingFocus.current = ".nh-menu-trigger"; };
-  const closeGallery = () => { setAdding(false); setTarget(null); };
-  const galleryPreview = (kind: WidgetKind) => widgetView(kind.id, { cells: kind.size, data: dataFor("", feeds), actions: fullActions, t, language });
+  const closeGallery = () => { setAdding(false); setTarget(null); pendingFocus.current = ".nh-edit-add"; };
+  /** One cell of the board in px: a card in the gallery is as wide as on Home, and as tall up to GALLERY_CELL_MAX_HEIGHT. */
+  const galleryCell = {
+    width: Math.max(1, (board.width - gap * (saved.columns - 1)) / Math.max(1, saved.columns)), gap,
+    height: Math.round(Math.max(CELL_MIN_HEIGHT, Math.min(GALLERY_CELL_MAX_HEIGHT, (board.height - (footReserved ? footHeight + gap : 0) - gap * (saved.rows - 1)) / Math.max(1, saved.rows)))),
+  };
   const menu = <HomeMenu t={t} items={[
     { id: "edit", label: editing ? t("Finish editing", "編集を終える") : t("Edit Home", "Home を編集"), onSelect: () => { if (editing) stopEditing(); else startEditing(false); } },
     { id: "add", label: t("Add widget", "ウィジェットを足す"), onSelect: () => startEditing(true) },
@@ -614,13 +566,14 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     {header}
     {top}
     {!scope && <MovedNotice key={serverURL} serverURL={serverURL} t={t} />}
-    <div className="nh-stage" ref={ref}>
+    <div className="nh-stage" ref={ref} style={{ "--nh-gap": `${gap}px` } as CSSProperties}>
     <div className="nh-board" ref={gridRef} style={gridStyle} data-has-more={shelfItems.length ? "" : undefined}>
+      {/* The menu sits on the corner of the board, half outside it, so it does not cover what the card says. Edit mode puts Done there. */}
       {!editing && menu}
-      {/* Edit mode keeps the board exactly as it was: its controls take the menu's corner instead of a row of their own. */}
       {editing && <div className="nh-edit-tools" role="group" aria-label={t("Editing Home", "Home を編集中")} aria-describedby="nh-edit-hint">
-        <button type="button" className="nh-edit-add" aria-label={t("Add widget", "ウィジェットを足す")} title={t("Add widget", "ウィジェットを足す")} aria-expanded={adding}
-          onClick={() => { setTarget(null); setAdding((value) => !value); }}><Plus size={16} aria-hidden="true" /></button>
+        {/* + opens the widgets below and − closes them again. */}
+        <button type="button" className="nh-edit-add" aria-label={adding ? t("Close the widgets", "ウィジェットの一覧を閉じる") : t("Add widget", "ウィジェットを足す")} title={adding ? t("Close the widgets", "ウィジェットの一覧を閉じる") : t("Add widget", "ウィジェットを足す")} aria-expanded={adding} aria-controls={adding ? "nh-gallery" : undefined}
+          onClick={() => { setTarget(null); setAdding(!adding); }}>{adding ? <Minus size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}</button>
         <button type="button" className="nh-edit-done" aria-label={t("Done editing", "編集を終える")} title={t("Done", "完了")} onClick={stopEditing}><Check size={16} aria-hidden="true" /></button>
       </div>}
       {editing && <p id="nh-edit-hint" className="sr-only">{t("Drag a widget to move it, or drag one of its corners to resize it; with the keyboard, the arrow keys move it, Shift with the arrow keys resizes it and Delete removes it. Right-click, or the context-menu key, offers Duplicate and the holding area. Widgets in the way move aside.", "ウィジェットをつかんで動かし、角をつかんで大きさを変えます。キーボードでは矢印キーで動き、Shift と矢印キーで大きさが変わり、Delete で外れます。右クリックかメニューキーで、複製と置き場への移動ができます。重なる相手はよけます。")}{entries.length >= MAX_WIDGETS && t(` Home is full (${MAX_WIDGETS}); remove one to add or duplicate.`, ` Home は ${MAX_WIDGETS} 個で満杯です。足す・複製するには 1 つ外します。`)}</p>}
@@ -675,7 +628,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
       {notices}
     </div>}
     </div>
-    {adding && <Gallery entries={entries} name={name} preview={galleryPreview} onAdd={add} onClose={closeGallery} target={target}
-      drag={(id) => pointerHandlers(NEW_UID, "move", "gallery", id)} dragging={!!preview?.kind} t={t} language={language} />}
+    {adding && <Gallery entries={entries} name={name} onAdd={add} onClose={closeGallery} target={target}
+      drag={(id) => pointerHandlers(NEW_UID, "move", "gallery", id)} dragging={!!preview?.kind} columns={saved.columns} cell={galleryCell} t={t} language={language} />}
   </div>;
 }

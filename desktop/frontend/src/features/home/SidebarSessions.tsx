@@ -1,5 +1,5 @@
 import { useI18n } from "../../i18n";
-import { ArrowUpRight, ChevronDown, ChevronRight, Folder, Pin } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, Folder, Pin, Trash2 } from "lucide-react";
 import type { Approval, Notice, Project, Run, Session } from "../../api";
 import { dedupeProjects, normalizePath, resolveSessionProject, sameDirectory } from "../conversation/projectLabel";
 import { sessionStatus, sessionStatusLabel } from "./sessionStatus";
@@ -31,9 +31,9 @@ export function groupProjectSessions(sessions: Session[], projects: Project[], a
   });
 }
 
-export default function SidebarSessions({ sessions, projects, associations, runs, notices, approvals, activeSessionID, onOpenSession, onOpenProject, onPin }: {
+export default function SidebarSessions({ sessions, projects, associations, runs, notices, approvals, activeSessionID, onOpenSession, onOpenProject, onPin, onTrash }: {
   sessions: Session[]; projects: Project[]; associations: Record<string, string>; runs: Run[]; notices: Notice[]; approvals: Approval[]; activeSessionID: string;
-  onOpenSession: (id: string) => void; onOpenProject: (path: string) => void; onPin: (session: Session) => void;
+  onOpenSession: (id: string) => void; onOpenProject: (path: string) => void; onPin: (session: Session) => void; onTrash: (session: Session) => void;
 }) {
   const { t } = useI18n();
   const statusFor = (session: Session) => sessionStatus(session.id, { runs, notices, approvals });
@@ -41,12 +41,15 @@ export default function SidebarSessions({ sessions, projects, associations, runs
     return <div className={`session-list ${projectRoot ? "is-project-root" : ""}`}>{[...rows].sort((a, b) => Number(b.pinned) - Number(a.pinned)).map((session) => {
       const state = statusFor(session);
       const label = sessionStatusLabel(state.status, state.approvalCount, t);
+      const title = session.title || t("Untitled thread", "無題のスレッド");
+      const running = runs.some((run) => run.SessionID === session.id && ["pending", "running", "queued"].includes(run.Status));
       return <div className="session-row" key={session.id}>
         <button className={`session-link ${activeSessionID === session.id ? "active" : ""}`} title={`${session.title || t("Untitled thread", "無題のスレッド")}\n${workspaceLabel(cwd, t)}\n${label}`} onClick={() => onOpenSession(session.id)}>
           <SessionStatusIcon status={state.status} approvalCount={state.approvalCount} />
           <span>{session.title || t("Untitled thread", "無題のスレッド")}</span>
         </button>
-        <button className={`session-pin ${session.pinned ? "is-pinned" : ""}`} aria-label={t(`${session.pinned ? "Unpin" : "Pin"} ${session.title || t("Untitled thread", "無題のスレッド")}`, `${session.title || t("Untitled thread", "無題のスレッド")}のピンを${session.pinned ? "解除" : "固定"}`)} onClick={() => onPin(session)}><Pin size={12} /></button>
+        <button className={`session-pin ${session.pinned ? "is-pinned" : ""}`} aria-label={t(`${session.pinned ? "Unpin" : "Pin"} ${session.title || t("Untitled thread", "無題のスレッド")}`, `${session.title || t("Untitled thread", "無題のスレッド")}のピンを${session.pinned ? "解除" : "固定"}`)} title={session.pinned ? t("Unpin", "ピンを外す") : t("Pin", "ピンで固定")} onClick={() => onPin(session)}><Pin size={13} aria-hidden="true" /></button>
+        <button className="session-trash" disabled={running} aria-label={t(`Move ${title} to the trash`, `${title}をゴミ箱へ移す`)} title={running ? t("Running. Stop it before moving it to the trash.", "実行中です。止めてからゴミ箱へ移せます。") : t("Move to the trash", "ゴミ箱へ移す")} onClick={() => onTrash(session)}><Trash2 size={13} aria-hidden="true" /></button>
       </div>;
     })}</div>;
   }

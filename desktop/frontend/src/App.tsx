@@ -404,6 +404,13 @@ export default function App() {
   const [modelSavingSessionID, setModelSavingSessionID] = useState("");
   const [sessionModelResolution, setSessionModelResolution] = useState<SessionModelResolution | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
+  /** The thread just moved to the trash, while Undo is offered. */
+  const [trashedSession, setTrashedSession] = useState<Session | null>(null);
+  useEffect(() => {
+    if (!trashedSession) return;
+    const timer = window.setTimeout(() => setTrashedSession(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [trashedSession]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [questions, setQuestions] = useState<PendingQuestion[]>([]);
   const [approvalsState, setApprovalsState] = useState<"loading" | "ready" | "failed">("loading");
@@ -2096,6 +2103,25 @@ export default function App() {
       setError(errorText(reason));
     }
   }
+  async function trashSession(session: Session) {
+    try {
+      await request(`/sessions/${encodeURIComponent(session.id)}/trash`, "POST");
+    } catch (reason) {
+      setError(errorText(reason));
+      return;
+    }
+    setSessions((value) => value.filter((item) => item.id !== session.id));
+    const open = prefs.appTabs.find((tab) => tab.kind === "session" && tab.sessionId === session.id);
+    if (open) void closeTab(open.id);
+    setTrashedSession(session);
+    void refresh();
+  }
+  async function restoreTrashed(session: Session) {
+    setTrashedSession(null);
+    try { await request(`/trash/${encodeURIComponent(session.id)}/restore`, "POST"); }
+    catch (reason) { setError(errorText(reason)); }
+    await refresh();
+  }
   function openProject(path: string): boolean {
     if (!path.trim()) return false;
     try {
@@ -3482,12 +3508,14 @@ export default function App() {
             <span className="section-label-text"><span className="section-label-word">{t("THREADS", "スレッド")}</span> <span className="section-label-count">{sideSessions.length}</span></span>
           </div>
           {groupingError && <p className="sidebar-empty" role="status">{t("Some project links are unavailable. Threads use their working folder until links load.", "一部のプロジェクト関連付けを取得できません。読み込まれるまでスレッドを作業フォルダにまとめます。")}</p>}
-          <SidebarSessions sessions={sideSessions} projects={search ? projects.filter((project) => sideSessions.some((session) => (sessionProjects[session.id] || session.cwd) === project.path)) : projects} associations={sessionProjects} runs={runs} notices={notices} approvals={approvals} activeSessionID={activeSessionId} onOpenSession={openSession} onOpenProject={openProject} onPin={(session) => void togglePinned(session)} />
-          {conn.connected && !sideSessions.length && (
+          <SidebarSessions sessions={sideSessions} projects={search ? projects.filter((project) => sideSessions.some((session) => (sessionProjects[session.id] || session.cwd) === project.path)) : projects} associations={sessionProjects} runs={runs} notices={notices} approvals={approvals} activeSessionID={activeSessionId} onOpenSession={openSession} onOpenProject={openProject} onPin={(session) => void togglePinned(session)} onTrash={(session) => void trashSession(session)} />
+          {conn.connected && !sideSessions.length && (search || !projects.length) && (
             <p className="sidebar-empty">{search ? t("No matching threads.", "一致するスレッドはありません。") : t("Your threads will appear here.", "スレッドがここに表示されます。")}</p>
           )}
           </div>
         </div>
+        {trashedSession && <p className="sidebar-undo" role="status"><span>{t(`"${trashedSession.title || "Untitled thread"}" is in the trash.`, `「${trashedSession.title || "無題のスレッド"}」をゴミ箱へ移しました。`)}</span>
+          <button type="button" className="secondary" onClick={() => void restoreTrashed(trashedSession)}>{t("Undo", "元に戻す")}</button></p>}
         <div className="sidebar-foot">
           <button
             className="nav"
@@ -4344,6 +4372,7 @@ export default function App() {
       runs={runs}
       approvals={approvals}
       notices={notices}
+      place={prefs.activeTabId}
       onOpenSession={(id) => openSession(id)}
     />
     </>

@@ -20,7 +20,11 @@ export type GridLayout = {
 // 112 keeps 8 columns on a 1280x720 window with the sidebar open (board about 1012px).
 export const CELL_MIN_WIDTH = 112;
 export const CELL_MIN_HEIGHT = 96;
+/** The narrowest gap; gridGap() gives the board more where it costs no column or row. */
 export const GRID_GAP = 12;
+const ROOMY_GAPS = [24, 20, 16];
+/** With a wider gap a cell may be this much narrower than CELL_MIN_WIDTH: widgets span cells, so most of it is gap they cover. */
+const ROOMY_CELL_MIN_WIDTH = 104;
 export const MAX_COLUMNS = 12;
 export const MAX_WIDGETS = 12;
 
@@ -29,13 +33,19 @@ export const OVERFLOW_ROW_HEIGHT = 32;
 export const PHONE_BOARD_MAX_WIDTH = 400;
 export const PHONE_CELL_MIN_WIDTH = 100;
 
-export function gridColumns(width: number): number {
-  const cell = width < PHONE_BOARD_MAX_WIDTH ? PHONE_CELL_MIN_WIDTH : CELL_MIN_WIDTH;
-  return Math.max(1, Math.min(MAX_COLUMNS, Math.floor((width + GRID_GAP) / (cell + GRID_GAP))));
+export function gridColumns(width: number, gap = GRID_GAP): number {
+  const cell = width < PHONE_BOARD_MAX_WIDTH ? PHONE_CELL_MIN_WIDTH : gap > GRID_GAP ? ROOMY_CELL_MIN_WIDTH : CELL_MIN_WIDTH;
+  return Math.max(1, Math.min(MAX_COLUMNS, Math.floor((width + gap) / (cell + gap))));
 }
 
-export function gridRows(height: number): number {
-  return Math.max(0, Math.floor((height + GRID_GAP) / (CELL_MIN_HEIGHT + GRID_GAP)));
+export function gridRows(height: number, gap = GRID_GAP): number {
+  return Math.max(0, Math.floor((height + gap) / (CELL_MIN_HEIGHT + gap)));
+}
+
+/** The space between widgets: as open as the window allows without changing how many columns and rows there are. `footHeight` is the row under the board, 0 without one. */
+export function gridGap(width: number, height: number, footHeight = 0): number {
+  const rows = (gap: number) => gridRows(footHeight ? height - footHeight - gap : height, gap);
+  return ROOMY_GAPS.find((gap) => gridColumns(width, gap) === gridColumns(width) && rows(gap) === rows(GRID_GAP)) ?? GRID_GAP;
 }
 
 const whole = (value: number, fallback: number) => Number.isFinite(value) ? Math.round(value) : fallback;
@@ -104,10 +114,10 @@ function shrinkOne(sizes: Cells[], items: readonly GridItem[], columns: number):
  * `height` is the space for the board and the row under it (the holding shelf). `foot` says whether that row is shown:
  * "auto" only when something does not fit, "always" (the shelf has widgets, or a notice is up) or "never" (edit mode that began without the row: the row floats over the board instead).
  */
-export function layoutGrid(allItems: readonly GridItem[], width: number, height: number, first?: string, foot: "auto" | "always" | "never" = "auto", footHeight = OVERFLOW_ROW_HEIGHT): GridLayout {
-  const columns = gridColumns(width);
+export function layoutGrid(allItems: readonly GridItem[], width: number, height: number, first?: string, foot: "auto" | "always" | "never" = "auto", footHeight = OVERFLOW_ROW_HEIGHT, gap = GRID_GAP): GridLayout {
+  const columns = gridColumns(width, gap);
   const items = allItems.slice(0, MAX_WIDGETS);
-  const rowsFor = (hasOverflow: boolean) => foot === "always" || (foot === "auto" && hasOverflow) ? gridRows(height - footHeight - GRID_GAP) : gridRows(height);
+  const rowsFor = (hasOverflow: boolean) => foot === "always" || (foot === "auto" && hasOverflow) ? gridRows(height - footHeight - gap, gap) : gridRows(height, gap);
   let shown = items.slice();
   const overflow: string[] = [];
   for (;;) {

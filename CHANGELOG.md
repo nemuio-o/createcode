@@ -32,6 +32,9 @@ CreateCode is pre-1.0. Until `1.0.0`:
 - Web search can be turned on with one confirmation: CreateCode downloads
   SearXNG, runs it in Docker or Podman on a loopback port, tests it, and saves
   its address (`GET`, `POST`, `DELETE /api/v1/search/setup`).
+- The work panel opens files and sites in tabs: type a file path or an address
+  in a new tab. Sites that refuse to be embedded open in the browser.
+- Threads can be moved to the trash from the sidebar, with Undo.
 - OpenRouter, xAI, Mistral AI, Groq, Cerebras, and Moonshot AI can be connected
   with a key. They only ever receive their own key.
 
@@ -42,6 +45,13 @@ CreateCode is pre-1.0. Until `1.0.0`:
 
 ### Changed
 
+- The work panel starts with no tabs instead of Files, Shell, Git, and Diff. A
+  saved layout that was still exactly that default starts empty as well.
+- Home: wider gaps where the window has room, the menu and Done sit on the
+  board's top-right corner, and Add shows the widgets themselves at full size.
+- Lists, check boxes, and radio buttons have one look across the app.
+- The "While you were away" summary closes by itself, on a click, or when you
+  move to another tab, and is not shown when nothing happened.
 - Settings > Models lists each AI provider with its own key and state. A key can
   be saved, checked, replaced, or removed per provider, and saving one no longer
   changes the default model; only the first key does. New routes:

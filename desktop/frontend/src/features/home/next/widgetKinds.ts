@@ -41,14 +41,6 @@ export type WidgetKind = {
   noNarrowTall?: boolean;
 };
 
-export const FAMILIES: readonly { id: Family; name: Text }[] = [
-  { id: "decisions", name: { en: "Decisions", ja: "判断" } },
-  { id: "runs", name: { en: "Runs", ja: "実行" } },
-  { id: "code", name: { en: "Code", ja: "コード" } },
-  { id: "workspace", name: { en: "Workspace", ja: "作業場所" } },
-  { id: "personal", name: { en: "Personal", ja: "個人" } },
-];
-
 const c = (w: number, h: number): Cells => ({ w, h });
 
 export const WIDGET_KINDS: readonly WidgetKind[] = [

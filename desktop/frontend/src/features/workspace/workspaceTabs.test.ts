@@ -6,6 +6,7 @@ import {
   closedOptionalPanels,
   closedPanelsForMenu,
   DEFAULT_PANELS,
+  FIXED_PANELS,
   isValidPanel,
   movePanel,
   movePanelTo,
@@ -82,18 +83,28 @@ test("movePanelTo drops a tab after or before its target and ignores no-ops", ()
 });
 
 test("closedFixedPanels lists only fixed panels that are not open", () => {
-  assert.deepEqual(closedFixedPanels([...DEFAULT_PANELS]), []);
+  assert.deepEqual(closedFixedPanels([...FIXED_PANELS]), []);
   assert.deepEqual(closedFixedPanels(["Files"]), ["Shell", "Git", "Diff:*"]);
-  assert.deepEqual(closedFixedPanels([]), [...DEFAULT_PANELS]);
-  assert.deepEqual(closedFixedPanels(["Editor:a.ts"]), [...DEFAULT_PANELS]);
+  assert.deepEqual(closedFixedPanels([]), [...FIXED_PANELS]);
+  assert.deepEqual(closedFixedPanels(["Editor:a.ts"]), [...FIXED_PANELS]);
 });
 
 test("closedOptionalPanels and the menu combine fixed and optional panes", () => {
-  assert.deepEqual(closedOptionalPanels([...DEFAULT_PANELS]), [...OPTIONAL_PANELS]);
+  assert.deepEqual(closedOptionalPanels([...FIXED_PANELS]), [...OPTIONAL_PANELS]);
   assert.deepEqual(closedOptionalPanels(["GitHub"]), ["Worktrees", "Workflows"]);
   assert.deepEqual(
     closedPanelsForMenu(["Files", "Shell", "Git", "Diff:*", "GitHub"]),
     ["Worktrees", "Workflows"],
   );
-  assert.deepEqual(closedPanelsForMenu([]), [...DEFAULT_PANELS, ...OPTIONAL_PANELS]);
+  assert.deepEqual(closedPanelsForMenu([]), [...FIXED_PANELS, ...OPTIONAL_PANELS]);
+});
+
+test("nothing is open at first, and a layout nobody changed from the old default starts empty too", () => {
+  assert.deepEqual(DEFAULT_PANELS, []);
+  assert.deepEqual(normalizePanels(["Files", "Shell", "Git", "Diff:*"]), []);
+  assert.deepEqual(normalizePanels(["Files", "Git", "Shell", "Diff:*"]), ["Files", "Git", "Shell", "Diff:*"], "a chosen order stays");
+});
+
+test("site tabs are kept, a new tab and an unsafe address are not", () => {
+  assert.deepEqual(normalizePanels(["Site:https://example.com/", "New", "Site:javascript:alert(1)"]), ["Site:https://example.com/"]);
 });

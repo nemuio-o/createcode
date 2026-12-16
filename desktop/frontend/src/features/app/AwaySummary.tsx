@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, ShieldAlert, X } from "lucide-react";
 import type { Approval, Notice, Run, Session } from "../../api";
 import { useI18n } from "../../i18n";
 import { displayDate } from "../../state";
-import { awayDue, collectAway } from "./awayModel";
+import { AWAY_SHOW_MS, awayDue, collectAway } from "./awayModel";
 if (typeof document !== "undefined") void import("./app.css").catch(() => {});
 
 export default function AwaySummary({
@@ -11,16 +11,21 @@ export default function AwaySummary({
   runs,
   approvals,
   notices,
+  place,
   onOpenSession,
 }: {
   sessions: Session[];
   runs: Run[];
   approvals: Approval[];
   notices?: Notice[];
+  /** What is in front (the app tab); moving elsewhere puts the summary away. */
+  place?: string;
   onOpenSession: (id: string) => void;
 }) {
   const { t } = useI18n();
   const [since, setSince] = useState<number | null>(null);
+  /** The pointer or the keyboard is on it: it stays while it is being read. */
+  const [held, setHeld] = useState(false);
 
   useEffect(() => {
     let lastActive = Date.now();
@@ -63,15 +68,29 @@ export default function AwaySummary({
     [since, runs, approvals, sessions],
   );
 
-  if (since === null || data === null) return null;
+  const total = data?.total ?? 0;
+  const close = () => { setSince(null); setHeld(false); };
+  useEffect(() => { setSince(null); setHeld(false); }, [place]);
+  // It goes away by itself; nothing is lost, since Home and the notifications keep the same items.
+  useEffect(() => {
+    if (since === null || held) return;
+    const timer = window.setTimeout(() => setSince(null), AWAY_SHOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [since, held, total]);
 
-  const close = () => setSince(null);
+  // Nothing happened: nothing to say. (Results still loading show up within the same time.)
+  if (since === null || data === null || total === 0) return null;
 
   return (
     <section
       className="app-away"
       aria-labelledby="app-away-title"
       tabIndex={-1}
+      onClick={close}
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -97,14 +116,6 @@ export default function AwaySummary({
         </button>
       </div>
 
-      {data.total === 0 ? (
-        <p className="app-away-empty" role="status">
-          {t(
-            "Nothing finished, failed or needs approval. New activity will appear here after you step away.",
-            "完了・失敗・承認待ちはありません。離席後に新しい動きがあるとここに表示されます。",
-          )}
-        </p>
-      ) : (
         <div className="app-away-body">
           {data.completed.length > 0 && (
             <div className="app-away-group">
@@ -161,7 +172,6 @@ export default function AwaySummary({
             </div>
           )}
         </div>
-      )}
     </section>
   );
 }

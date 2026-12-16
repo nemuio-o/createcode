@@ -50,6 +50,9 @@ test("Workspace blocks checkpoint restore while an editor has unsaved changes", 
     return new Response("Not found", { status: 404 });
   };
 
+  // These tests start with the panels already open; an unsaved layout is read from the empty key.
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: dom.window.localStorage });
+  localStorage.setItem("", JSON.stringify({ panels: ["Files", "Git", "Shell", "Diff:*"], tab: "Files" }));
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);

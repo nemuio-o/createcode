@@ -23,6 +23,9 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
 });
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator });
+Object.defineProperty(globalThis, "localStorage", { configurable: true, value: dom.window.localStorage });
+// These tests start with the panels already open; an unsaved layout is read from the empty key.
+localStorage.setItem("", JSON.stringify({ panels: ["Files", "Git", "Shell", "Diff:*"], tab: "Files" }));
 
 type Backend = {
   files: Map<string, { text: string; etag: string }>;

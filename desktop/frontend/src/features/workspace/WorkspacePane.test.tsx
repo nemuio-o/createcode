@@ -25,6 +25,9 @@ async function flush() {
 }
 
 async function render(overrides: { connected?: boolean; error?: WorkspaceFailure | null; onConnect?: () => void; onRefresh?: () => void }) {
+  // These tests start with the panels already open; an unsaved layout is read from the empty key.
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: dom.window.localStorage });
+  localStorage.setItem("", JSON.stringify({ panels: ["Files", "Git", "Shell", "Diff:*"], tab: "Files" }));
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input), "http://localhost");

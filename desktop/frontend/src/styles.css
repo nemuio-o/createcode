@@ -253,25 +253,40 @@ kbd {
   align-items: center;
   gap: var(--cc-space-2);
 }
-.sidebar .session-pin {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+/* Always in view: what can be done with a thread should not wait for a pointer to pass over it. */
+.sidebar .session-pin,
+.sidebar .session-trash {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  flex: 0 0 24px;
+  place-items: center;
   padding: 0;
   border: 0;
+  border-radius: var(--cc-radius-sm);
   background: transparent;
-  color: var(--cc-muted);
-  opacity: 0;
+  color: var(--cc-faint);
   cursor: pointer;
 }
-.sidebar .session-row:hover .session-pin,
-.sidebar .session-row:focus-within .session-pin,
-.sidebar .session-pin[aria-label^="Unpin"] {
-  opacity: 1;
+.sidebar .session-pin.is-pinned { color: var(--cc-text); }
+.sidebar .session-pin.is-pinned svg { fill: currentColor; }
+.sidebar .session-pin:hover,
+.sidebar .session-trash:hover:not(:disabled) { background: var(--cc-hover); color: var(--cc-text); }
+.sidebar .session-trash:disabled { opacity: 0.35; cursor: not-allowed; }
+.sidebar-undo {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-8);
+  margin: var(--cc-space-8);
+  padding: var(--cc-space-8);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-elevated);
+  font-size: var(--cc-type-md);
 }
-.sidebar .session-pin:hover {
-  color: var(--cc-text);
-}
+.sidebar-undo > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sidebar-undo > button { flex: none; }
 .sidebar-group {
   margin-top: var(--cc-space-2);
 }
@@ -282,7 +297,9 @@ kbd {
   color: var(--cc-muted);
   padding: 0 var(--cc-space-4);
 }
+/* Pushed down by itself: the folded sidebar has no list above it to do that. */
 .sidebar-foot {
+  margin-top: auto;
   padding: var(--cc-space-8) var(--cc-space-8);
   border-top: 1px solid var(--cc-border);
 }
@@ -3013,7 +3030,7 @@ i.online {
 .sidebar-search .search input:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2px; }
 .sidebar-search .search .icon { width: 30px; height: 30px; }
 .sidebar-search-filters { display: grid; gap: var(--cc-space-4); padding-top: var(--cc-space-8); }
-.sidebar-search-filters select { width: 100%; height: var(--cc-control-h-sm); padding: 0 var(--cc-space-8); font-size: var(--cc-type-base); }
+.sidebar-search-filters select { width: 100%; }
 .app-tab.grouped { border-top: 2px solid var(--cc-accent); }
 .tab-add { flex: 0 0 34px; height: 34px; margin-left: var(--cc-space-4); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); background: var(--cc-sidebar); }
 .tab-add:hover { border-color: var(--cc-accent); color: var(--cc-accent); }

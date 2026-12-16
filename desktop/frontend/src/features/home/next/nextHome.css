@@ -9,15 +9,14 @@
   box-sizing: border-box;
 }
 /* The board and the row under it; its height is what the layout divides into rows. */
-.nh-stage { position: relative; display: flex; flex: 1; flex-direction: column; gap: var(--cc-space-12); min-height: 0; }
+.nh-stage { position: relative; display: flex; flex: 1; flex-direction: column; gap: var(--nh-gap, var(--cc-space-12)); min-height: 0; }
 .nh-board {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(var(--nh-columns), minmax(0, 1fr));
   grid-template-rows: repeat(var(--nh-rows, 1), minmax(0, 1fr));
-  gap: var(--cc-space-12);
-  overflow: hidden;
+  gap: var(--nh-gap, var(--cc-space-12));
 }
 .nh-cell { position: relative; min-width: 0; min-height: 0; }
 
@@ -127,7 +126,10 @@
 }
 /* Narrow cards keep the head on one line; the action shortens instead of wrapping and pushing the body out. */
 .nh-widget:is([data-w="1"], [data-w="2"]) .nh-widget-head { flex-wrap: nowrap; }
-.nh-widget:is([data-w="1"], [data-w="2"]) .nh-widget-action { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nh-widget:is([data-w="1"], [data-w="2"]) .nh-widget-action { display: block; flex: 0 4 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* One cell tall: a two-line row has to fit under the head at the smallest cell. */
+.nh-widget[data-h="1"]:not([data-compact]) { padding-block: var(--cc-space-12); }
+.nh-widget[data-h="1"] .nh-row { min-height: 0; padding-block: 0; }
 .nh-widget[data-h="1"] .nh-widget-message { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nh-widget-action:hover { background: none; text-decoration: underline; }
 .nh-widget-body { flex: 1; min-height: 0; overflow: hidden; }
@@ -251,10 +253,10 @@
 
 /* Edit mode, back to front: the cards (dimmed, not pressable), the cells of the board, the drag surface, the corners, the buttons. */
 .nh-home[data-editing] .nh-cell { cursor: grab; }
-.nh-home[data-editing] .nh-widget { border-color: var(--cc-border-control); }
-.nh-home[data-editing] .nh-widget-head { padding-right: var(--cc-space-24); }
-.nh-home[data-editing] .nh-widget-body { opacity: 0.45; }
-.nh-home[data-editing] .nh-widget-updated { opacity: 0.45; }
+.nh-home[data-editing] .nh-cell .nh-widget { border-color: var(--cc-border-control); }
+.nh-home[data-editing] .nh-cell .nh-widget-head { padding-right: var(--cc-space-24); }
+.nh-home[data-editing] .nh-cell .nh-widget-body { opacity: 0.45; }
+.nh-home[data-editing] .nh-cell .nh-widget-updated { opacity: 0.45; }
 .nh-cells {
   position: absolute;
   inset: 0;
@@ -266,8 +268,8 @@
   pointer-events: none;
 }
 .nh-cells > i { border: 1px dashed var(--cc-border-control); border-radius: var(--cc-radius-md); }
-/* Over a card the cells stay countable but give way to its text. */
-.nh-cells > i[data-covered] { opacity: 0.35; }
+/* Only free cells are drawn: lines behind a card read as cracks in it. */
+.nh-cells > i[data-covered] { visibility: hidden; }
 .nh-move { position: absolute; inset: 0; z-index: 3; min-height: 0; padding: 0; border: 0; border-radius: var(--cc-radius-lg); background: transparent; cursor: grab; touch-action: none; }
 .nh-move:hover { background: transparent; box-shadow: inset 0 0 0 2px var(--cc-accent); }
 .nh-move:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2px; }
@@ -296,8 +298,9 @@
   color: var(--cc-text);
 }
 .nh-edit-remove:hover { border-color: var(--cc-error); background: var(--cc-error-bg); color: var(--cc-error); }
-/* Under Add and Done, the card's own button goes one line down. */
-.nh-cell[data-under-menu] .nh-edit-remove { top: calc(var(--nh-menu-inset) + var(--nh-menu-size) + var(--cc-space-4)); }
+/* Add and Done hang over the edge of the top-right card: its own button moves clear of them, and its corner handle is under Done. */
+.nh-cell[data-under-menu] .nh-edit-remove { top: var(--cc-space-24); }
+.nh-cell[data-under-menu] .nh-corner[data-corner="ne"] { display: none; }
 .nh-edit-project { position: absolute; bottom: var(--cc-space-12); left: var(--cc-space-12); z-index: 6; max-width: calc(100% - 2 * var(--cc-space-12)); min-height: var(--cc-control-h-sm); font-size: var(--cc-type-md); }
 @media (pointer: coarse) { .nh-corner { width: 28px; height: 28px; } }
 .nh-corner[data-corner="nw"] { top: 0; left: 0; cursor: nwse-resize; }
@@ -325,7 +328,7 @@
   background: var(--cc-elevated);
   box-shadow: 0 8px 22px var(--cc-shadow);
 }
-.nh-add-panel header { display: flex; align-items: center; justify-content: space-between; gap: var(--cc-space-8); }
+.nh-add-panel > header { display: flex; align-items: center; justify-content: space-between; gap: var(--cc-space-8); }
 .nh-add-panel h2 { margin: 0; font-size: var(--cc-type-base); }
 
 .nh-bars { flex: 1; min-height: 0; margin: 0; }
@@ -494,18 +497,17 @@ button.nh-dial:hover { background: var(--cc-hover); }
 .nh-moved { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--cc-space-8); margin: 0; padding: var(--cc-space-8) var(--cc-space-12); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); background: var(--cc-surface); font-size: var(--cc-type-md); }
 .nh-moved button { margin-left: auto; padding: var(--cc-space-2) var(--cc-space-8); font-size: var(--cc-type-md); }
 
-.nh-home { --nh-menu-size: 34px; --nh-menu-inset: var(--cc-space-8); --nh-menu-room: calc(var(--nh-menu-size) + 2 * var(--nh-menu-inset)); }
+.nh-home { --nh-menu-size: 34px; /* Centred on the board's top-right corner; a narrow page margin keeps it inside the window. */ --nh-menu-out: calc(-1 * min(var(--nh-menu-size) / 2, var(--cc-page-margin))); }
 .nh-board { position: relative; }
 .nh-menu {
   position: absolute;
-  top: var(--nh-menu-inset);
-  right: var(--nh-menu-inset);
+  top: var(--nh-menu-out);
+  right: var(--nh-menu-out);
   z-index: 20;
 }
 
-/* Room for the menu (in edit mode, the Add and Done buttons), which sit over the top-right card. */
-.nh-cell[data-under-menu] .nh-widget-head { margin-right: calc(var(--nh-menu-room) - var(--cc-pad-surface)); }
-.nh-home[data-editing] { --nh-menu-room: calc(2 * var(--nh-menu-size) + var(--cc-space-4) + 2 * var(--nh-menu-inset)); }
+/* The card under the button keeps its words clear of the quarter that covers it. */
+.nh-cell[data-under-menu] .nh-widget-head { margin-right: var(--cc-space-8); }
 
 .nh-menu .nh-menu-trigger,
 .nh-edit-add,
@@ -557,29 +559,33 @@ button.nh-dial:hover { background: var(--cc-hover); }
 .nh-signal-name:hover:not(:disabled) { text-decoration: underline; }
 .nh-signal-name:disabled { cursor: default; }
 
-.nh-gallery { width: min(56rem, 100%); max-height: 70vh; }
-.nh-gallery-family { display: grid; gap: var(--cc-space-8); }
-.nh-gallery-family h3 { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-sm); font-weight: var(--cc-weight-strong); }
-.nh-gallery-list { display: grid; gap: var(--cc-space-12); margin: 0; padding: 0; list-style: none; }
-.nh-gallery-item { display: flex; align-items: flex-start; gap: var(--cc-space-12); min-width: 0; }
-/* Live preview at the kind's default size, drawn at 60% so six columns still fit the panel. */
-.nh-gallery-preview {
-  flex: none;
-  width: calc(var(--nh-w) * 120px + (var(--nh-w) - 1) * var(--cc-space-12));
-  height: calc(var(--nh-h) * 96px + (var(--nh-h) - 1) * var(--cc-space-12));
-  zoom: 0.6;
-  pointer-events: none;
+/* The widgets themselves at the size they have on Home, on the board's own columns, so a card lines up with where it can go. */
+.nh-gallery > header > small { color: var(--cc-muted); font-size: var(--cc-type-md); }
+.nh-gallery-list {
+  display: grid;
+  grid-auto-flow: dense;
+  grid-template-columns: repeat(var(--nh-columns), var(--nh-cell-w));
+  grid-auto-rows: var(--nh-cell-h);
+  gap: var(--nh-gap, var(--cc-space-12));
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.nh-gallery-text { display: grid; flex: 1; gap: var(--cc-space-4); min-width: 0; }
-.nh-gallery-text strong { font-size: var(--cc-type-base); font-weight: var(--cc-weight-strong); }
-.nh-gallery-text p { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); }
-.nh-gallery-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-8); }
+.nh-gallery-item { position: relative; grid-column: span var(--nh-w); grid-row: span var(--nh-h); min-width: 0; min-height: 0; }
+.nh-gallery-preview { height: 100%; }
+/* The whole card is the button. On touch, up and down scrolls the list and sideways picks the card up. */
+.nh-gallery-item > button { position: absolute; inset: 0; min-height: 0; padding: 0; border-radius: var(--cc-radius-lg); background: transparent; cursor: pointer; touch-action: pan-y; }
+.nh-gallery-item > button:hover { background: transparent; }
+.nh-gallery-item > button:hover:not([aria-disabled]) { box-shadow: 0 0 0 2px var(--cc-accent); }
+.nh-gallery-item > button[aria-disabled] { cursor: not-allowed; }
+.nh-gallery-item:has(> button[aria-disabled]) > .nh-gallery-preview { opacity: 0.35; }
+.nh-gallery-item > small { position: absolute; right: 0; bottom: var(--cc-space-8); left: 0; color: var(--cc-text); font-size: var(--cc-type-md); text-align: center; pointer-events: none; }
 
 /* Edit mode: Add and Done take the menu's corner, so the board does not move. */
 .nh-edit-tools {
   position: absolute;
-  top: var(--nh-menu-inset);
-  right: var(--nh-menu-inset);
+  top: var(--nh-menu-out);
+  right: var(--nh-menu-out);
   z-index: 20;
   display: flex;
   gap: var(--cc-space-4);
@@ -642,16 +648,25 @@ button.nh-dial:hover { background: var(--cc-hover); }
 
 /* The gallery is a sheet over the lower half of Home, so the board stays in view while choosing or dragging. */
 .nh-add-panel.nh-gallery {
-  right: var(--cc-page-margin);
+  right: 0;
   bottom: 0;
-  left: var(--cc-page-margin);
+  left: 0;
   width: auto;
-  max-height: 50%;
+  max-height: 70%;
+  padding: var(--cc-space-12) var(--cc-page-margin) var(--cc-page-margin);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  border-width: 1px 0 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  outline: none;
+  /* A tinted sheet, so the cards on it stand out as cards. */
+  background: var(--cc-sidebar);
   box-shadow: var(--cc-shadow-dialog);
 }
-.nh-gallery header .nh-note { flex: 1; min-width: 0; }
-.nh-gallery-item[data-draggable] { cursor: grab; touch-action: none; }
 /* While a new widget is dragged out of it, the sheet slides down to a strip, so the whole board takes the drop; releasing on the strip cancels. */
-.nh-gallery { transition: transform 160ms ease; }
+.nh-gallery { animation: nh-gallery-in 180ms ease-out; transition: transform 160ms ease; }
+@keyframes nh-gallery-in { from { transform: translateY(100%); } }
 .nh-gallery[data-dragging] { transform: translateY(calc(100% - var(--cc-row-h) - var(--cc-space-12))); }
-@media (prefers-reduced-motion: reduce) { .nh-gallery { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nh-gallery { animation: none; transition: none; } }
+.nh-note-line { flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

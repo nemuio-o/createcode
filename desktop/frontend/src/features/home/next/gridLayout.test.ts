@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clampCells, gridColumns, gridRows, layoutGrid, MAX_WIDGETS, packCells, type GridItem, type GridLayout } from "./gridLayout";
+import { clampCells, gridColumns, gridGap, gridRows, layoutGrid, MAX_WIDGETS, packCells, type GridItem, type GridLayout } from "./gridLayout";
 import { DEFAULT_HOME, WIDGET_KINDS, widgetKind } from "./widgetKinds";
 
 const item = (id: string, w: number, h: number, min = { w: 1, h: 1 }, max = { w: 6, h: 4 }): GridItem => ({ id, size: { w, h }, min, max });
@@ -114,6 +114,20 @@ test("every kind's default size lies within its min and max", () => {
 
 test("a 1280x720 window with the sidebar open (board 1012px) has 8 columns", () => {
   assert.equal(gridColumns(1012), 8);
+});
+
+test("the gap opens up only where it costs no column and no row", () => {
+  assert.equal(gridColumns(1012), 8);
+  for (const [width, height] of [[1012, 660], [1012, 600], [700, 480], [1500, 900], [2200, 1300]]) {
+    for (const foot of [0, 36]) {
+      const gap = gridGap(width, height, foot);
+      assert.ok(gap >= 12 && gap <= 24);
+      assert.equal(gridColumns(width, gap), gridColumns(width));
+      const rows = (space: number) => gridRows(foot ? height - foot - space : height, space);
+      assert.equal(rows(gap), rows(12));
+    }
+  }
+  assert.ok(gridGap(1012, 660) > 12, "a common window has room for more");
 });
 
 test("pinned items keep their cell; others fill the free space around them", () => {

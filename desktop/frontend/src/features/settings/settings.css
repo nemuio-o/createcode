@@ -341,13 +341,13 @@
 
 .settings-dialog .settings-content .check-label {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: var(--cc-space-8);
   margin: var(--cc-space-16) 0;
   font-size: var(--cc-type-md);
 }
 
-.settings-dialog .settings-content .check-label input { width: 16px; min-height: 16px; }
 
 .settings-dialog .settings-content .settings-field { margin: var(--cc-space-16) 0; }
 .settings-dialog .settings-content .settings-field > label:not(.check-label) { margin: 0; }

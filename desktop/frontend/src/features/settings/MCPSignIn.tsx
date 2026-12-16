@@ -1,3 +1,4 @@
+import { openExternalURL } from "../../externalURL";
 import { useEffect, useRef, useState } from "react";
 import { LogIn, LogOut } from "lucide-react";
 import { json } from "../../api";
@@ -44,15 +45,6 @@ const defaultApi: MCPSignInApi = {
   status: (name) => json<MCPAuthStatus>(`/mcp/auth?name=${encodeURIComponent(name)}`),
 };
 
-const defaultOpenURL = (url: string) => {
-  const runtime = (window as Window & { wails?: { Browser?: { OpenURL?: (target: string) => unknown } } }).wails;
-  if (typeof runtime?.Browser?.OpenURL === "function") {
-    void runtime.Browser.OpenURL(url);
-    return;
-  }
-  window.open(url, "_blank", "noopener,noreferrer");
-};
-
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -92,7 +84,7 @@ function formatExpiry(value: string, language: string) {
   return date.toLocaleString(language === "ja" ? "ja-JP" : "en-US");
 }
 
-export function MCPSignIn({ server, canManage, api = defaultApi, openURL = defaultOpenURL, onChanged }: MCPSignInProps) {
+export function MCPSignIn({ server, canManage, api = defaultApi, openURL = openExternalURL, onChanged }: MCPSignInProps) {
   const { t, language } = useI18n();
   const [phase, setPhase] = useState<Phase>(() => initialPhase(server.auth));
   const [busy, setBusy] = useState(false);

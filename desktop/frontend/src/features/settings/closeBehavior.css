@@ -35,13 +35,6 @@
   opacity: 0.6;
 }
 
-.close-behavior > label.close-behavior-option > input[type="radio"] {
-  width: auto;
-  height: auto;
-  min-height: 0;
-  margin: var(--cc-space-2) 0 0;
-}
-
 .close-behavior .close-behavior-text {
   display: grid;
   gap: var(--cc-space-2);

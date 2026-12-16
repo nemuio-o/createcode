@@ -130,6 +130,14 @@ test("the workspace panel tablist owns only tabs while close and add buttons sit
   const app = await mountApp();
   try {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    assert.equal(app.container.querySelector(".workspace-panel-tab"), null, "no panel is open until it is asked for");
+    const field = app.container.querySelector<HTMLInputElement>(".workspace-launcher input");
+    assert.ok(field, "the empty pane offers a place to type what to open");
+    await act(async () => {
+      const key = Object.keys(field).find((name) => name.startsWith("__reactProps$"))!;
+      (field as unknown as Record<string, { onChange: (event: unknown) => void }>)[key].onChange({ target: { value: "example.com" } });
+    });
+    await act(async () => { app.container.querySelector<HTMLButtonElement>(".workspace-launcher li button")!.click(); });
     const tablist = app.container.querySelector('.workspace-tabs [role="tablist"]');
     assert.ok(tablist, "the workspace strip keeps a tablist");
     const owned = ownedNodes(tablist);

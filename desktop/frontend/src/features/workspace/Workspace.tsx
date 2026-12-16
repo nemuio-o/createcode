@@ -1,7 +1,6 @@
 import { isModKey, platformInfo, shortcutLabel } from "../app/platform";
 import { useI18n } from "../../i18n";
 import { middlePath } from "../home/next/gitSummary";
-import { createPortal } from "react-dom";
 import {
   lazy,
   Suspense,
@@ -20,9 +19,11 @@ import {
   FileDiff,
   FilePlus2,
   Folder,
-  FolderGit2,
   FolderPlus,
+  FolderTree,
   GitBranch,
+  GitPullRequest,
+  Globe,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -60,6 +61,9 @@ import GitPanel from "./GitPanel";
 import GithubPanel from "./GithubPanel";
 import WorktreesPanel from "./WorktreesPanel";
 import WorkflowsPanel from "./WorkflowsPanel";
+import WorkspaceLauncher from "./WorkspaceLauncher";
+import SitePanel from "./SitePanel";
+import { siteHost } from "./siteTabs";
 import { useMenuKeys } from "./useMenuKeys";
 import { canRetryWorkspaceFailure, workspaceFailureText } from "./workspaceFailure";
 import type { WorkspaceFailure } from "./workspaceFailure";
@@ -68,6 +72,8 @@ import {
   closePanel,
   closedPanelsForMenu,
   DEFAULT_PANELS,
+  NEW_PANEL,
+  SITE_PREFIX,
   isValidPanel,
   movePanel,
   movePanelTo,
@@ -166,8 +172,8 @@ function savedLayout(key: string): Layout {
     return {
       paths: [],
       selected: "",
-      tab: "Files",
-      panels: ["Files", "Shell", "Git", "Diff:*"],
+      tab: "",
+      panels: [...DEFAULT_PANELS],
       scroll: 0,
       fileScrolls: {},
       diffPath: "",
@@ -224,38 +230,14 @@ export default function Workspace(props: Props) {
   const recoveryOperations = useRef(new Map<string, Promise<unknown>>());
   const [selected, setSelected] = useState("");
   const [closing, setClosing] = useState("");
-  const [tab, setTab] = useState("Files");
+  const [tab, setTab] = useState("");
   const [panelTabs, setPanelTabs] = useState(() => [...DEFAULT_PANELS]);
-  const [openMenu, setOpenMenu] = useState(false);
   const [draggedTab, setDraggedTab] = useState("");
   const [dropTarget, setDropTarget] = useState("");
   const panelTabList = useRef<HTMLDivElement>(null);
-  const openMenuButton = useRef<HTMLButtonElement>(null);
-  const openMenuList = useRef<HTMLDivElement>(null);
-  const [menuPlacement, setMenuPlacement] = useState<{ left: number; top: number } | null>(null);
   useEffect(() => {
     if (props.visible) panelTabList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [tab, props.visible]);
-  useEffect(() => {
-    if (!openMenu) return;
-    const updatePlacement = () => {
-      const rect = openMenuButton.current?.getBoundingClientRect();
-      if (!rect) return;
-      const width = 190;
-      setMenuPlacement({
-        left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
-        top: rect.bottom + 4,
-      });
-    };
-    updatePlacement();
-    window.addEventListener("resize", updatePlacement);
-    window.addEventListener("scroll", updatePlacement, true);
-    return () => {
-      window.removeEventListener("resize", updatePlacement);
-      window.removeEventListener("scroll", updatePlacement, true);
-    };
-  }, [openMenu]);
-  useMenuKeys(openMenu, () => setOpenMenu(false), openMenuButton, openMenuList);
   const [captionMenu, setCaptionMenu] = useState(false);
   const captionMenuButton = useRef<HTMLButtonElement>(null);
   const captionMenuList = useRef<HTMLDivElement>(null);
@@ -438,7 +420,6 @@ export default function Workspace(props: Props) {
     setRootTreeError("");
     setClosing("");
     setExpanded([""]);
-    setOpenMenu(false);
     setDraggedTab("");
     setDropTarget("");
     setError("");
@@ -869,6 +850,10 @@ export default function Workspace(props: Props) {
     if (panelTabs.length === 0 ? tab === "" : panelTabs.includes(tab)) return;
     setTab(panelTabs[0] || "");
   }, [panelTabs, tab]);
+  // A new tab that was left for another one has nothing in it to come back to.
+  useEffect(() => {
+    if (tab !== NEW_PANEL && panelTabs.includes(NEW_PANEL)) setPanelTabs((panels) => panels.filter((panel) => panel !== NEW_PANEL));
+  }, [panelTabs, tab]);
   function close(path: string, discard = false) {
     const file = filesRef.current.find((file) => file.path === path);
     if (file?.saving) return;
@@ -1096,6 +1081,10 @@ export default function Workspace(props: Props) {
                 ? t("Workflows", "ワークフロー")
                 : value === "Diff:*"
                   ? t("Diff", "差分")
+                  : value === NEW_PANEL
+                    ? t("New tab", "新しいタブ")
+                  : value.startsWith(SITE_PREFIX)
+                    ? siteHost(value.slice(SITE_PREFIX.length))
                   : value.startsWith("Editor:")
                     ? `${t("Edit ·", "編集 ·")} ${value.slice(7).split(/[\\/]/).at(-1)}`
                     : `${t("Diff", "差分")} · ${value.slice(5).split(/[\\/]/).at(-1)}`;
@@ -1109,11 +1098,15 @@ export default function Workspace(props: Props) {
     ) : value === "Shell" ? (
       <Terminal size={13} />
     ) : value === "GitHub" ? (
-      <FolderGit2 size={13} />
+      <GitPullRequest size={13} />
     ) : value === "Worktrees" ? (
-      <GitBranch size={13} />
+      <FolderTree size={13} />
     ) : value === "Workflows" ? (
       <Workflow size={13} />
+    ) : value === NEW_PANEL ? (
+      <Plus size={13} />
+    ) : value.startsWith(SITE_PREFIX) ? (
+      <Globe size={13} />
     ) : (
       <GitBranch size={13} />
     );
@@ -1132,8 +1125,7 @@ export default function Workspace(props: Props) {
   function openPanel(value: string) {
     setPanelTabs((panels) => (panels.includes(value) ? panels : [...panels, value]));
     activatePanel(value);
-    setOpenMenu(false);
-    focusPanelTab(value);
+    if (value !== NEW_PANEL) focusPanelTab(value);
   }
   function closeTab(value: string) {
     if (value.startsWith("Editor:")) {
@@ -1160,7 +1152,26 @@ export default function Workspace(props: Props) {
     setPanelTabs((panels) => movePanelTo(panels, source, target));
     focusPanelTab(source);
   }
-  const closedPanels = closedPanelsForMenu(panelTabs);
+  const panelDetail: Record<string, string> = {
+    Files: t("Browse and edit the project", "プロジェクトを見て編集する"),
+    Shell: t("Run commands", "コマンドを実行する"),
+    Git: t("Stage, commit and switch branches", "ステージ・コミット・ブランチの切り替え"),
+    "Diff:*": t("Review changed lines", "変わった行を確かめる"),
+    GitHub: t("Pull requests, issues and checks", "プルリクエスト・Issue・チェック"),
+    Worktrees: t("Work on branches side by side", "ブランチごとに作業フォルダを分ける"),
+    Workflows: t("Run saved steps", "決めた手順を実行する"),
+  };
+  const launcher = <WorkspaceLauncher
+    server={props.server} cwd={props.cwd} sessionID={props.sessionID} focus={tab === NEW_PANEL}
+    panels={props.cwd ? closedPanelsForMenu(panelTabs).map((value) => ({ key: value, icon: panelIcon(value), label: panelLabel(value), detail: panelDetail[value], run: () => openPanel(value) })) : []}
+    onFile={(file) => void open(file)}
+    onSite={(address) => openPanel(SITE_PREFIX + address)}
+  />;
+  function moveSite(value: string, address: string) {
+    const next = SITE_PREFIX + address;
+    setPanelTabs((panels) => panels.includes(next) ? panels.filter((panel) => panel !== value) : panels.map((panel) => panel === value ? next : panel));
+    setTab(next);
+  }
   return (
     <aside
       className="workspace"
@@ -1282,49 +1293,11 @@ export default function Workspace(props: Props) {
             </div>
           );
         })}
-        {closedPanels.length > 0 && (
+        {panelTabs.length > 0 && (
           <div className="workspace-tab-add">
-            <button
-              ref={openMenuButton}
-              className="icon"
-              type="button"
-              aria-label={t("Open a panel", "パネルを開く")}
-              title={t("Open a panel", "パネルを開く")}
-              aria-haspopup="menu"
-              aria-expanded={openMenu}
-              onClick={() => {
-                if (openMenu) {
-                  setOpenMenu(false);
-                  return;
-                }
-                const rect = openMenuButton.current?.getBoundingClientRect();
-                if (rect)
-                  setMenuPlacement({
-                    left: Math.max(8, Math.min(rect.left, window.innerWidth - 190 - 8)),
-                    top: rect.bottom + 4,
-                  });
-                setOpenMenu(true);
-              }}
-            >
+            <button className="icon" type="button" aria-label={t("New tab", "新しいタブ")} title={t("New tab", "新しいタブ")} onClick={() => openPanel(NEW_PANEL)}>
               <Plus size={14} />
             </button>
-            {openMenu && createPortal(
-              <div
-                ref={openMenuList}
-                className="workspace-tab-menu"
-                role="menu"
-                aria-label={t("Open a panel", "パネルを開く")}
-                style={menuPlacement ? { left: menuPlacement.left, top: menuPlacement.top } : undefined}
-              >
-                {closedPanels.map((value) => (
-                  <button key={value} role="menuitem" type="button" tabIndex={-1} onClick={() => openPanel(value)}>
-                    {panelIcon(value)}
-                    <span>{panelLabel(value)}</span>
-                  </button>
-                ))}
-              </div>,
-              document.body,
-            )}
           </div>
         )}
       </div>
@@ -1443,31 +1416,18 @@ export default function Workspace(props: Props) {
           )}
         </div>
       )}
-      {!props.connected || !props.cwd ? (
+      {!props.connected ? (
         <div className="workspace-empty">
           <Folder size={26} />
           <h2>{t("Your workspace", "作業スペース")}</h2>
-          <p>
-            {props.connected
-              ? t("Select a project or open a thread to explore files and changes.", "ファイルと変更を表示するには、プロジェクトを選択するかスレッドを開いてください。")
-              : t("Connect a server to open your workspace.", "作業スペースを開くにはサーバーに接続してください。")}
-          </p>
-          {!props.connected && props.onConnect && (
+          <p>{t("Connect a server to open your workspace.", "作業スペースを開くにはサーバーに接続してください。")}</p>
+          {props.onConnect && (
             <button type="button" className="secondary" onClick={props.onConnect}>
               {t("Connect a server", "サーバーに接続")}
             </button>
           )}
         </div>
-      ) : panelTabs.length === 0 ? (
-        <div className="workspace-empty workspace-panels-empty">
-          <Folder size={26} />
-          <h2>{t("No panels open", "開いているパネルはありません")}</h2>
-          <button className="secondary" onClick={() => openPanel("Files")}>
-            {t("Open Files", "ファイルを開く")}
-          </button>
-          <p>{t("Use + to open Shell, Git or Diff.", "＋からシェル・Git・差分も開けます。")}</p>
-        </div>
-      ) : (
+      ) : tab.startsWith(SITE_PREFIX) ? null : tab === NEW_PANEL || !panelTabs.length || !props.cwd ? launcher : (
         <div
           className={`workspace-content ${tab === "Files" || tab.startsWith("Editor:") ? "editing-workspace" : ""} ${tab === "Files" ? "files-list" : ""}`}
         >
@@ -1876,6 +1836,8 @@ export default function Workspace(props: Props) {
           ) : null}
         </div>
       )}
+      {props.connected && panelTabs.filter((value) => value.startsWith(SITE_PREFIX)).map((value) => <SitePanel key={value}
+        address={value.slice(SITE_PREFIX.length)} server={props.server} hidden={tab !== value} onNavigate={(address) => moveSite(value, address)} />)}
     </aside>
   );
 }

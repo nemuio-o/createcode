@@ -668,11 +668,32 @@ func schemas() map[string]any {
 			"nextCursor": map[string]any{"type": []string{"string", "null"}},
 		}, "items")
 	}
+	sourcePluginView := object(map[string]any{
+		"name": str(), "description": str(), "category": str(), "author": str(), "version": str(),
+		"homepage": str(), "installable": boolean(), "reason": str(), "installed": boolean(),
+	}, "name", "description", "category", "author", "version", "installable", "reason", "installed")
+	pluginSourceView := object(map[string]any{
+		"id": str(), "repo": str(), "name": str(), "owner": str(), "updatedAt": dateTime(),
+		"plugins": array(ref("PluginSourcePlugin")),
+	}, "id", "repo", "name", "owner", "updatedAt", "plugins")
+	claudePluginView := object(map[string]any{
+		"name": str(), "description": str(), "version": str(), "dir": str(),
+		"enabled": boolean(), "trusted": boolean(), "digest": str(),
+		"commands": integer(), "skills": integer(), "agents": integer(),
+		"warnings": array(str()), "hasHooks": boolean(), "hasMCPServers": boolean(),
+		"source": str(), "commandNames": array(str()), "skillNames": array(str()),
+		"agentNames": array(str()), "hookCommands": array(str()), "mcpServers": array(str()),
+	}, "name", "description", "version", "dir", "enabled", "trusted", "digest",
+		"commands", "skills", "agents", "warnings", "hasHooks", "hasMCPServers",
+		"source", "commandNames", "skillNames", "agentNames", "hookCommands", "mcpServers")
 
 	return map[string]any{
-		"Problem":     problem,
-		"Session":     session,
-		"SessionPage": page(ref("Session")),
+		"PluginSourcePlugin": sourcePluginView,
+		"PluginSource":       pluginSourceView,
+		"ClaudePluginView":   claudePluginView,
+		"Problem":            problem,
+		"Session":            session,
+		"SessionPage":        page(ref("Session")),
 		"SessionCreateRequest": object(map[string]any{
 			"title":         str(),
 			"cwd":           str(),
@@ -1227,6 +1248,62 @@ func operations() map[string]opDetail {
 			description: "items contains workspace slash commands; catalog is the stable " +
 				"command-palette action index used by key bindings.",
 			params: []parameter{cwd}, successSchema: "CommandsResponse",
+		},
+		"GET /api/v1/plugins/sources": {
+			summary:     "List saved GitHub plugin marketplace sources",
+			description: "Reads saved marketplace metadata without making any network request.",
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{
+					"sources": array(ref("PluginSource")),
+				}, "sources"),
+			},
+		},
+		"POST /api/v1/plugins/sources": {
+			summary:     "Add a GitHub plugin marketplace source (admin only)",
+			description: "Fetches .claude-plugin/marketplace.json from the GitHub repository and saves it under the plugin home.",
+			body: &requestBody{Required: true, Content: map[string]mediaType{
+				"application/json": {Schema: object(map[string]any{"repo": str()}, "repo")},
+			}},
+			successCode: "201", successSchema: "PluginSource",
+			extras: []string{"400", "403", "404", "409", "422", "502"},
+		},
+		"DELETE /api/v1/plugins/sources/{source}": {
+			summary:     "Remove a saved plugin marketplace source (admin only)",
+			description: "Installed plugins from the source are kept.",
+			params:      []parameter{{Name: "source", In: "path", Required: true, Description: "Source id (owner~repo)", Schema: str()}},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{"id": str(), "removed": boolean()}, "id", "removed"),
+			},
+			extras: []string{"403", "404"},
+		},
+		"POST /api/v1/plugins/sources/{source}/refresh": {
+			summary:       "Refresh a saved plugin marketplace source (admin only)",
+			description:   "Fetches the latest marketplace.json and replaces the saved plugin list.",
+			params:        []parameter{{Name: "source", In: "path", Required: true, Description: "Source id (owner~repo)", Schema: str()}},
+			successSchema: "PluginSource",
+			extras:        []string{"403", "404", "422", "502"},
+		},
+		"POST /api/v1/plugins/sources/{source}/plugins/{plugin}/install": {
+			summary:     "Install or update a plugin from a marketplace source (admin only)",
+			description: "Downloads the plugin folder from the repository archive, installs it untrusted, and returns its view for review before trust.",
+			params: []parameter{
+				{Name: "source", In: "path", Required: true, Description: "Source id (owner~repo)", Schema: str()},
+				{Name: "plugin", In: "path", Required: true, Description: "Plugin name", Schema: str()},
+			},
+			successSchema: "ClaudePluginView",
+			extras:        []string{"403", "404", "409", "422", "502"},
+		},
+		"DELETE /api/v1/plugins/sources/{source}/plugins/{plugin}/install": {
+			summary:     "Uninstall a plugin installed from a marketplace source (admin only)",
+			description: "Removes the installed plugin folder, installed record, and trust entries. Works even when the source was removed.",
+			params: []parameter{
+				{Name: "source", In: "path", Required: true, Description: "Source id (owner~repo)", Schema: str()},
+				{Name: "plugin", In: "path", Required: true, Description: "Plugin name", Schema: str()},
+			},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{"name": str(), "uninstalled": boolean()}, "name", "uninstalled"),
+			},
+			extras: []string{"403", "404"},
 		},
 		"GET /api/v1/plugins/marketplace": {
 			summary:     "Search configured plugin marketplace catalogs",
@@ -2061,6 +2138,37 @@ func operations() map[string]opDetail {
 				}},
 			},
 			extras: []string{"400", "403", "413", "415", "422", "500"},
+		},
+		"POST /api/v1/mcp": {
+			summary:     "Add a user-level MCP server (admin only)",
+			description: "Creates a createcode-user definition in ~/.createcode/mcp.json. Header and env values are stored as secrets and never written to mcp.json. The name must be unique across all resolved sources. Requires admin scope.",
+			body: &requestBody{Required: true, Content: map[string]mediaType{"application/json": {Schema: object(map[string]any{
+				"name": str(), "url": str(), "command": str(), "args": array(str()),
+				"headers": map[string]any{"type": "object", "additionalProperties": str()},
+				"env":     map[string]any{"type": "object", "additionalProperties": str()},
+			}, "name")}}},
+			successCode: "201",
+			extras:      []string{"400", "403", "409", "413", "415"},
+		},
+		"DELETE /api/v1/mcp/{name}": {
+			summary:     "Remove a native MCP server (admin only)",
+			description: "Removes a createcode or createcode-user definition with its saved secrets, trust entry, sign-in tokens, client registration and pending sign-in. Other sources return 409 defined elsewhere naming the source. Requires admin scope.",
+			params: []parameter{
+				{Name: "name", In: "path", Required: true, Description: "MCP server name", Schema: str()},
+				query("source", str(), false, "Definition source to confirm; omitted uses the resolved source"),
+			},
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{"name": str(), "removed": boolean()}, "name", "removed")},
+			extras:         []string{"400", "403", "404", "409"},
+		},
+		"POST /api/v1/mcp/check": {
+			summary:     "Test an MCP server connection (admin only)",
+			description: "Connects once with a 30 second timeout and lists tools. Requires the server to be enabled and trusted, otherwise 409. Connection failures return 200 with ok=false and a short message that never includes saved header or env values. Descriptions are cut to 300 characters. Requires admin scope.",
+			body:        &requestBody{Required: true, Content: map[string]mediaType{"application/json": {Schema: object(map[string]any{"name": str()}, "name")}}},
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{
+				"ok": boolean(), "needsSignIn": boolean(), "message": str(),
+				"tools": array(object(map[string]any{"name": str(), "description": str(), "enabled": boolean()}, "name", "description", "enabled")),
+			}, "ok", "needsSignIn", "message", "tools")},
+			extras: []string{"400", "403", "404", "409", "415"},
 		},
 		"POST /mcp": {
 			summary: "Serve MCP resources and prompts over JSON-RPC",

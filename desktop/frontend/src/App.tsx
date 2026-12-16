@@ -167,6 +167,7 @@ const HomeSettings = lazy(() => import("./features/home/HomeSettings"));
 const SessionManagement = lazy(() => import("./features/settings/SessionManagement").then((module) => ({ default: module.SessionManagement })));
 const StorageOverview = lazy(() => import("./features/settings/StorageOverview").then((module) => ({ default: module.StorageOverview })));
 const AgentManagement = lazy(() => import("./features/settings/AgentManagement").then((module) => ({ default: module.AgentManagement })));
+const NotifyWebhook = lazy(() => import("./features/settings/NotifyWebhook").then((module) => ({ default: module.NotifyWebhook })));
 const Extensions = lazy(() => import("./features/settings/Extensions").then((module) => ({ default: module.Extensions })));
 const ModelsOverview = lazy(() => import("./features/settings/ModelsOverview").then((module) => ({ default: module.ModelsOverview })));
 const DiagnosticsPanel = lazy(() => import("./features/settings/DiagnosticsPanel").then((module) => ({ default: module.DiagnosticsPanel })));
@@ -4483,10 +4484,10 @@ function SettingsDialog({
     Connection: ["server url", "access token", "サーバー", "接続", "トークン"],
     Appearance: ["theme", "language", "言語", "日本語", "テーマ", "外観"],
     Updates: ["update", "release", "version", "更新", "リリース", "バージョン"],
-    "Home and notifications": ["home sections", "notification retention", "news feed", "restore tabs", "desktop notifications", "os notifications", "run finished", "approval needed", "ホーム", "通知", "ニュース", "タブ", "デスクトップ通知", "承認"],
+    "Home and notifications": ["home sections", "notification retention", "news feed", "restore tabs", "desktop notifications", "os notifications", "run finished", "approval needed", "slack", "webhook", "ホーム", "通知", "ニュース", "タブ", "デスクトップ通知", "承認"],
     "Sessions and data": ["active threads", "archive threads", "restore threads", "trash threads", "スレッド", "アーカイブ", "ゴミ箱", "復元", "database size", "storage usage", "message content", "reclaimable space", "usage", "storage", "使用量", "容量", "データベース", "ストレージ", "メッセージ", "回収可能"],
     Agents: ["agent definitions", "model id", "default workspace", "system instructions", "エージェント", "モデル", "作業場所", "指示"],
-    "MCP and plugins": ["mcp servers", "claude plugins", "plugin trust", "hooks", "extensions", "プラグイン", "サーバー", "フック", "信頼"],
+    "MCP and plugins": ["mcp servers", "claude plugins", "plugin trust", "hooks", "extensions", "skills", "connectors", "プラグイン", "サーバー", "フック", "信頼", "スキル", "接続"],
     Models: ["models", "providers", "model availability", "provider connection", "authentication", "モデル", "プロバイダー", "認証", "接続"],
     "Web search": ["searxng", "search connection", "search url", "websearch", "検索", "接続確認", "ウェブ検索"],
     "Editor and handover": ["editor command", "open in editor", "handover", "handover files", "エディタ", "コマンド", "引き継ぎ", "文書"],
@@ -4503,7 +4504,7 @@ function SettingsDialog({
     "Home and notifications": t("Choose what appears on Home and how read notifications are kept.", "ホームに表示する内容と既読通知の保存期間を設定します。"),
     "Sessions and data": t("Manage active, archived and deleted threads, and see how much storage they use.", "実行中・アーカイブ・削除したスレッドと、その使用容量を管理します。"),
     Agents: t("Manage agent definitions and their workspace behavior.", "エージェントの定義と作業場所の動作を管理します。"),
-    "MCP and plugins": t("Connect MCP services and review installed plugins.", "MCPサービスへの接続とインストール済みプラグインを管理します。"),
+    "MCP and plugins": t("Connect services, and add plugins and skills for the agent to use.", "エージェントが使うサービス、プラグイン、スキルを追加します。"),
     Models: t("Choose the default model and connect providers.", "既定のモデルを選び、プロバイダーをつなぎます。"),
     "Web search": t("Let the agent look things up on the web.", "エージェントがウェブで調べものをできるようにします。"),
     "Editor and handover": t("Choose the editor command and the handover documents threads read.", "エディタのコマンドと、スレッドが読む引き継ぎ文書を設定します。"),
@@ -4732,7 +4733,7 @@ function SettingsDialog({
           </select>
         </label>
       </div>
-      <div hidden={selectedCategory !== "Home and notifications"}>{homeSettings}<NotificationSettings /></div>
+      <div hidden={selectedCategory !== "Home and notifications"}>{homeSettings}<NotificationSettings />{initial.connected && selectedCategory === "Home and notifications" && <Suspense fallback={null}><NotifyWebhook /></Suspense>}</div>
       {selectedCategory === "Sessions and data" && (
         initial.connected ? (
           <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><SessionManagement activeSessions={sessions} sessionsLoading={sessionsLoading} runningSessionIds={runningSessionIds} onSessionsChanged={onSessionsChanged} /></Suspense>

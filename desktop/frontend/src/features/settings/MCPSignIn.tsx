@@ -33,6 +33,8 @@ export type MCPSignInApi = {
 export type MCPSignInProps = {
   server: MCPSignInServer;
   canManage: boolean;
+  /** Starts the sign-in once, when the user has just added the server. */
+  autoStart?: boolean;
   api?: MCPSignInApi;
   openURL?: (url: string) => void;
   onChanged?: () => void;
@@ -84,7 +86,7 @@ function formatExpiry(value: string, language: string) {
   return date.toLocaleString(language === "ja" ? "ja-JP" : "en-US");
 }
 
-export function MCPSignIn({ server, canManage, api = defaultApi, openURL = openExternalURL, onChanged }: MCPSignInProps) {
+export function MCPSignIn({ server, canManage, autoStart = false, api = defaultApi, openURL = openExternalURL, onChanged }: MCPSignInProps) {
   const { t, language } = useI18n();
   const [phase, setPhase] = useState<Phase>(() => initialPhase(server.auth));
   const [busy, setBusy] = useState(false);
@@ -128,6 +130,15 @@ export function MCPSignIn({ server, canManage, api = defaultApi, openURL = openE
   const signedIn = phase.kind === "signed_in" || (phase.kind === "idle" && server.auth?.signedIn === true);
   const expired = phase.kind === "idle" && server.auth?.expired === true;
   const expiresAt = phase.kind === "signed_in" ? phase.expiresAt : phase.kind === "idle" ? server.auth?.expiresAt : undefined;
+
+  const startRef = useRef<() => Promise<void>>(undefined);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoStart || started.current) return;
+    started.current = true;
+    void startRef.current?.();
+  }, [autoStart]);
+  startRef.current = start;
 
   if (!server.url) return null;
 

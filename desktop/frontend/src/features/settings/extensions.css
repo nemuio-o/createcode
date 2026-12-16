@@ -1,0 +1,61 @@
+/* Settings > MCP and plugins: tabs, rows (providers.css), cards. */
+.extensions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-gap-group); padding-top: var(--cc-space-8); }
+.ext-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cc-gap-inline); }
+.ext-tabs { display: inline-flex; gap: var(--cc-gap-inline-tight); }
+.ext-tabs button { min-height: var(--cc-control-h-md); padding: 0 var(--cc-space-12); border: 0; border-radius: var(--cc-radius-md); color: var(--cc-muted); background: none; font: inherit; font-size: var(--cc-type-base); cursor: pointer; }
+.ext-tabs button:hover { background: var(--cc-hover); }
+.ext-tabs button[aria-selected="true"] { color: var(--cc-text); background: var(--cc-hover); font-weight: var(--cc-weight-strong); }
+.ext-tabs button:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 1px; }
+.settings-dialog .settings-content label.ext-search { position: relative; flex: 0 1 220px; margin: 0; }
+.ext-search > svg { position: absolute; inset-inline-start: var(--cc-space-8); top: 50%; color: var(--cc-muted); transform: translateY(-50%); pointer-events: none; }
+.settings-dialog .settings-content .ext-search input { width: 100%; margin: 0; padding-inline-start: var(--cc-space-32); }
+
+.ext-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-gap-section); }
+.ext-panel > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-gap-stack); min-width: 0; }
+.settings-dialog .ext-panel h4 { margin: 0; font-size: var(--cc-type-base); font-weight: var(--cc-weight-strong); }
+.settings-dialog .ext-panel h5 { margin: 0; font-size: var(--cc-type-md); font-weight: var(--cc-weight-strong); }
+.ext-panel .pv-section-head { margin: 0; }
+.settings-dialog .extensions .pv-note { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); line-height: 1.5; overflow-wrap: anywhere; }
+.settings-dialog .extensions .pv-result { margin: 0; font-size: var(--cc-type-md); line-height: 1.5; overflow-wrap: anywhere; }
+.settings-dialog .extensions .pv-result[role="alert"] { color: var(--cc-error); }
+.settings-dialog .extensions .ext-empty { margin: 0; padding: var(--cc-pad-surface); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); color: var(--cc-muted); font-size: var(--cc-type-base); }
+.ext-form { padding: var(--cc-pad-surface); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); background: var(--cc-surface); }
+
+.ext-initial { display: inline-grid; flex: 0 0 auto; place-items: center; width: var(--cc-control-h-md); height: var(--cc-control-h-md); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); color: var(--cc-muted); font-size: var(--cc-type-base); font-weight: var(--cc-weight-strong); }
+.extensions .pv-toggle { gap: var(--cc-gap-inline); }
+.extensions .pv-row .pv-name small,
+.ext-cards .pv-name small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ext-detail[data-tone="warn"] { color: var(--cc-warn); }
+.ext-detail[data-tone="error"] { color: var(--cc-error); }
+/* Lines up with the name: card inset 12 + chevron 16 + gap 8 + initial 32 + gap 8. */
+.ext-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-gap-group); padding-inline-start: calc(var(--cc-space-12) + var(--cc-space-16) + var(--cc-gap-inline) + var(--cc-control-h-md) + var(--cc-gap-inline)); }
+:where(:root[data-narrow]) .ext-body { padding-inline-start: var(--cc-space-12); }
+.ext-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--cc-space-4) var(--cc-gap-group); margin: 0; font-size: var(--cc-type-md); line-height: 1.5; }
+.ext-facts > div { display: contents; }
+.ext-facts dt { color: var(--cc-muted); }
+.ext-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.ext-facts code,
+.ext-fold code { display: block; font-size: var(--cc-type-md); overflow-wrap: anywhere; white-space: pre-wrap; }
+.extensions .mcp-signin { margin: 0; padding: 0; border: 0; }
+.ext-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-gap-stack); }
+.ext-tools ul { max-height: 320px; margin: 0; padding: 0; overflow: auto; border-block: 1px solid var(--cc-border); list-style: none; }
+.ext-tools li { display: flex; align-items: center; gap: var(--cc-gap-inline); min-height: var(--cc-control-h-lg); padding: var(--cc-space-4) 0; }
+.ext-tools li + li { border-top: 1px solid var(--cc-border); }
+
+.ext-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--cc-gap-stack); margin: 0; padding: 0; list-style: none; }
+.ext-cards > li { display: flex; align-items: center; gap: var(--cc-gap-inline); min-width: 0; padding: var(--cc-pad-card); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); background: var(--cc-surface); }
+.ext-cards .pv-name { overflow-wrap: anywhere; }
+.ext-cards .secondary { flex: 0 0 auto; }
+.ext-more { justify-self: center; }
+
+.settings-dialog .extensions .ext-fold { font-size: var(--cc-type-md); }
+.ext-fold ul { display: grid; gap: var(--cc-gap-stack); margin: var(--cc-space-8) 0 0; padding: 0; color: var(--cc-muted); line-height: 1.5; list-style: none; overflow-wrap: anywhere; }
+.ext-sources li { display: flex; align-items: center; gap: var(--cc-gap-inline); }
+.ext-skill-body { width: 100%; padding: var(--cc-pad-card); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); color: var(--cc-text); background: var(--cc-surface); font: inherit; font-size: var(--cc-type-md); line-height: 1.5; resize: vertical; }
+
+.settings-dialog .ext-kind { display: flex; flex-wrap: wrap; gap: var(--cc-space-4) var(--cc-gap-field); margin: 0; padding: 0; border: 0; }
+.ext-kind legend { float: left; width: 100%; padding: 0; font-size: var(--cc-type-md); font-weight: var(--cc-weight-strong); }
+.settings-dialog .settings-content .ext-kind label { display: inline-flex; flex-direction: row; align-items: center; gap: var(--cc-gap-inline); min-height: var(--cc-row-h); margin: 0; font-size: var(--cc-type-md); font-weight: var(--cc-weight-regular); }
+.ext-pairs { display: grid; justify-items: start; gap: var(--cc-gap-stack); }
+.ext-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: var(--cc-gap-inline); width: 100%; }
+:where(:root[data-narrow]) .settings-dialog .settings-content label.ext-search { flex: 1 1 100%; }

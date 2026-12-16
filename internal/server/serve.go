@@ -825,10 +825,16 @@ func (s *server) registerRoutes(mux *apiroutes.Mux) {
 	mux.HandleFunc("/api/v1/keymap", s.handleKeymap)
 	mux.HandleFunc("/api/v1/hooks", s.handleHooks)
 	mux.HandleFunc("/api/v1/mcp", s.handleMCP)
+	mux.HandleFunc("/api/v1/mcp/check", s.handleMCPCheck)
+	mux.HandleFunc("/api/v1/mcp/{name}", s.handleMCPItem)
 	mux.HandleFunc("/api/v1/mcp/auth", s.handleMCPAuth)
 	mux.HandleFunc("/api/v1/rules", s.handleRules)
 	mux.HandleFunc("/api/v1/memory", s.handleMemory)
 	mux.HandleFunc("/api/v1/plugins", s.handlePlugins)
+	mux.HandleFunc("/api/v1/plugins/sources", s.handlePluginSources)
+	mux.HandleFunc("/api/v1/plugins/sources/{source}", s.handlePluginSource)
+	mux.HandleFunc("/api/v1/plugins/sources/{source}/refresh", s.handlePluginSourceRefresh)
+	mux.HandleFunc("/api/v1/plugins/sources/{source}/plugins/{plugin}/install", s.handlePluginSourceInstall)
 	mux.HandleFunc("/api/v1/workspace/trust", s.handleWorkspaceTrust)
 	mux.HandleFunc("/api/v1/sandbox/status", s.handleSandboxStatus)
 	mux.HandleFunc("/api/v1/plugins/marketplace", s.handlePluginMarketplace)
@@ -3684,33 +3690,56 @@ func (s *server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		s.listMCP(w, r)
 	case http.MethodPut:
 		s.updateMCP(w, r)
+	case http.MethodPost:
+		s.createMCP(w, r)
 	default:
-		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use GET or PUT")
+		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use GET, PUT or POST")
 	}
 }
 
 func mcpServerView(e mcp.Entry) map[string]any {
-	keys := make([]string, 0, len(e.Config.Env))
+	envSet := map[string]bool{}
 	for k := range e.Config.Env {
+		envSet[k] = true
+	}
+	if e.Source == mcp.SourceCreateCodeGen {
+		for _, k := range e.Config.SecretEnv {
+			envSet[k] = true
+		}
+	}
+	keys := make([]string, 0, len(envSet))
+	for k := range envSet {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	headerKeys := make([]string, 0, len(e.Config.Headers))
+	headerSet := map[string]bool{}
 	for k := range e.Config.Headers {
+		headerSet[k] = true
+	}
+	if e.Source == mcp.SourceCreateCodeGen {
+		for _, k := range e.Config.SecretHeaders {
+			headerSet[k] = true
+		}
+	}
+	headerKeys := make([]string, 0, len(headerSet))
+	for k := range headerSet {
 		headerKeys = append(headerKeys, k)
 	}
 	sort.Strings(headerKeys)
+	disabledTools := make([]string, 0, len(e.Config.DisabledTools))
+	disabledTools = append(disabledTools, e.Config.DisabledTools...)
 	view := map[string]any{
-		"name":       e.Name,
-		"source":     e.Source,
-		"transport":  e.Transport(),
-		"enabled":    e.Enabled,
-		"trusted":    e.Trusted,
-		"needsTrust": !e.Trusted,
-		"envKeys":    keys,
-		"headerKeys": headerKeys,
-		"native":     e.Source == mcp.SourceCreateCode || e.Source == mcp.SourceCreateCodeGen,
-		"digest":     mcp.DefinitionDigest(e.Config),
+		"name":          e.Name,
+		"source":        e.Source,
+		"transport":     e.Transport(),
+		"enabled":       e.Enabled,
+		"trusted":       e.Trusted,
+		"needsTrust":    !e.Trusted,
+		"envKeys":       keys,
+		"headerKeys":    headerKeys,
+		"disabledTools": disabledTools,
+		"native":        e.Source == mcp.SourceCreateCode || e.Source == mcp.SourceCreateCodeGen,
+		"digest":        mcp.DefinitionDigest(e.Config),
 	}
 	command, args, url := e.Config.Command, e.Config.Args, e.Config.URL
 	if e.Config.RawCommand != "" {
@@ -3748,11 +3777,12 @@ func (s *server) updateMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Name    string `json:"name"`
-		Source  string `json:"source"`
-		Digest  string `json:"digest"`
-		Enabled *bool  `json:"enabled"`
-		Trusted *bool  `json:"trusted"`
+		Name          string    `json:"name"`
+		Source        string    `json:"source"`
+		Digest        string    `json:"digest"`
+		Enabled       *bool     `json:"enabled"`
+		Trusted       *bool     `json:"trusted"`
+		DisabledTools *[]string `json:"disabledTools"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
 		writeProblem(w, http.StatusBadRequest, "invalid body", err.Error())
@@ -3768,12 +3798,24 @@ func (s *server) updateMCP(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusConflict, "source mismatch", "server definition changed; reload and retry")
 		return
 	}
+	native := entry.Source == mcp.SourceCreateCode || entry.Source == mcp.SourceCreateCodeGen
+	if body.DisabledTools != nil {
+		if !native {
+			writeProblem(w, http.StatusConflict, "not a native server", "disabledTools can be changed only for createcode and createcode-user definitions")
+			return
+		}
+		cleaned, err := normalizeDisabledTools(*body.DisabledTools)
+		if err != nil {
+			writeProblem(w, http.StatusBadRequest, "invalid disabledTools", err.Error())
+			return
+		}
+		body.DisabledTools = &cleaned
+	}
 
 	if body.Trusted != nil && *body.Trusted && body.Digest != "" && body.Digest != mcp.DefinitionDigest(entry.Config) {
 		writeProblem(w, http.StatusConflict, "definition changed", "server definition changed; reload and retry")
 		return
 	}
-	native := entry.Source == mcp.SourceCreateCode || entry.Source == mcp.SourceCreateCodeGen
 	if !native && body.Trusted != nil && body.Enabled != nil {
 
 		writeProblem(w, http.StatusBadRequest, "one change at a time", "change trusted or enabled in separate requests for definitions from "+entry.Source)
@@ -3799,6 +3841,12 @@ func (s *server) updateMCP(w http.ResponseWriter, r *http.Request) {
 			err = mcp.SetExternalEnabled(root, entry.Source, body.Name, *body.Enabled)
 		}
 		if err != nil {
+			writeProblem(w, http.StatusInternalServerError, "update failed", err.Error())
+			return
+		}
+	}
+	if body.DisabledTools != nil {
+		if err := mcp.SetDisabledTools(root, entry.Source, body.Name, *body.DisabledTools); err != nil {
 			writeProblem(w, http.StatusInternalServerError, "update failed", err.Error())
 			return
 		}
@@ -4122,7 +4170,20 @@ func claudePluginView(p plugin.ClaudePlugin) map[string]any {
 		"warnings":      warnings,
 		"hasHooks":      isRegularFile(p.HooksPath),
 		"hasMCPServers": isRegularFile(p.MCPServersPath),
+		"source":        p.Source,
+		"commandNames":  stringSliceOrEmpty(p.CommandNames),
+		"skillNames":    stringSliceOrEmpty(p.SkillNames),
+		"agentNames":    stringSliceOrEmpty(p.AgentNames),
+		"hookCommands":  stringSliceOrEmpty(p.HookCommands),
+		"mcpServers":    stringSliceOrEmpty(p.MCPServers),
 	}
+}
+
+func stringSliceOrEmpty(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }
 
 func isRegularFile(path string) bool {

@@ -2,159 +2,211 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
+import type { ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { Extensions } from "./Extensions.tsx";
+import { NotifyWebhook } from "./NotifyWebhook.tsx";
+import { authorizationValue, splitCommand } from "./extensionsModel.ts";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
+dom.window.HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute("open", ""); };
+dom.window.HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute("open"); };
+const opened: string[] = [];
+dom.window.open = ((url: string) => { opened.push(url); return null; }) as never;
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
-function bridgeResponse(status: number, body: unknown) {
-  return new Response(JSON.stringify({ status, body: JSON.stringify(body), headers: {} }), { status: 200 });
-}
+type Call = { method: string; path: string; body?: Record<string, unknown> };
+type Answer = unknown | { status: number; body: unknown };
+const server = (name: string, rest: object = {}) => ({ name, source: "createcode-user", transport: "http", enabled: true, trusted: true, needsTrust: false, envKeys: [], headerKeys: [], native: true, digest: "d1", url: `https://${name}.example/mcp`, disabledTools: [], ...rest });
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function setInputValue(input: HTMLInputElement, value: string) {
-  const key = Object.keys(input).find((name) => name.startsWith("__reactProps$"));
-  const props = key ? (input as unknown as Record<string, { onChange?: (event: never) => void }>)[key] : undefined;
-  props?.onChange?.({ target: { value } } as never);
-}
-
-test("webhook setting saves through admin API without echoing or sending the secret", async () => {
+/** The page against a small stand-in server; `answer` wins over the defaults. */
+async function open(answer: (call: Call) => Answer | undefined = () => undefined, page: ComponentType = Extensions) {
   const originalFetch = globalThis.fetch;
-  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
-  const secret = "https://hooks.slack.com/services/synthetic-secret";
-  let configured: "none" | "secret-store" = "none";
+  const calls: Call[] = [];
   globalThis.fetch = async (_input, init) => {
-    const request = JSON.parse(String(init?.body)) as { method: string; path: string; body?: string };
-    calls.push({ ...request, body: request.body ? JSON.parse(request.body) : undefined });
-    if (request.path === "/api/v1/settings") return bridgeResponse(200, { canEditUserConfig: true });
-    if (request.path === "/api/v1/mcp") return bridgeResponse(200, { servers: {} });
-    if (request.path === "/api/v1/plugins") return bridgeResponse(200, { items: [], claude: [] });
-    if (request.path === "/api/v1/hooks") return bridgeResponse(200, { pre_tool: [], post_tool: [], pre_tool_hooks: [], post_tool_hooks: [], events: [], warnings: [] });
-    if (request.path === "/api/v1/notify/webhook") {
-      if (request.method === "GET") return bridgeResponse(200, { configured: configured === "secret-store", source: configured });
-      if (request.method === "PUT") {
-        assert.deepEqual(JSON.parse(request.body || "{}"), { webhookSecret: secret });
-        configured = "secret-store";
-        return bridgeResponse(200, { configured: true, source: configured });
-      }
-      if (request.method === "DELETE") {
-        configured = "none";
-        return bridgeResponse(200, { configured: false, source: configured });
-      }
-    }
-    throw new Error(`Unexpected request: ${request.method} ${request.path}`);
+    const raw = JSON.parse(String(init?.body)) as { method: string; path: string; body?: string };
+    const call: Call = { method: raw.method, path: raw.path.replace("/api/v1", ""), body: raw.body ? JSON.parse(raw.body) : undefined };
+    calls.push(call);
+    let body = answer(call);
+    let status = 200;
+    if (body && typeof body === "object" && "status" in body && "body" in body) ({ status, body } = body as { status: number; body: unknown });
+    const defaults: Record<string, unknown> = {
+      "/settings": { canEditUserConfig: true }, "/mcp": { servers: {} }, "/plugins": { items: [], claude: [] }, "/skills": { items: [] },
+      "/hooks": { pre_tool: [], post_tool: [], pre_tool_hooks: [], post_tool_hooks: [] }, "/plugins/sources": { sources: [] }, "/plugins/marketplace?q=": { items: [], catalogConfigured: false },
+    };
+    body ??= call.method === "GET" ? defaults[call.path] : {};
+    return new Response(JSON.stringify({ status, body: JSON.stringify(body ?? {}), headers: {} }), { status: 200 });
   };
-
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  try {
-    await act(async () => { root.render(createElement(Extensions)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const input = container.querySelector<HTMLInputElement>('input[type="password"]');
-    assert.ok(input);
-    await act(async () => {
-      setInputValue(input, secret);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    const save = [...container.querySelectorAll("button")].find((button) => button.textContent === "Save webhook");
-    assert.ok(save);
-    await act(async () => { save.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-
-    assert.match(container.textContent || "", /saved in the current user's secret store/i);
-    assert.doesNotMatch(container.textContent || "", /synthetic-secret/);
-    assert.equal(calls.filter((call) => call.path === "/api/v1/notify/webhook" && call.method === "PUT").length, 1);
-    assert.equal(calls.some((call) => /notify|webhook/i.test(call.path) && call.method === "POST"), false);
-
-    const remove = [...container.querySelectorAll("button")].find((button) => button.textContent === "Remove saved webhook");
-    assert.ok(remove);
-    await act(async () => { remove.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.equal(calls.filter((call) => call.path === "/api/v1/notify/webhook" && call.method === "DELETE").length, 1);
-  } finally {
-    globalThis.fetch = originalFetch;
-    await act(async () => root.unmount());
-    container.remove();
-  }
-});
-
-test("explains missing admin access and disables extension management before mutations", async () => {
-  const originalFetch = globalThis.fetch;
-  const calls: Array<{ method: string; path: string }> = [];
-  globalThis.fetch = async (_input, init) => {
-    const request = JSON.parse(String(init?.body)) as { method: string; path: string };
-    calls.push(request);
-    if (request.path === "/api/v1/settings") return bridgeResponse(200, { canEditUserConfig: false });
-    if (request.path === "/api/v1/mcp") return bridgeResponse(200, { servers: { "local-tool": { name: "local-tool", source: "user", transport: "stdio", enabled: false, trusted: false, needsTrust: true, envKeys: [], headerKeys: [], native: true } } });
-    if (request.path === "/api/v1/plugins") return bridgeResponse(200, { items: [], claude: [{ name: "sample", description: "sample plugin", version: "1", dir: "sample", trusted: false, commands: 0, skills: 0, agents: 0, warnings: [], hasHooks: false, hasMCPServers: false }] });
-    if (request.path === "/api/v1/hooks") return bridgeResponse(200, { pre_tool: [], post_tool: [], pre_tool_hooks: [], post_tool_hooks: [], events: [], warnings: [] });
-    if (request.path === "/api/v1/plugins/marketplace?q=") return bridgeResponse(200, { items: [{ id: "sample", name: "Sample", version: "2", description: "sample", installed: false, enabled: false, updateAvailable: false }], catalogConfigured: true });
-    if (request.path === "/api/v1/notify/webhook") return bridgeResponse(200, { configured: false, source: "none" });
-    throw new Error(`Unexpected request: ${request.method} ${request.path}`);
+  await act(async () => { root.render(createElement(page)); await flush(); await flush(); });
+  const find = (label: string) => [...container.querySelectorAll<HTMLElement>("button, input")].find((item) => item.getAttribute("aria-label") === label || (!item.getAttribute("aria-label") && item.textContent === label));
+  return {
+    container,
+    calls,
+    sent: (method: string, path: string) => calls.filter((call) => call.method === method && call.path === path),
+    has: (label: string) => !!find(label),
+    disabled: (label: string) => (find(label) as HTMLButtonElement).disabled,
+    click: (label: string) => act(async () => { const item = find(label); assert.ok(item, `no control "${label}"`); item.click(); await flush(); await flush(); await flush(); }),
+    type: (label: string, value: string) => act(async () => {
+      const input = [...container.querySelectorAll<HTMLInputElement>("input:not([type=radio])")].find((item) => item.getAttribute("aria-label") === label || item.closest("label")?.textContent === label);
+      assert.ok(input, `no field "${label}"`);
+      const key = Object.keys(input).find((name) => name.startsWith("__reactProps$"))!;
+      (input as unknown as Record<string, { onChange: (event: never) => void }>)[key].onChange({ target: { value }, currentTarget: { value } } as never);
+    }),
+    close: async () => { globalThis.fetch = originalFetch; await act(async () => root.unmount()); container.remove(); },
   };
+}
 
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  try {
-    await act(async () => { root.render(createElement(Extensions)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(container.textContent || "", /requires admin access/i);
-    assert.match(container.textContent || "", /catalog entries do not declare plugin permissions or capabilities/i);
-    const install = [...container.querySelectorAll("button")].find((button) => button.textContent === "Install");
-    assert.ok(install?.disabled);
-    const trustedServer = container.querySelector<HTMLInputElement>('input[aria-label="Trusted local-tool"]');
-    assert.ok(trustedServer?.disabled);
-    const trustedPlugin = container.querySelector<HTMLInputElement>('input[aria-label="Trusted plugin sample"]');
-    assert.ok(trustedPlugin?.disabled);
-    const saveWebhook = [...container.querySelectorAll("button")].find((button) => button.textContent === "Save webhook");
-    assert.ok(saveWebhook?.disabled);
-    install.click();
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.equal(calls.some((call) => call.method === "POST"), false);
-  } finally {
-    globalThis.fetch = originalFetch;
-    await act(async () => root.unmount());
-    container.remove();
-  }
+test("a command line splits at spaces and keeps quoted parts and Windows paths", () => {
+  assert.deepEqual(splitCommand(`npx -y "@scope/a b" --root 'C:\\src\\demo folder' C:\\tools\\x.exe ""`), ["npx", "-y", "@scope/a b", "--root", "C:\\src\\demo folder", "C:\\tools\\x.exe", ""]);
+  assert.equal(authorizationValue(" abc "), "Bearer abc");
+  assert.equal(authorizationValue("Basic abc"), "Basic abc");
 });
 
-test("confirms an install whose POST response was lost without resending it", async () => {
-  const originalFetch = globalThis.fetch;
-  const calls: Array<{ method: string; path: string }> = [];
+test("a recommended service is added after one confirmation and goes straight to sign-in", async () => {
+  let added = false;
+  const view = await open((call) => {
+    if (call.path === "/mcp" && call.method === "POST") { added = true; return server("Notion"); }
+    if (call.path === "/mcp") return { servers: added ? { Notion: server("Notion", { url: "https://mcp.notion.com/mcp" }) } : {} };
+    if (call.path === "/mcp/auth") return { status: "pending", url: "https://mcp.notion.com/authorize" };
+    return undefined;
+  });
+  try {
+    assert.match(view.container.textContent || "", /Nothing connected yet/);
+    await view.click("Add Notion");
+    assert.equal(view.sent("POST", "/mcp").length, 0, "nothing is added before consent");
+    assert.equal(view.container.querySelector(".mcp-consent-command")?.textContent, "https://mcp.notion.com/mcp");
+    await view.click("Trust server");
+    assert.deepEqual(view.sent("POST", "/mcp")[0].body, { name: "Notion", url: "https://mcp.notion.com/mcp" });
+    assert.deepEqual(view.sent("POST", "/mcp/auth")[0].body, { name: "Notion", action: "start" });
+    assert.deepEqual(opened, ["https://mcp.notion.com/authorize"]);
+    assert.equal(view.has("Add Notion"), false, "it leaves the recommended list");
+    assert.equal(view.has("Use Notion"), true);
+  } finally { await view.close(); }
+});
+
+test("opening a server shows its tools, each with its own switch; removing asks first", async () => {
+  let there = true;
+  let off: string[] = [];
+  const view = await open((call) => {
+    if (call.path === "/mcp" && call.method === "PUT") { off = call.body!.disabledTools as string[]; return server("docs", { disabledTools: off }); }
+    if (call.path === "/mcp") return { servers: there ? { docs: server("docs", { disabledTools: off }) } : {} };
+    if (call.path === "/mcp/check") return { ok: true, needsSignIn: false, message: "", tools: [{ name: "search", description: "Find pages", enabled: true }, { name: "delete", description: "", enabled: true }] };
+    if (call.method === "DELETE") { there = false; return { removed: true }; }
+    return undefined;
+  });
+  try {
+    await act(async () => { view.container.querySelector<HTMLButtonElement>('[data-extension="docs"] .pv-toggle')!.click(); await flush(); await flush(); });
+    assert.match(view.container.textContent || "", /2 tools/);
+    await view.click("Use delete");
+    assert.deepEqual(view.sent("PUT", "/mcp")[0].body, { name: "docs", source: "createcode-user", disabledTools: ["delete"] });
+    assert.match(view.container.textContent || "", /1 tools/);
+    await view.click("Remove…");
+    assert.equal(view.calls.some((call) => call.method === "DELETE"), false);
+    await view.click("Remove");
+    assert.equal(view.sent("DELETE", "/mcp/docs?source=createcode-user").length, 1);
+    assert.match(view.container.textContent || "", /Nothing connected yet/);
+  } finally { await view.close(); }
+});
+
+test("your own command is added with its arguments and variables, and a refusal is shown", async () => {
+  const view = await open((call) => call.path === "/mcp" && call.method === "POST" ? { status: 409, body: { title: "already exists", detail: "a server named Files exists" } } : undefined);
+  try {
+    await view.click("Add your own");
+    await view.type("Name", "Files");
+    await act(async () => { view.container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click(); });
+    await view.type("Command", 'npx -y @example/files "C:\\my docs"');
+    await view.click("Add an environment variable");
+    await view.type("Variable name", "API_KEY");
+    await view.type("Value of API_KEY", "sample");
+    await view.click("Add and allow to run");
+    assert.deepEqual(view.sent("POST", "/mcp")[0].body, { name: "Files", command: "npx", args: ["-y", "@example/files", "C:\\my docs"], env: { API_KEY: "sample" } });
+    assert.match(view.container.querySelector("form [role=alert]")?.textContent || "", /a server named Files exists/);
+  } finally { await view.close(); }
+});
+
+test("a plugin that can run commands shows them before it is turned on", async () => {
+  const plugin = { name: "guard", description: "Checks", version: "1.0.0", dir: "/p/guard", trusted: false, digest: "p1", commands: 0, skills: 1, agents: 0, warnings: [], hasHooks: true, hasMCPServers: false, source: "o~r", skillNames: ["review"], hookCommands: ["node guard.js"] };
+  const view = await open((call) => call.path === "/plugins" && call.method === "GET" ? { claude: [plugin] } : undefined);
+  try {
+    await view.click("Plugins");
+    await view.click("Use guard");
+    assert.equal(view.sent("PUT", "/plugins").length, 0, "the first press only shows what it runs");
+    assert.match(view.container.textContent || "", /node guard\.js/);
+    await view.click("Use guard");
+    assert.deepEqual(view.sent("PUT", "/plugins")[0].body, { name: "guard", trusted: true, digest: "p1" });
+  } finally { await view.close(); }
+});
+
+test("a marketplace is read only when asked; an install whose answer was lost is not an error", async () => {
+  let known = false;
   let installed = false;
-  globalThis.fetch = async (_input, init) => {
-    const request = JSON.parse(String(init?.body)) as { method: string; path: string };
-    calls.push(request);
-    if (request.path === "/api/v1/settings") return bridgeResponse(200, { canEditUserConfig: true });
-    if (request.path === "/api/v1/mcp") return bridgeResponse(200, { servers: {} });
-    if (request.path === "/api/v1/plugins") return bridgeResponse(200, { items: [], claude: [] });
-    if (request.path === "/api/v1/hooks") return bridgeResponse(200, { pre_tool: [], post_tool: [], pre_tool_hooks: [], post_tool_hooks: [], events: [], warnings: [] });
-    if (request.path === "/api/v1/notify/webhook") return bridgeResponse(200, { configured: false, source: "none" });
-    if (request.path === "/api/v1/plugins/marketplace?q=") return bridgeResponse(200, {
-      catalogConfigured: true,
-      items: [{ id: "sample", name: "Sample", version: "2", description: "sample", installed, enabled: false, installedVersion: installed ? "2" : undefined, updateAvailable: false }],
-    });
-    if (request.path === "/api/v1/plugins/marketplace/sample/install" && request.method === "POST") {
-      installed = true;
-      throw new Error("synthetic response interruption");
-    }
-    throw new Error(`Unexpected request: ${request.method} ${request.path}`);
-  };
-
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
+  const source = () => ({ id: "anthropics~claude-plugins-official", repo: "anthropics/claude-plugins-official", name: "official", owner: "Anthropic", updatedAt: "", plugins: [{ name: "review", description: "Reviews", category: "", author: "", version: "1", homepage: "", installable: true, reason: "", installed }] });
+  const view = await open((call) => {
+    if (call.path === "/plugins/sources" && call.method === "POST") { known = true; return source(); }
+    if (call.path === "/plugins/sources") return { sources: known ? [source()] : [] };
+    if (call.path.endsWith("/install")) { installed = true; return { status: 502, body: { title: "lost" } }; }
+    return undefined;
+  });
   try {
-    await act(async () => { root.render(createElement(Extensions)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const install = [...container.querySelectorAll("button")].find((button) => button.textContent === "Install");
-    assert.ok(install);
-    await act(async () => { install.click(); await new Promise((resolve) => setTimeout(resolve, 0)); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await view.click("Plugins");
+    assert.equal(view.sent("POST", "/plugins/sources").length, 0);
+    await view.click("Show Anthropic's official list");
+    assert.deepEqual(view.sent("POST", "/plugins/sources")[0].body, { repo: "anthropics/claude-plugins-official" });
+    await view.click("Add review");
+    assert.equal(view.sent("POST", "/plugins/sources/anthropics~claude-plugins-official/plugins/review/install").length, 1);
+    assert.equal(view.container.querySelector('[role="alert"]'), null);
+    assert.equal(view.has("Add review"), false);
+  } finally { await view.close(); }
+});
 
-    assert.match(container.textContent || "", /server reports it as installed/i);
-    assert.doesNotMatch(container.textContent || "", /could not be installed/i);
-    assert.equal(calls.filter((call) => call.method === "POST" && call.path.endsWith("/sample/install")).length, 1);
-    assert.equal([...container.querySelectorAll("button")].some((button) => button.textContent === "Install"), false);
-  } finally {
-    globalThis.fetch = originalFetch;
-    await act(async () => root.unmount());
-    container.remove();
-  }
+test("updating a plugin in use says it is off again", async () => {
+  let digest = "p1";
+  const plugin = () => ({ name: "guard", description: "", version: "1", dir: "/p/guard", trusted: digest === "p1", digest, commands: 1, skills: 0, agents: 0, warnings: [], hasHooks: false, hasMCPServers: false, source: "o~r" });
+  const view = await open((call) => {
+    if (call.path === "/plugins") return { claude: [plugin()] };
+    if (call.path === "/plugins/sources") return { sources: [{ id: "o~r", repo: "o/r", name: "r", owner: "", updatedAt: "", plugins: [] }] };
+    if (call.path.endsWith("/install")) { digest = "p2"; return plugin(); }
+    return undefined;
+  });
+  try {
+    await view.click("Plugins");
+    await act(async () => { view.container.querySelector<HTMLButtonElement>('[data-extension="guard"] .pv-toggle')!.click(); });
+    await view.click("Check for an update");
+    assert.equal(view.sent("POST", "/plugins/sources/o~r/refresh").length, 1);
+    assert.match(view.container.textContent || "", /was updated and is off/);
+    assert.equal(view.container.querySelector<HTMLInputElement>('[aria-label="Use guard"]')!.checked, false);
+  } finally { await view.close(); }
+});
+
+test("without admin access nothing can be changed", async () => {
+  const view = await open((call) => call.path === "/settings" ? { canEditUserConfig: false } : call.path === "/mcp" ? { servers: { docs: server("docs") } } : undefined);
+  try {
+    assert.match(view.container.textContent || "", /Only an administrator/);
+    assert.equal(view.disabled("Use docs"), true);
+    assert.equal(view.has("Add your own"), false);
+    assert.equal(view.has("Add Notion"), false);
+  } finally { await view.close(); }
+});
+
+test("the webhook is saved without being shown again, and can be removed", async () => {
+  const secret = "https://hooks.slack.com/services/synthetic-secret";
+  let saved = false;
+  const view = await open((call) => {
+    if (call.path !== "/notify/webhook") return undefined;
+    if (call.method === "PUT") saved = true;
+    if (call.method === "DELETE") saved = false;
+    return { configured: saved, source: saved ? "secret-store" : "none" };
+  }, NotifyWebhook);
+  try {
+    await view.type("Webhook URL", secret);
+    await view.click("Save webhook");
+    assert.deepEqual(view.sent("PUT", "/notify/webhook")[0].body, { webhookSecret: secret });
+    assert.doesNotMatch(view.container.innerHTML, /synthetic-secret/);
+    await view.click("Remove saved webhook");
+    assert.equal(view.sent("DELETE", "/notify/webhook").length, 1);
+  } finally { await view.close(); }
 });

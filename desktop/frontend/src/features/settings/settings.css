@@ -249,6 +249,7 @@
 .settings-fold-heading button {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--cc-space-4);
   width: 100%;
   min-height: 28px;

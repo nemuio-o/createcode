@@ -3,6 +3,7 @@
 @import "./features/home/next/nextHome.css";
 @import "./features/settings/settings.css";
 @import "./features/settings/providers.css";
+@import "./features/settings/extensions.css";
 
 * {
   box-sizing: border-box;
@@ -1936,107 +1937,6 @@ i.online {
 }
 .agent-management-form-actions {
   justify-content: flex-end;
-}
-.extensions {
-  padding: var(--cc-space-16) 0 var(--cc-space-4);
-}
-.extensions > section + section {
-  margin-top: var(--cc-space-24);
-}
-.extensions h3 {
-  margin: 0 0 var(--cc-space-8);
-  font-size: var(--cc-type-lg);
-}
-.extensions h4 {
-  margin: var(--cc-space-16) 0 var(--cc-space-8);
-  font-size: var(--cc-type-md);
-}
-.extensions-note {
-  margin: 0 0 var(--cc-space-12);
-  color: var(--cc-muted);
-  font-size: var(--cc-type-md);
-  line-height: 1.6;
-}
-.extensions-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cc-space-4);
-  color: var(--cc-muted);
-  font-size: var(--cc-type-sm);
-}
-.extensions-toggle input {
-  width: 15px;
-  height: 15px;
-  accent-color: var(--cc-accent);
-}
-.extensions-toggle-note {
-  color: var(--cc-muted);
-  font-size: var(--cc-type-sm);
-}
-.extensions-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cc-space-4);
-}
-.extensions-badges span {
-  border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius-sm);
-  padding: 1px var(--cc-space-4);
-  color: var(--cc-muted);
-  font-size: var(--cc-type-xs);
-}
-.extensions-warnings,
-.extensions-hook-list {
-  margin: var(--cc-space-4) 0 0;
-  padding-left: var(--cc-space-16);
-  color: var(--cc-muted);
-  font-size: var(--cc-type-sm);
-  line-height: 1.6;
-}
-.extensions-hook-list small {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.extensions-marketplace-search {
-  display: flex;
-  gap: var(--cc-space-8);
-  margin: var(--cc-space-12) 0 var(--cc-space-12);
-}
-
-.extensions-marketplace-search input {
-  flex: 1;
-  min-width: 0;
-}
-
-.extensions-marketplace-list .session-management-row {
-  align-items: center;
-}
-
-.extensions-marketplace-current {
-  color: var(--cc-muted);
-  font-size: 0.85em;
-}
-.extensions-catalog-empty {
-  margin-top: var(--cc-space-8);
-  padding: var(--cc-space-12) var(--cc-space-12);
-  border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius-lg);
-  color: var(--cc-muted);
-  background: var(--cc-surface);
-  font-size: var(--cc-type-md);
-  line-height: 1.5;
-}
-.extensions-catalog-empty strong {
-  display: block;
-  margin-bottom: var(--cc-space-4);
-  color: var(--cc-text);
-}
-.extensions-catalog-empty p {
-  margin: 0;
-}
-.extensions-catalog-empty p + p {
-  margin-top: var(--cc-space-8);
 }
 .settings-section > p {
   color: var(--cc-muted);

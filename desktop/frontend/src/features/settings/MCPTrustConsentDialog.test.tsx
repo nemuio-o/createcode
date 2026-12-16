@@ -33,6 +33,7 @@ test("trusting a local MCP server shows the full command first and binds the gra
     if (request.path === "/api/v1/settings") return bridgeResponse(200, { canEditUserConfig: true });
     if (request.path === "/api/v1/mcp" && request.method === "GET") return bridgeResponse(200, { servers: { "local-tool": server } });
     if (request.path === "/api/v1/mcp" && request.method === "PUT") { puts.push(JSON.parse(request.body || "{}")); return bridgeResponse(200, { ...server, trusted: true, needsTrust: false }); }
+    if (request.path === "/api/v1/mcp/check") return bridgeResponse(200, { ok: true, needsSignIn: false, message: "", tools: [] });
     if (request.path === "/api/v1/plugins") return bridgeResponse(200, { items: [], claude: [] });
     if (request.path === "/api/v1/hooks") return bridgeResponse(200, { pre_tool: [], post_tool: [], pre_tool_hooks: [], post_tool_hooks: [], events: [], warnings: [] });
     if (request.path === "/api/v1/plugins/marketplace?q=") return bridgeResponse(200, { items: [], catalogConfigured: false });
@@ -44,10 +45,8 @@ test("trusting a local MCP server shows the full command first and binds the gra
   const root = createRoot(container);
   try {
     await act(async () => { root.render(createElement(Extensions)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const trusted = container.querySelector<HTMLInputElement>('input[aria-label="Trusted local-tool"]');
-    assert.ok(trusted && !trusted.disabled);
-    const enabled = container.querySelector<HTMLInputElement>('input[aria-label="Enabled local-tool"]');
-    assert.ok(enabled && !enabled.disabled, "external sources can be enabled or disabled");
+    const trusted = container.querySelector<HTMLInputElement>('input[aria-label="Use local-tool"]');
+    assert.ok(trusted && !trusted.disabled && !trusted.checked);
     await act(async () => { trusted.click(); });
     assert.equal(puts.length, 0, "nothing is trusted before consent");
     const command = container.querySelector(".mcp-consent-command");
@@ -74,6 +73,7 @@ test("cancelling consent leaves the server untrusted", async () => {
     if (request.method === "PUT") putCount++;
     if (request.path === "/api/v1/settings") return bridgeResponse(200, { canEditUserConfig: true });
     if (request.path === "/api/v1/mcp") return bridgeResponse(200, { servers: { "local-tool": server } });
+    if (request.path === "/api/v1/mcp/check") return bridgeResponse(200, { ok: true, needsSignIn: false, message: "", tools: [] });
     if (request.path === "/api/v1/plugins") return bridgeResponse(200, { items: [], claude: [] });
     if (request.path === "/api/v1/hooks") return bridgeResponse(200, { pre_tool: [], post_tool: [], pre_tool_hooks: [], post_tool_hooks: [], events: [], warnings: [] });
     if (request.path === "/api/v1/plugins/marketplace?q=") return bridgeResponse(200, { items: [], catalogConfigured: false });
@@ -85,12 +85,12 @@ test("cancelling consent leaves the server untrusted", async () => {
   const root = createRoot(container);
   try {
     await act(async () => { root.render(createElement(Extensions)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    await act(async () => { container.querySelector<HTMLInputElement>('input[aria-label="Trusted local-tool"]')!.click(); });
+    await act(async () => { container.querySelector<HTMLInputElement>('input[aria-label="Use local-tool"]')!.click(); });
     const cancel = [...container.querySelectorAll("button")].find((button) => button.textContent === "Cancel");
     await act(async () => { cancel!.click(); });
     assert.equal(putCount, 0);
     assert.equal(container.querySelector(".mcp-consent-command"), null);
-    assert.equal(container.querySelector<HTMLInputElement>('input[aria-label="Trusted local-tool"]')!.checked, false);
+    assert.equal(container.querySelector<HTMLInputElement>('input[aria-label="Use local-tool"]')!.checked, false);
   } finally {
     globalThis.fetch = originalFetch;
     await act(async () => root.unmount());

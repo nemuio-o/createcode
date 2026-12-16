@@ -34,6 +34,12 @@ type ClaudePlugin struct {
 	Commands       int
 	Skills         int
 	Agents         int
+	Source         string
+	CommandNames   []string
+	SkillNames     []string
+	AgentNames     []string
+	HookCommands   []string
+	MCPServers     []string
 }
 
 func UserRoots() []string {
@@ -69,8 +75,13 @@ func DiscoverClaude(projectRoot string, userRoots ...string) []ClaudePlugin {
 		found = append(found, scanPlugins(base)...)
 	}
 	installs, marketErr := marketInstalls()
+	installedSources := loadInstalledRecordsSafe()
 	for _, inst := range installs {
-		found = append(found, loadClaudePlugin(inst.dir))
+		p := loadClaudePlugin(inst.dir)
+		if rec, ok := installedSources[inst.id]; ok && rec.Plugin == inst.id {
+			p.Source = rec.Source
+		}
+		found = append(found, p)
 	}
 	trusted, trustErr := loadTrustStrict(projectRoot)
 	marketByDir := make(map[string]marketInstall, len(installs))
@@ -252,6 +263,7 @@ func loadClaudePlugin(dir string) ClaudePlugin {
 	p.Commands = countMarkdown(p.CommandsDir)
 	p.Skills = countSkillDirs(p.SkillsDir)
 	p.Agents = countMarkdown(p.AgentsDir)
+	populatePluginContents(&p)
 	return p
 }
 
@@ -375,7 +387,7 @@ func pluginFiles(p ClaudePlugin) ([]digestFile, error) {
 		seenDirs:  map[string]bool{},
 		seenFiles: map[string]bool{},
 	}
-	if err := g.addTree(p.Dir, ""); err != nil {
+	if err := g.addTree(p.Dir, canonicalPath(p.Dir), ""); err != nil {
 		return nil, err
 	}
 	for _, extra := range []string{
@@ -410,23 +422,21 @@ func (g *digestCollector) addExtra(path string) error {
 		if g.seenDirs[canon] {
 			return nil
 		}
-		return g.addTree(path, label+"/")
+		return g.addTree(path, canon, label+"/")
 	}
-	if g.seenFiles[canon] {
-		return nil
-	}
-	return g.addFile(path, label)
+	return g.addFile(path, canon, label, info)
 }
 
-func (g *digestCollector) addTree(root, prefix string) error {
+// addTree walks root, whose canonical path is canon. Resolving links is slow on
+// Windows, so only entries that are links are resolved again.
+func (g *digestCollector) addTree(root, canon, prefix string) error {
 	info, err := os.Stat(root)
 	if err != nil {
 		return nil
 	}
 	if !info.IsDir() {
-		return g.addFile(root, strings.TrimSuffix(prefix, "/"))
+		return g.addFile(root, canon, strings.TrimSuffix(prefix, "/"), info)
 	}
-	canon := canonicalPath(root)
 	if g.seenDirs[canon] {
 		return nil
 	}
@@ -438,7 +448,19 @@ func (g *digestCollector) addTree(root, prefix string) error {
 	for _, e := range entries {
 		name := e.Name()
 		full := filepath.Join(root, name)
-		st, statErr := os.Stat(full)
+		var st os.FileInfo
+		var statErr error
+		var child string
+		if e.Type()&^os.ModeDir == 0 {
+			st, statErr = e.Info()
+			child = filepath.Join(canon, name)
+			if runtime.GOOS == "windows" {
+				child = strings.ToLower(child)
+			}
+		} else {
+			st, statErr = os.Stat(full)
+			child = canonicalPath(full)
+		}
 		if statErr != nil {
 			continue
 		}
@@ -447,28 +469,20 @@ func (g *digestCollector) addTree(root, prefix string) error {
 			case ".git", "node_modules":
 				continue
 			}
-			if err := g.addTree(full, prefix+name+"/"); err != nil {
+			if err := g.addTree(full, child, prefix+name+"/"); err != nil {
 				return err
 			}
 			continue
 		}
-		if !st.Mode().IsRegular() {
-			continue
-		}
-		if err := g.addFile(full, prefix+name); err != nil {
+		if err := g.addFile(full, child, prefix+name, st); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (g *digestCollector) addFile(path, rel string) error {
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return nil
-	}
-	canon := canonicalPath(path)
-	if g.seenFiles[canon] {
+func (g *digestCollector) addFile(path, canon, rel string, info os.FileInfo) error {
+	if !info.Mode().IsRegular() || g.seenFiles[canon] {
 		return nil
 	}
 	g.seenFiles[canon] = true

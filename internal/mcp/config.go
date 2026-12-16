@@ -48,7 +48,7 @@ func Resolve(root string) Loaded {
 			secretWarnings := applyServerSecrets(name, &sc)
 			out.Warnings = append(out.Warnings, prefixWarnings(name, secretWarnings)...)
 		}
-		sc.Trusted = sc.Trusted || trust.Matches(sc.Source, name, digest)
+		sc.Trusted = isTrusted(trust, sc, name, digest)
 		if !nativeSource(sc.Source) && trust.ExternallyDisabled(sc.Source, name) {
 			sc.Disabled = true
 		}
@@ -65,13 +65,23 @@ func Inspect(root string) Loaded {
 		if sc.Source != SourceCreateCodeGen {
 			sc.Trusted = false
 		}
-		sc.Trusted = sc.Trusted || trust.Matches(sc.Source, name, DefinitionDigest(sc))
+		sc.Trusted = isTrusted(trust, sc, name, DefinitionDigest(sc))
 		if !nativeSource(sc.Source) && trust.ExternallyDisabled(sc.Source, name) {
 			sc.Disabled = true
 		}
 		out.Config.Servers[name] = sc
 	}
 	return out
+}
+
+// isTrusted decides from the user's own file alone for a server defined there,
+// so turning it off in one folder is not undone by trust saved for another.
+// Every other source is trusted per folder and bound to its definition.
+func isTrusted(trust TrustList, sc ServerConfig, name, digest string) bool {
+	if sc.Source == SourceCreateCodeGen {
+		return sc.Trusted
+	}
+	return trust.Matches(sc.Source, name, digest)
 }
 
 func cloneStrings(in map[string]string) map[string]string {

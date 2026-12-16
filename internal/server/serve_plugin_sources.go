@@ -19,6 +19,7 @@ type pluginSourcePluginView struct {
 	Homepage    string `json:"homepage"`
 	Installable bool   `json:"installable"`
 	Reason      string `json:"reason"`
+	Kind        string `json:"kind"`
 	Installed   bool   `json:"installed"`
 }
 
@@ -51,6 +52,7 @@ func sourceView(src plugin.MarketplaceSource) pluginSourceView {
 			Homepage:    p.Homepage,
 			Installable: p.Installable,
 			Reason:      p.Reason,
+			Kind:        p.Kind,
 			Installed:   installed[p.Name] == src.ID,
 		})
 	}
@@ -66,7 +68,9 @@ func writeSourceProblem(w http.ResponseWriter, err error) {
 	case errors.Is(err, plugin.ErrSourceNotFound):
 		writeProblem(w, http.StatusNotFound, "source not found", "no marketplace source with this id")
 	case errors.Is(err, plugin.ErrMarketplaceNotFound):
-		writeProblem(w, http.StatusNotFound, "no marketplace", "the repository has no .claude-plugin/marketplace.json")
+		writeProblem(w, http.StatusNotFound, "nothing to add", "the repository has no plugin or skill, or is not public")
+	case errors.Is(err, plugin.ErrGitHubBusy), errors.Is(err, plugin.ErrGitHubUnreachable):
+		writeGitHubProblem(w, err)
 	case errors.Is(err, plugin.ErrMarketplaceUnreachable):
 		writeProblem(w, http.StatusBadGateway, "marketplace unreachable", "the marketplace could not be fetched")
 	case errors.Is(err, plugin.ErrMarketplaceUnreadable):

@@ -7,6 +7,8 @@ import { AddServerPage, OfferPage, ServerPage, useConnections } from "./connecti
 import { AddButton, ExtensionItem, ExtensionPage, Fold, MoreMenu, Switch, Warnings } from "./ExtensionParts";
 import { OFFICIAL, PluginOfferPage, PluginPage, SourcesPage, pluginLogo, usePluginContents, usePlugins } from "./plugins";
 import type { InstalledPlugin } from "./plugins";
+import { PublicResults, RegistryServerPage, RepoPage, ServerRepoPage, usePublicSearch } from "./found";
+import type { FoundKind } from "./found";
 import { RECOMMENDED_SERVERS, errorText, inFolder, isInside, knownService, matches } from "./extensionsModel";
 import type { ExtensionView, MCPServer } from "./extensionsModel";
 
@@ -20,6 +22,8 @@ const FILTERS: Filter[] = ["all", "connections", "plugins", "skills"];
 /** In "All", each group starts with this many; the rest opens under its own filter. */
 const FEW = 6;
 const PAGE = 24;
+/** Anthropic's own skills, offered like the official plugin list. */
+const OFFICIAL_SKILLS = { id: "anthropics~skills", repo: "anthropics/skills" };
 /** Shown first of the official list, which is in order of name. */
 const FEATURED = ["github", "figma", "code-review", "superpowers", "vercel", "stripe"];
 const featured = (source: string, name: string) => source === OFFICIAL.id && FEATURED.includes(name);
@@ -77,6 +81,7 @@ export function Extensions({ cwd = "", onTry }: {
   const connections = useConnections({ cwd, servers, reload, show });
   const plugins = usePlugins({ cwd, reload, show });
   const contents = usePluginContents();
+  const outside = usePublicSearch();
 
   const open = (id: string, next: ExtensionView) => { from.current = id; connections.clearError(); plugins.clear(); setView(next); };
   const back = () => { connections.clearError(); plugins.clear(); setView(undefined); };
@@ -144,11 +149,15 @@ export function Extensions({ cwd = "", onTry }: {
     return { id, node: <ExtensionItem key={id} id={id} kind="connection" logo={offer.logo} name={offer.name} detail={t(...offer.description)} onOpen={() => open(id, { page: "known", name: offer.name })}
       action={<AddButton name={offer.name} disabled={connections.busy} onAdd={() => { from.current = id; connections.choose(offer); }} />} /> };
   }) : [];
-  const market = canManage && wants("plugins") ? plugins.sources.flatMap((source) => source.plugins.filter((item) => !item.installed && matches(query, item.name, item.description, item.category, item.author)).sort((a, b) => Number(featured(source.id, b.name)) - Number(featured(source.id, a.name))).map((item): Item => {
+  const offered = (skill: boolean) => canManage && wants(skill ? "skills" : "plugins") ? plugins.sources.flatMap((source) => source.plugins.filter((item) => !item.installed && (item.kind === "skill") === skill && matches(query, item.name, item.description, item.category, item.author)).sort((a, b) => Number(featured(source.id, b.name)) - Number(featured(source.id, a.name))).map((item): Item => {
     const id = `offer:${source.id}/${item.name}`;
-    return { id, node: <ExtensionItem key={id} id={id} kind="plugin" logo={pluginLogo(source.id, item.name)} name={item.name} detail={item.installable ? item.description || source.name : t("Cannot be added here", "ここでは追加できません")} onOpen={() => open(id, { page: "offer", source: source.id, name: item.name })}
+    return { id, node: <ExtensionItem key={id} id={id} kind={skill ? "skill" : "plugin"} logo={skill ? undefined : pluginLogo(source.id, item.name)} name={item.name} detail={item.installable ? item.description || source.name : t("Cannot be added here", "ここでは追加できません")} onOpen={() => open(id, { page: "offer", source: source.id, name: item.name })}
       action={item.installable && <AddButton name={item.name} busy={plugins.working === `${source.id}/${item.name}`} disabled={!!plugins.working} onAdd={() => void plugins.install(source, item)} />} /> };
   })) : [];
+  const market = offered(false);
+  const marketSkills = offered(true);
+  const skillsShown = plugins.sources.some((source) => source.id === OFFICIAL_SKILLS.id);
+  const kinds: FoundKind[] = filter === "all" ? ["connections", "servers", "plugins", "skills"] : filter === "connections" ? ["connections", "servers"] : [filter];
   const own = wants("plugins") ? plugins.catalog.filter((item) => matches(query, item.name, item.description)) : [];
   const officialShown = plugins.sources.some((source) => source.id === OFFICIAL.id);
 
@@ -194,6 +203,12 @@ export function Extensions({ cwd = "", onTry }: {
       if (source && item) return <PluginOfferPage key={`${source.id}/${item.name}`} source={source} item={item} canManage={canManage} plugins={plugins} onBack={back} />;
     } else if (view?.page === "source") {
       return <SourcesPage canManage={canManage} plugins={plugins} onBack={back} />;
+    } else if (view?.page === "found") {
+      return <RegistryServerPage key={view.server.id} server={view.server} servers={servers} canManage={canManage} connections={connections} onBack={back} />;
+    } else if (view?.page === "repo") {
+      return <RepoPage key={view.repo.repo} repo={view.repo} installed={installed.map((item) => item.name)} canManage={canManage} plugins={plugins} onBack={back} onOpenInstalled={(name) => show({ page: "plugin", name })} />;
+    } else if (view?.page === "server-repo") {
+      return <ServerRepoPage key={view.repo.repo} repo={view.repo} servers={servers} canManage={canManage} connections={connections} onBack={back} onAddOwn={() => show({ page: "add" })} />;
     } else if (view?.page === "skill") {
       const skill = skills.find((item) => item.Path === view.path);
       if (skill) return <ExtensionPage key={skill.Path} title={skill.Name} kind="skill" meta={t(`Skill · ${origin(skill)}`, `スキル・${origin(skill)}`)} onBack={back}
@@ -206,7 +221,7 @@ export function Extensions({ cwd = "", onTry }: {
     if (view) return <ExtensionPage title={t("Not found", "見つかりません")} onBack={back}><p className="pv-note">{t("It is no longer there.", "すでになくなっています。")}</p></ExtensionPage>;
 
     const marketplaces = <button type="button" className="text-button" data-ext-id="sources" onClick={() => open("sources", { page: "source" })}>{t("Marketplaces", "入手先")}</button>;
-    const nothing = !project.length && !added.length && !offers.length && !market.length && !own.length;
+    const nothing = !project.length && !added.length && !offers.length && !market.length && !marketSkills.length && !own.length;
     return <>
       {project.length > 0 && <section aria-labelledby="ext-project"><h4 id="ext-project">{t("This project", "このプロジェクト")}</h4><ul className="ext-items">{project.map((item) => item.node)}</ul></section>}
       {(added.length > 0 || !searching) && <section aria-labelledby="ext-added">
@@ -218,8 +233,8 @@ export function Extensions({ cwd = "", onTry }: {
           : t("Nothing yet. Choose from the list below.", "まだありません。下の一覧から選んでください。")}</p>}
         {wants("connections") && !searching && <Warnings items={warnings} label={t("Notices about server settings", "サーバー設定についての注意")} />}
       </section>}
-      {(offers.length > 0 || own.length > 0 || market.length > 0 || (canManage && wants("plugins") && !searching)) && <section aria-labelledby="ext-find">
-        <div className="ext-group-head"><h4 id="ext-find">{t("Find more", "見つける")}</h4>{filter === "plugins" && canManage && marketplaces}</div>
+      {(offers.length > 0 || own.length > 0 || market.length > 0 || marketSkills.length > 0 || (canManage && (wants("plugins") || wants("skills")) && !searching)) && <section aria-labelledby="ext-find">
+        <div className="ext-group-head"><h4 id="ext-find">{t("Find more", "見つける")}</h4>{(filter === "plugins" || filter === "skills") && canManage && marketplaces}</div>
         {offers.length > 0 && group("connections", t("Connections", "接続"), offers)}
         {own.length > 0 && <div className="ext-group" role="group" aria-label={t("Your own list", "自分の一覧")}><div className="ext-group-head"><h5>{t("Your own list", "自分の一覧")}</h5></div><ul className="ext-items">
           {own.map((item) => <li className="ext-item" key={item.id}>
@@ -235,36 +250,47 @@ export function Extensions({ cwd = "", onTry }: {
           <p className="pv-note">{t("Anthropic publishes a list of plugins for code review, design, databases, and more. It is read from GitHub.", "Anthropic が、レビュー、デザイン、データベースなどのプラグイン一覧を公開しています。GitHub から読み込みます。")}</p>
           <button type="button" className="secondary" disabled={!!plugins.working} onClick={() => void plugins.addSource(OFFICIAL.repo)}>{plugins.working === "source" ? t("Reading the list…", "一覧を読み込み中…") : t("Show the official list", "公式の一覧を表示")}</button>
         </div>}
+        {marketSkills.length > 0 && group("skills", t("Skills", "スキル"), marketSkills)}
+        {canManage && filter === "skills" && !searching && !skillsShown && <div className="ext-offer">
+          <p className="pv-note">{t("Anthropic publishes skills for documents, spreadsheets, design, and more. They are read from GitHub.", "Anthropic が、文書、表計算、デザインなどのスキルを公開しています。GitHub から読み込みます。")}</p>
+          <button type="button" className="secondary" disabled={!!plugins.working} onClick={() => void plugins.addSource(OFFICIAL_SKILLS.repo)}>{plugins.working === "source" ? t("Reading the list…", "一覧を読み込み中…") : t("Show Anthropic's skills", "Anthropic のスキルを表示")}</button>
+        </div>}
       </section>}
       {hookRows.length > 0 && <Fold title={t(`Commands that run by themselves (${hookRows.length})`, `自動で実行されるコマンド（${hookRows.length}件）`)}>
         <ul>{hookRows.map((hook, index) => <li key={index}>{hook.when}{hook.from && ` · ${hook.from}`}<code>{hook.command}</code></li>)}</ul>
       </Fold>}
-      {searching && nothing && <p className="pv-note" role="status">{t("Nothing matches.", "一致するものはありません。")}</p>}
+      {searching && nothing && <p className="pv-note" role="status">{canManage ? t("Nothing here matches.", "この画面にあるものには、一致するものがありません。") : t("Nothing matches.", "一致するものはありません。")}</p>}
+      {searching && canManage && <PublicResults query={query} kinds={kinds} search={outside} servers={servers}
+        onOpenServer={(server) => open(`found:${server.id}`, { page: "found", server })} onOpenRepo={(repo, id, kind) => open(id, { page: kind === "servers" ? "server-repo" : "repo", repo })} />}
     </>;
   };
 
   const labels: Record<Filter, string> = { all: t("All", "すべて"), connections: t("Connections", "接続"), plugins: t("Plugins", "プラグイン"), skills: t("Skills", "スキル") };
   const folderName = cwd.split(/[\\/]/).filter(Boolean).at(-1);
-  const folderNote = <p className="pv-note ext-folder" title={cwd || undefined}><Folder size={14} aria-hidden="true" />{folderName
-      ? t(`On and off apply to the folder ${folderName}.`, `オンとオフは、フォルダ ${folderName} での設定です。`)
-      : t("On and off apply to threads without a folder. Open a project first to change them there.", "オンとオフは、フォルダを選んでいないスレッドでの設定です。プロジェクトで変えるには、先にそのプロジェクトを開いてください。")}</p>;
+  // Things the user added hold everywhere; what a folder or another app defines is allowed per folder.
+  const everywhere = view?.page === "server" ? servers.find((item) => item.name === view.name)?.source === "createcode-user"
+    : view?.page === "plugin" ? !!installed.find((item) => item.name === view.name)?.shared : undefined;
+  const scopeNote = everywhere === undefined ? null : <p className="pv-note ext-folder" title={everywhere ? undefined : cwd || undefined}><Folder size={14} aria-hidden="true" />{everywhere
+    ? t("On and off apply in every folder.", "オンとオフは、すべてのフォルダに効きます。")
+    : folderName ? t(`On and off apply to the folder ${folderName} only.`, `オンとオフは、フォルダ ${folderName} だけに効きます。`)
+      : t("On and off apply only to threads without a folder.", "オンとオフは、フォルダを選んでいないスレッドだけに効きます。")}</p>;
   return <section ref={page} className="extensions" aria-label={t("MCP and plugins", "MCPとプラグイン")}>
     {connections.dialog}
     {!view && <div className="ext-top">
       <label className="ext-search"><Search size={14} aria-hidden="true" />
-        <input type="search" aria-label={t("Search connections, plugins, and skills", "接続・プラグイン・スキルを検索")} placeholder={t("Search", "検索")} value={query} maxLength={120} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} />
+        <input type="search" aria-label={t("Search connections, plugins, and skills", "接続・プラグイン・スキルを検索")} placeholder={t("Search", "検索")} value={query} maxLength={120} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && canManage && loaded) void outside.search(query, kinds); }} />
       </label>
       <div className="ext-filters" role="group" aria-label={t("Kind", "種類")}>
         {FILTERS.map((item) => <button key={item} type="button" data-filter={item} aria-pressed={filter === item} onClick={() => choose(item)}>{labels[item]}</button>)}
       </div>
     </div>}
-    {!view && folderNote}
     {error && <div className="pv-actions" role="alert"><p className="pv-result">{t("Could not load this page.", "この画面を読み込めませんでした。")} {error}</p><button type="button" className="secondary" onClick={() => void reload()}>{t("Try again", "もう一度")}</button></div>}
     {loaded && !canManage && <p className="pv-note" role="status">{t("Only an administrator of this server can make changes here.", "変更できるのは、このサーバーの管理者だけです。")}</p>}
     {connections.error && <p className="pv-result" role="alert">{connections.error}</p>}
     {plugins.error && <p className="pv-result" role="alert">{plugins.error}</p>}
     {plugins.notice && <p className="pv-result" role="status">{plugins.notice}</p>}
     {loaded ? body() : !error && <p className="pv-note" role="status">{t("Loading…", "読み込み中…")}</p>}
-    {(view?.page === "server" || view?.page === "plugin") && folderNote}
+    {scopeNote}
   </section>;
 }

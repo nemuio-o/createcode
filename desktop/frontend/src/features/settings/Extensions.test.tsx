@@ -6,7 +6,7 @@ import type { ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { Extensions } from "./Extensions.tsx";
 import { NotifyWebhook } from "./NotifyWebhook.tsx";
-import { authorizationValue, inFolder, isInside, knownService, splitCommand } from "./extensionsModel.ts";
+import { authorizationValue, inFolder, isInside, joinCommand, knownService, serverName, splitCommand } from "./extensionsModel.ts";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
 dom.window.HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute("open", ""); };
@@ -181,7 +181,7 @@ test("a marketplace is read only when asked; an install whose answer was lost is
 
 test("updating a plugin in use says it is off again", async () => {
   let digest = "p1";
-  const plugin = () => ({ name: "guard", description: "", version: "1", dir: "/p/guard", trusted: digest === "p1", digest, commands: 1, skills: 0, agents: 0, warnings: [], hasHooks: false, hasMCPServers: false, source: "o~r" });
+  const plugin = () => ({ name: "guard", description: "", version: "1", dir: "/p/guard", trusted: digest === "p1", shared: true, digest, commands: 1, skills: 0, agents: 0, warnings: [], hasHooks: false, hasMCPServers: false, source: "o~r" });
   const view = await open((call) => {
     if (call.path === "/plugins") return { claude: [plugin()] };
     if (call.path === "/plugins/sources") return { sources: [{ id: "o~r", repo: "o/r", name: "r", owner: "", updatedAt: "", plugins: [] }] };
@@ -190,6 +190,7 @@ test("updating a plugin in use says it is off again", async () => {
   });
   try {
     await view.open("plugin:guard");
+    assert.match(view.text(), /On and off apply in every folder/);
     await view.click("Check for an update");
     assert.equal(view.sent("POST", "/plugins/sources/o~r/refresh").length, 1);
     assert.match(view.container.textContent || "", /was updated and is off/);
@@ -221,6 +222,9 @@ test("reads and changes name the folder that is open, and its own things come fi
   try {
     const project = [...view.container.querySelectorAll('[aria-labelledby="ext-project"] [data-ext-id]')].map((item) => item.getAttribute("data-ext-id"));
     assert.deepEqual(project, ["server:team", "skill:/src/app/.claude/skills/release/SKILL.md"]);
+    await view.open("server:team");
+    assert.match(view.text(), /On and off apply to the folder app only/);
+    await view.click("Back to the list");
     await view.click("Actions for docs");
     await view.click("Turn off");
     assert.deepEqual(view.sent("PUT", "/mcp?cwd=%2Fsrc%2Fapp")[0].body, { name: "docs", source: "createcode-user", enabled: false });
@@ -236,7 +240,101 @@ test("only the official list gives a plugin its maker's logo; search looks throu
     assert.equal(logo("offer:anthropics~claude-plugins-official/github"), "github");
     assert.equal(logo("offer:o~r/github"), null);
     await view.type("Search connections, plugins, and skills", "github");
-    assert.deepEqual([...view.container.querySelectorAll("[data-ext-id]")].map((item) => item.getAttribute("data-ext-id")).filter((id) => id !== "sources"), ["known:GitHub", "known:DeepWiki", "offer:anthropics~claude-plugins-official/github", "offer:o~r/github"]);
+    assert.deepEqual([...view.container.querySelectorAll("[data-ext-id]")].map((item) => item.getAttribute("data-ext-id")).filter((id) => id !== "sources"), ["known:GitHub", "known:DeepWiki", "offer:anthropics~claude-plugins-official/github", "offer:o~r/github", "public-search"]);
+  } finally { await view.close(); }
+});
+
+test("a registry name becomes one a server can be saved under", () => {
+  assert.equal(serverName("Notion (TUI & CLI)", []), "Notion TUI CLI");
+  assert.equal(serverName("文書", ["Server"]), "server 2");
+  assert.equal(serverName("docs", ["Docs", "docs 2"]), "docs 3");
+});
+
+test("nothing is sent outside until asked; a registry server is added with exactly what its form shows", async () => {
+  const entry = { id: "com.example/pdf", name: "PDF (Example)", description: "Reads PDF", publisher: "example.com", version: "1", stars: 0, url: "https://pdf.example/mcp", values: [{ name: "Authorization", description: "Your key", required: true, secret: true }, { name: "X-Region", description: "", required: false, secret: false, default: "eu" }] };
+  const view = await open((call) => {
+    if (call.path.startsWith("/mcp-registry")) return { items: [entry, { ...entry, id: "com.example/other", name: "Other", stars: undefined, url: undefined, values: [] }] };
+    if (call.path.startsWith("/plugins/github?kind=plugins")) return { status: 429, body: { title: "limit" } };
+    if (call.path.startsWith("/plugins/github?kind=skills")) return { items: [{ repo: "o/skills", description: "Skills", stars: 1200, updatedAt: "" }] };
+    return undefined;
+  });
+  const outside = () => view.calls.filter((call) => /^\/(mcp-registry|plugins\/github)/.test(call.path)).map((call) => call.path);
+  try {
+    await view.type("Search connections, plugins, and skills", "pdf & co");
+    assert.deepEqual(outside(), [], "typing sends nothing");
+    await view.click("Search for “pdf & co”");
+    assert.deepEqual(outside().sort(), ["/mcp-registry?q=pdf%20%26%20co", "/plugins/github?kind=connections&q=pdf%20%26%20co", "/plugins/github?kind=plugins&q=pdf%20%26%20co", "/plugins/github?kind=skills&q=pdf%20%26%20co"]);
+    const row = view.container.querySelector('[data-ext-id="repo:skills:o/skills"]')!;
+    assert.equal(row.querySelector(".ext-stars")?.textContent, "1.2K");
+    assert.equal(row.querySelector(".ext-stars")?.getAttribute("aria-label"), "1,200 stars on GitHub");
+    assert.match(row.textContent ?? "", /^skillsBy o · Skills/);
+    assert.equal(view.container.querySelector('[data-ext-id="found:com.example/pdf"] .ext-stars')?.textContent, "0");
+    assert.equal(view.container.querySelector('[data-ext-id="found:com.example/other"] .ext-stars'), null, "unknown is not shown as 0");
+    assert.match(view.text(), /the limit of searches is reached/);
+    await view.open("found:com.example/other");
+    assert.equal(view.container.querySelector("form"), null, "without an address there is nothing to add");
+    await view.click("Back to the list");
+    await view.open("found:com.example/pdf");
+    assert.equal(view.container.querySelector(".mcp-consent-command")?.textContent, "https://pdf.example/mcp");
+    assert.equal(view.disabled("Add"), true, "the required value is missing");
+    await view.type("AuthorizationYour key", "sample");
+    await view.click("Add");
+    assert.deepEqual(view.sent("POST", "/mcp")[0].body, { name: "PDF Example", url: "https://pdf.example/mcp", headers: { Authorization: "Bearer sample", "X-Region": "eu" } });
+  } finally { await view.close(); }
+});
+
+test("a command is shown and read back as the same parts", () => {
+  for (const parts of [["npx", "-y", "demo"], ["npx", "C:\\My files", "say \"hi\"", "it's", ""]]) assert.deepEqual(splitCommand(joinCommand(parts)), parts);
+});
+
+test("an MCP server on GitHub is added with the command its README shows, after changing it", async () => {
+  const setup = { id: "o/demo#1", name: "demo", description: "", publisher: "o on GitHub", version: "", source: "README", command: "npx", args: ["-y", "demo-mcp", "/path/to/notes"], replace: ["/path/to/notes"], values: [{ name: "DEMO_TOKEN", description: "", required: false, secret: true }, { name: "TEAM", description: "<team>", required: false, secret: false }] };
+  const view = await open((call) => {
+    if (call.path.startsWith("/mcp-registry")) return { items: [{ id: "io.github.o/listed", name: "Listed", description: "", publisher: "o on GitHub", version: "1", homepage: "https://github.com/o/Listed.git", url: "https://listed.example/mcp", values: [] }] };
+    if (call.path.startsWith("/plugins/github?kind=connections")) return { items: ["o/listed", "o/demo", "o/a", "o/b", "o/c", "o/d", "o/e", "o/words"].map((repo) => ({ repo, description: "", stars: 3, updatedAt: "" })) };
+    if (call.path === "/mcp-github/o/demo") return { items: [{ ...setup, id: "o/demo#0", url: "https://demo.example/mcp", command: undefined, args: undefined, values: [] }, setup] };
+    return call.path === "/mcp-github/o/words" ? { items: [] } : undefined;
+  });
+  try {
+    await act(async () => { view.container.querySelector<HTMLButtonElement>('[data-filter="connections"]')!.click(); });
+    await view.type("Search connections, plugins, and skills", "demo");
+    await view.click("Search for “demo”");
+    assert.equal(view.container.querySelector('[data-ext-id="repo:servers:o/listed"]'), null, "shown through the registry already");
+    await view.click("Show all 7");
+    await view.open("repo:servers:o/words");
+    assert.equal(view.container.querySelector("form"), null);
+    assert.equal(view.has("Add your own"), true);
+    await view.click("Back to the list");
+    assert.notEqual(view.container.querySelector('[data-ext-id="repo:servers:o/words"]'), null, "the list is still open");
+    await view.open("repo:servers:o/demo");
+    const select = view.container.querySelector<HTMLSelectElement>(".ext-page select")!;
+    await act(async () => { select.value = "1"; select.dispatchEvent(new window.Event("change", { bubbles: true })); });
+    assert.match(view.text(), /Replace with your own: \/path\/to\/notes/);
+    await view.type("Runs this commandReplace with your own: /path/to/notes", 'npx -y demo-mcp "C:\\My notes"');
+    assert.doesNotMatch(view.text(), /Replace with your own/);
+    await view.click("Add and allow to run");
+    assert.deepEqual(view.sent("POST", "/mcp")[0].body, { name: "demo", command: "npx", args: ["-y", "demo-mcp", "C:\\My notes"], env: {} });
+  } finally { await view.close(); }
+});
+
+test("a repository is looked at without saving it, and saved when one of its skills is added", async () => {
+  const pdf = { name: "pdf", description: "Work with PDF", category: "", author: "o", version: "", homepage: "", installable: true, reason: "", installed: false, kind: "skill" };
+  const source = { id: "o~skills", repo: "o/skills", name: "skills", owner: "o", updatedAt: "", plugins: [pdf, { ...pdf, name: "broken", installable: false }] };
+  const view = await open((call) => {
+    if (call.path.startsWith("/plugins/github?")) return { items: [{ repo: "o/skills", description: "Skills", stars: 3, updatedAt: "" }] };
+    return call.path === "/plugins/github/o/skills" ? source : undefined;
+  });
+  try {
+    await act(async () => { view.container.querySelector<HTMLButtonElement>('[data-filter="skills"]')!.click(); });
+    await view.type("Search connections, plugins, and skills", "pdf");
+    await view.click("Search for “pdf”");
+    assert.equal(view.calls.some((call) => call.path.startsWith("/mcp-registry")), false, "only the chosen kind is searched");
+    await view.open("repo:skills:o/skills");
+    assert.equal(view.calls.filter((call) => call.path === "/plugins/github/o/skills").length, 1);
+    assert.equal(view.calls.some((call) => call.method === "POST"), false);
+    assert.equal(view.has("Add broken"), false);
+    await view.click("Add pdf");
+    assert.deepEqual(view.calls.filter((call) => call.method === "POST").map((call) => call.path), ["/plugins/sources", "/plugins/sources/o~skills/plugins/pdf/install"]);
   } finally { await view.close(); }
 });
 

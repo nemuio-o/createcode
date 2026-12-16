@@ -25,7 +25,7 @@ CreateCode is pre-1.0. Until `1.0.0`:
 - `docs/openapi.json` is the contract for the HTTP API; a change to it that
   removes or renames a field is a breaking change.
 
-## Unreleased
+## [0.11.0] - 2026-12-17
 
 ### Added
 
@@ -36,7 +36,16 @@ CreateCode is pre-1.0. Until `1.0.0`:
   added with one confirmation and go straight to sign-in; any other MCP server
   can be added by URL or command, checked, and removed. Plugins can be installed
   from Claude Code marketplaces on GitHub and stay off until you turn them on.
-  On and off now apply to the folder you have open, as runs already expected.
+  A plugin you added is turned on once for every folder; changed files end that
+  approval. Turning off a connection you added now stops it in every folder too.
+  What a project defines is still allowed per folder, now for the folder you
+  have open. The search there can also look outside, when asked: MCP servers in
+  the official MCP registry and on GitHub, and public GitHub repositories with
+  plugins or skills. For an MCP server on GitHub, the settings its README or
+  server.json gives are filled in for you to check. What a repository holds is
+  listed before anything is added, and a single skill can be added without the
+  rest; it stays off until you turn it on.
+  Skills with a quoted name or a description over several lines now load.
 - Home reads Git, GitHub and the other widgets again by itself when a run ends,
   when you return to the window, and every five minutes while it is in view, so
   its menu no longer needs "Refresh Home". "Add widget" is part of "Edit Home".
@@ -135,7 +144,7 @@ CreateCode is pre-1.0. Until `1.0.0`:
 - UI end-to-end scripts refuse to start CreateCode unless its home and
   app-data directories are inside the system temp directory.
 
-## [0.10.0] - Unreleased (release draft)
+## [0.10.0] - 2026-12-12
 
 First public open-source release, for Windows, macOS, and Linux (the desktop
 app, the CLI, and the web UI in a desktop browser). Android and iPhone (iOS)

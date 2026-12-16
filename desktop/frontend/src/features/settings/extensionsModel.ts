@@ -24,6 +24,33 @@ export type MCPTool = { name: string; description: string; enabled: boolean };
 export type MCPCheck = { ok: boolean; needsSignIn: boolean; message: string; tools: MCPTool[] };
 export type NewServer = { name: string; url?: string; command?: string; args?: string[]; headers?: Record<string, string>; env?: Record<string, string> };
 
+/** A server of the official MCP registry. Without a URL or a command it cannot be added here. */
+export type RegistryServer = {
+  id: string; name: string; description: string;
+  /** The domain or GitHub account the registry has checked. */
+  publisher: string;
+  version: string; homepage?: string;
+  /** Of its GitHub repository; absent when unknown. */
+  stars?: number;
+  url?: string; command?: string; args?: string[];
+  values: { name: string; description: string; required: boolean; secret: boolean; default?: string }[];
+  /** The file of a GitHub repository this was read from; none for an entry of the registry. */
+  source?: string;
+  /** Arguments that only stand for the reader's own value. */
+  replace?: string[];
+};
+/** A public repository found on GitHub. */
+export type GitHubRepo = { repo: string; description: string; stars: number; updatedAt: string };
+
+/** A name a server can be saved under, from whatever the registry calls it. */
+export function serverName(name: string, taken: string[]): string {
+  const base = name.normalize("NFKD").replace(/[^A-Za-z0-9 _.-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60).trim() || "server";
+  const used = new Set([...taken.map((item) => item.toLowerCase()), "auth", "check", ".", ".."]);
+  let result = base;
+  for (let count = 2; used.has(result.toLowerCase()); count++) result = `${base} ${count}`;
+  return result;
+}
+
 /** Where a server definition comes from, in words. */
 export function sourceLabel(source: string, t: Translate): string {
   switch (source) {
@@ -151,6 +178,11 @@ export function splitCommand(line: string): string[] {
   return parts;
 }
 
+/** The line splitCommand reads back as the same parts. */
+export function joinCommand(parts: string[]): string {
+  return parts.map((part) => !part || /[\s"']/.test(part) ? part.split('"').map((piece) => piece ? `"${piece}"` : "").join(`'"'`) || '""' : part).join(" ");
+}
+
 /** A token on its own is sent the usual way; a value with a space already names its scheme. */
 export function authorizationValue(key: string): string {
   const value = key.trim();
@@ -167,7 +199,7 @@ export function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
-/** Adds the folder the settings are for. On and off are kept per folder, so reads and changes must name the same one. */
+/** Adds the folder the settings are for. What a folder brings is allowed per folder, so reads and changes must name the same one. */
 export function inFolder(path: string, cwd: string): string {
   return cwd ? `${path}${path.includes("?") ? "&" : "?"}cwd=${encodeURIComponent(cwd)}` : path;
 }
@@ -180,4 +212,7 @@ export type ExtensionView =
   | { page: "plugin"; name: string; ask?: boolean }
   | { page: "offer"; source: string; name: string }
   | { page: "source" }
+  | { page: "found"; server: RegistryServer }
+  | { page: "repo"; repo: GitHubRepo }
+  | { page: "server-repo"; repo: GitHubRepo }
   | { page: "skill"; path: string };

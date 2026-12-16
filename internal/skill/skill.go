@@ -154,36 +154,17 @@ func originForRoot(dir string) string {
 }
 
 func parse(dirName, path, content string) Skill {
-	name, description, body := dirName, "", content
-	nameDeclared, descDeclared := false, false
-	if strings.HasPrefix(content, "---") {
-		rest := strings.TrimPrefix(content, "---")
-		rest = strings.TrimLeft(rest, "\r\n")
-		if end := strings.Index(rest, "\n---"); end >= 0 {
-			front := rest[:end]
-			body = strings.TrimLeft(strings.TrimPrefix(rest[end:], "\n---"), "\r\n")
-			for _, line := range strings.Split(front, "\n") {
-				key, value, ok := strings.Cut(line, ":")
-				if !ok {
-					continue
-				}
-				switch strings.TrimSpace(key) {
-				case "name":
-					name = strings.TrimSpace(value)
-					nameDeclared = true
-				case "description":
-					description = strings.TrimSpace(value)
-					descDeclared = true
-				}
-			}
-		}
+	meta := plugin.ReadSkillMeta(content)
+	name := dirName
+	if meta.HasName {
+		name = meta.Name
 	}
 	return Skill{
 		Name:         name,
-		Description:  description,
-		Body:         body,
+		Description:  meta.Description,
+		Body:         meta.Body,
 		Path:         path,
-		nameDeclared: nameDeclared,
-		descDeclared: descDeclared,
+		nameDeclared: meta.HasName,
+		descDeclared: meta.HasDescription,
 	}
 }

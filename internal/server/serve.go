@@ -831,6 +831,10 @@ func (s *server) registerRoutes(mux *apiroutes.Mux) {
 	mux.HandleFunc("/api/v1/rules", s.handleRules)
 	mux.HandleFunc("/api/v1/memory", s.handleMemory)
 	mux.HandleFunc("/api/v1/plugins", s.handlePlugins)
+	mux.HandleFunc("/api/v1/plugins/github", s.handlePluginGitHubSearch)
+	mux.HandleFunc("/api/v1/plugins/github/{owner}/{repo}", s.handlePluginGitHubRepo)
+	mux.HandleFunc("/api/v1/mcp-registry", s.handleMCPRegistry)
+	mux.HandleFunc("/api/v1/mcp-github/{owner}/{repo}", s.handleMCPGitHubRepo)
 	mux.HandleFunc("/api/v1/plugins/sources", s.handlePluginSources)
 	mux.HandleFunc("/api/v1/plugins/sources/{source}", s.handlePluginSource)
 	mux.HandleFunc("/api/v1/plugins/sources/{source}/refresh", s.handlePluginSourceRefresh)
@@ -4163,6 +4167,7 @@ func claudePluginView(p plugin.ClaudePlugin) map[string]any {
 		"dir":           p.Dir,
 		"enabled":       p.Enabled,
 		"trusted":       p.Trusted,
+		"shared":        p.Shared,
 		"digest":        digest,
 		"commands":      p.Commands,
 		"skills":        p.Skills,

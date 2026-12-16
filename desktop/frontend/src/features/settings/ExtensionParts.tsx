@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, BookText, ChevronRight, Ellipsis, Plug, Plus, Puzzle } from "lucide-react";
+import { ArrowLeft, BookText, ChevronRight, Ellipsis, Plug, Plus, Puzzle, Star } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { MenuList } from "../home/next/HomeMenu";
 import type { HomeMenuItem } from "../home/next/HomeMenu";
@@ -28,14 +28,22 @@ export function ExtensionLogo({ kind, logo }: { kind: ExtensionKind; logo?: stri
   </span>;
 }
 
+function Stars({ count }: { count: number }) {
+  const { t, language } = useI18n();
+  const short = new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 1 }).format(count);
+  const label = t(`${count.toLocaleString(language)} stars on GitHub`, `GitHub のスター${count.toLocaleString(language)}`);
+  return <span className="ext-stars" role="img" aria-label={label} title={label}><Star size={13} aria-hidden="true" />{short}</span>;
+}
+
 /** One thing in a list: pressing it opens its page; the action on the right is the quick one. */
-export function ExtensionItem({ id, kind, logo, name, detail, tone, onOpen, action }: {
-  id: string; kind: ExtensionKind; logo?: string; name: string; detail: string; tone?: Tone; onOpen: () => void; action?: ReactNode;
+export function ExtensionItem({ id, kind, logo, name, detail, stars, tone, onOpen, action }: {
+  id: string; /** GitHub stars, when known. */ stars?: number; kind: ExtensionKind; logo?: string; name: string; detail: string; tone?: Tone; onOpen: () => void; action?: ReactNode;
 }) {
   return <li className="ext-item">
     <button type="button" className="ext-open" data-ext-id={id} onClick={onOpen}>
       <ExtensionLogo kind={kind} logo={logo} />
       <span className="pv-name">{name}<small className="ext-detail" data-tone={tone}>{detail}</small></span>
+      {stars !== undefined && <Stars count={stars} />}
     </button>
     {action}
   </li>;

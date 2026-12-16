@@ -14,6 +14,8 @@ export type InstalledPlugin = {
   version: string;
   dir: string;
   trusted: boolean;
+  /** Added by the user to CreateCode: on and off hold in every folder. */
+  shared?: boolean;
   digest?: string;
   commands: number;
   skills: number;
@@ -29,7 +31,7 @@ export type InstalledPlugin = {
   hookCommands?: string[];
   mcpServers?: string[];
 };
-export type SourcePlugin = { name: string; description: string; category: string; author: string; version: string; homepage: string; installable: boolean; reason: string; installed: boolean };
+export type SourcePlugin = { name: string; description: string; category: string; author: string; version: string; homepage: string; installable: boolean; reason: string; installed: boolean; /** "skill": one skill, added as a plugin that holds only it. */ kind?: "" | "skill" };
 export type PluginSource = { id: string; repo: string; name: string; owner: string; updatedAt: string; plugins: SourcePlugin[] };
 export type CatalogPlugin = { id: string; name: string; version: string; description: string; installed: boolean; enabled: boolean; installedVersion?: string; updateAvailable: boolean };
 export type Plugins = ReturnType<typeof usePlugins>;
@@ -115,7 +117,11 @@ export function usePlugins({ cwd, reload, show }: { cwd: string; reload: () => P
     }),
     readSource: (source: PluginSource) => run(source.id, async () => { await json(`/plugins/sources/${encodeURIComponent(source.id)}/refresh`, "POST"); }),
     removeSource: (source: PluginSource) => run(source.id, async () => { await json(`/plugins/sources/${encodeURIComponent(source.id)}`, "DELETE"); }),
+    /** A repository that was only looked at so far is saved first, so that it can be read again for updates. */
     install: (source: PluginSource, item: SourcePlugin) => run(`${source.id}/${item.name}`, async () => {
+      if (!sources.some((entry) => entry.id === source.id)) {
+        await json("/plugins/sources", "POST", { repo: source.repo }).catch((reason) => { if (!(reason instanceof APIError && reason.status === 409)) throw reason; });
+      }
       await json(installPath(source.id, item.name), "POST");
       await reload();
       show({ page: "plugin", name: item.name });
@@ -197,7 +203,7 @@ export function PluginPage({ plugin, ask, canManage, plugins, onBack }: { plugin
 export function PluginOfferPage({ source, item, canManage, plugins, onBack }: { source: PluginSource; item: SourcePlugin; canManage: boolean; plugins: Plugins; onBack: () => void }) {
   const { t } = useI18n();
   const adding = plugins.working === `${source.id}/${item.name}`;
-  return <ExtensionPage title={item.name} kind="plugin" logo={pluginLogo(source.id, item.name)} meta={item.author ? t(`Plugin · By ${item.author}`, `プラグイン・提供元：${item.author}`) : t("Plugin", "プラグイン")} onBack={onBack}
+  return <ExtensionPage title={item.name} kind={item.kind === "skill" ? "skill" : "plugin"} logo={item.kind === "skill" ? undefined : pluginLogo(source.id, item.name)} meta={[item.kind === "skill" ? t("Skill", "スキル") : t("Plugin", "プラグイン"), item.author && t(`By ${item.author}`, `提供元：${item.author}`)].filter(Boolean).join(" · ")} onBack={onBack}
     action={canManage && item.installable && <button type="button" className="primary" aria-label={t(`Add ${item.name}`, `${item.name} を追加`)} disabled={!!plugins.working} onClick={() => void plugins.install(source, item)}>{adding ? t("Adding…", "追加中…") : t("Add", "追加")}</button>}>
     {item.description && <p className="ext-lead">{item.description}</p>}
     <p className="pv-note">{item.installable
@@ -222,11 +228,11 @@ export function SourcesPage({ canManage, plugins, onBack }: { canManage: boolean
       <label className="pv-field">{t("GitHub repository", "GitHub リポジトリ")}
         <input autoComplete="off" spellCheck={false} placeholder="owner/repository" value={repo} disabled={!!working} onChange={(event) => setRepo(event.target.value)} />
       </label>
-      <p className="pv-note">{t("A public repository with a Claude Code plugin marketplace. Add only ones you trust.", "Claude Code のプラグイン一覧がある公開リポジトリです。信頼できるものだけを追加してください。")}</p>
+      <p className="pv-note">{t("A public repository with Claude Code plugins or skills. Add only ones you trust.", "Claude Code のプラグインかスキルがある公開リポジトリです。信頼できるものだけを追加してください。")}</p>
       <div className="pv-actions"><button type="submit" className="primary" disabled={!!working || !repo.trim()}>{working === "source" ? t("Reading the list…", "一覧を読み込み中…") : t("Add", "追加")}</button></div>
     </form>}
     {sources.length > 0 && <ul className="ext-sources">{sources.map((source) => <li key={source.id}>
-      <span className="pv-name">{source.name || source.repo}<small>{t(`${source.repo} · ${source.plugins.length} plugins`, `${source.repo}・プラグイン${source.plugins.length}件`)}</small></span>
+      <span className="pv-name">{source.name || source.repo}<small>{t(`${source.repo} · ${source.plugins.length} entries`, `${source.repo}・${source.plugins.length}件`)}</small></span>
       {canManage && <>
         <button type="button" className="icon" aria-label={t(`Read ${source.repo} again`, `${source.repo} を読み直す`)} title={t("Read again", "読み直す")} disabled={!!working} onClick={() => void plugins.readSource(source)}><RefreshCw size={14} aria-hidden="true" /></button>
         <button type="button" className="text-button" aria-label={t(`Remove ${source.repo}`, `${source.repo} を外す`)} disabled={!!working} onClick={() => void plugins.removeSource(source)}>{t("Remove", "外す")}</button>

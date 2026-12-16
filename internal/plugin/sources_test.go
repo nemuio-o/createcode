@@ -33,11 +33,14 @@ func pointBasesAt(t *testing.T, base string) {
 	t.Helper()
 	oldRaw := SourceRawBaseURL
 	oldCodeload := SourceCodeloadBaseURL
+	oldAPI := SourceAPIBaseURL
 	SourceRawBaseURL = base
 	SourceCodeloadBaseURL = base
+	SourceAPIBaseURL = base
 	t.Cleanup(func() {
 		SourceRawBaseURL = oldRaw
 		SourceCodeloadBaseURL = oldCodeload
+		SourceAPIBaseURL = oldAPI
 	})
 }
 
@@ -159,6 +162,10 @@ func TestParseMarketplaceSourcesAndBadEntries(t *testing.T) {
 		},
 	})
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/repos/") {
+			http.NotFound(w, r)
+			return
+		}
 		requests.Add(1)
 		if r.Header.Get("Authorization") != "" {
 			t.Errorf("unexpected Authorization header")
@@ -250,6 +257,10 @@ func TestSourceListNeverUsesNetwork(t *testing.T) {
 	var requests atomic.Int32
 	var raw []byte
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/repos/") {
+			http.NotFound(w, r)
+			return
+		}
 		requests.Add(1)
 		w.Write(raw)
 	}))
@@ -625,6 +636,11 @@ func TestInstallTrustUpdateUninstall(t *testing.T) {
 		t.Fatalf("trusted plugin commands = %+v", got)
 	}
 
+	other := t.TempDir()
+	if got := PluginCommands(other); len(got) != 1 || got[0].Name != "alpha" {
+		t.Fatalf("an added plugin must load in every project: %+v", got)
+	}
+
 	mu.Lock()
 	archive = buildVersion("v2")
 	mu.Unlock()
@@ -646,6 +662,13 @@ func TestInstallTrustUpdateUninstall(t *testing.T) {
 		t.Fatalf("updated plugin commands loaded without new trust: %+v", got)
 	}
 
+	if got := PluginCommands(other); len(got) != 0 {
+		t.Fatalf("an update must end trust in every project: %+v", got)
+	}
+	if err := SetTrusted(other, "alpha", true); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := UninstallMarketplacePlugin("o~r", "alpha", project); err != nil {
 		t.Fatal(err)
 	}
@@ -655,7 +678,7 @@ func TestInstallTrustUpdateUninstall(t *testing.T) {
 	if got := DiscoverClaude(project); len(got) != 0 {
 		t.Fatalf("plugin still discovered: %+v", got)
 	}
-	trustedEntries, err := loadTrustStrict(project)
+	trustedEntries, err := loadSharedTrust()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -782,5 +805,89 @@ func TestInstallIgnoresOtherFoldersAndKeepsChosenName(t *testing.T) {
 	}
 	if err := UninstallMarketplacePlugin("o~r", p.Name, project); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAddedPluginTrustHoldsInEveryProject(t *testing.T) {
+	pluginHome := isolateSourceEnv(t)
+	for _, name := range []string{"mine", "shadow"} {
+		writeClaudeFile(t, filepath.Join(pluginHome, name, ".claude-plugin", "plugin.json"), `{"name":"`+name+`"}`)
+		if err := setEnabled(pluginHome, name, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := t.TempDir(), t.TempDir()
+	trusted := func(project, name string) bool {
+		t.Helper()
+		for _, p := range DiscoverClaude(project) {
+			if p.Name == name {
+				return p.Trusted
+			}
+		}
+		t.Fatalf("plugin %s not found", name)
+		return false
+	}
+
+	// Trust saved per project by an earlier version holds there only.
+	var mine ClaudePlugin
+	for _, p := range DiscoverClaude(first) {
+		if p.Name == "mine" {
+			mine = p
+		}
+	}
+	if !mine.Shared {
+		t.Fatal("a plugin in the user's plugin folder must be shared")
+	}
+	for _, project := range []string{first, second} {
+		path, err := trustPath(project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := writeTrustDocAtomic(path, trustDoc{Trusted: []trustEntry{{Dir: mine.Dir, Name: "mine", Digest: PluginDigest(mine)}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	third := t.TempDir()
+	if !trusted(first, "mine") || trusted(third, "mine") {
+		t.Fatal("earlier trust must keep working, and only where it was given")
+	}
+
+	// Off in one project is off in all of them.
+	if err := SetTrusted(third, "mine", false); err != nil {
+		t.Fatal(err)
+	}
+	if trusted(first, "mine") || trusted(second, "mine") {
+		t.Fatal("turning it off must end trust in every project")
+	}
+	if err := SetTrusted(first, "mine", true); err != nil {
+		t.Fatal(err)
+	}
+	if !trusted(second, "mine") {
+		t.Fatal("turning it on must hold in every project")
+	}
+
+	// A project's own plugin with the name of a trusted one gains nothing.
+	if err := SetTrusted(first, "shadow", true); err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(second, ".claude", "plugins", "shadow")
+	writeClaudeFile(t, filepath.Join(own, ".claude-plugin", "plugin.json"), `{"name":"shadow"}`)
+	if trusted(second, "shadow") {
+		t.Fatal("a plugin in a project must not use the trust of the user's plugin")
+	}
+	if err := SetTrusted(second, "shadow", true); err != nil {
+		t.Fatal(err)
+	}
+	if !trusted(second, "shadow") || !trusted(first, "shadow") {
+		t.Fatal("trust of the project's plugin must be kept for that project")
+	}
+	shared, err := loadSharedTrust()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range shared {
+		if canonicalPath(e.Dir) == canonicalPath(own) {
+			t.Fatal("a project's plugin must never be trusted for every project")
+		}
 	}
 }

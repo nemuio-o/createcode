@@ -671,7 +671,8 @@ func schemas() map[string]any {
 	sourcePluginView := object(map[string]any{
 		"name": str(), "description": str(), "category": str(), "author": str(), "version": str(),
 		"homepage": str(), "installable": boolean(), "reason": str(), "installed": boolean(),
-	}, "name", "description", "category", "author", "version", "installable", "reason", "installed")
+		"kind": map[string]any{"type": "string", "enum": []string{"", "skill"}, "description": "skill: one skill folder, installed as a plugin that holds only it."},
+	}, "name", "description", "category", "author", "version", "installable", "reason", "installed", "kind")
 	pluginSourceView := object(map[string]any{
 		"id": str(), "repo": str(), "name": str(), "owner": str(), "updatedAt": dateTime(),
 		"plugins": array(ref("PluginSourcePlugin")),
@@ -680,11 +681,11 @@ func schemas() map[string]any {
 		"name": str(), "description": str(), "version": str(), "dir": str(),
 		"enabled": boolean(), "trusted": boolean(), "digest": str(),
 		"commands": integer(), "skills": integer(), "agents": integer(),
-		"warnings": array(str()), "hasHooks": boolean(), "hasMCPServers": boolean(),
+		"warnings": array(str()), "shared": boolean(), "hasHooks": boolean(), "hasMCPServers": boolean(),
 		"source": str(), "commandNames": array(str()), "skillNames": array(str()),
 		"agentNames": array(str()), "hookCommands": array(str()), "mcpServers": array(str()),
 	}, "name", "description", "version", "dir", "enabled", "trusted", "digest",
-		"commands", "skills", "agents", "warnings", "hasHooks", "hasMCPServers",
+		"commands", "skills", "agents", "warnings", "shared", "hasHooks", "hasMCPServers",
 		"source", "commandNames", "skillNames", "agentNames", "hookCommands", "mcpServers")
 
 	return map[string]any{
@@ -1249,6 +1250,60 @@ func operations() map[string]opDetail {
 				"command-palette action index used by key bindings.",
 			params: []parameter{cwd}, successSchema: "CommandsResponse",
 		},
+		"GET /api/v1/plugins/github": {
+			summary:     "Search GitHub for plugin, skill or MCP server repositories (admin only)",
+			description: "Searches public repositories: plugins and skills by the topics their owners gave them, connections by the words and mcp. Only the words are sent to GitHub. Answers are kept for ten minutes.",
+			params:      []parameter{query("q", str(), true, "Words to look for (maximum 120 bytes)"), query("kind", map[string]any{"type": "string", "enum": []string{"connections", "plugins", "skills"}}, true, "What to look for")},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{
+					"items": array(object(map[string]any{"repo": str(), "description": str(), "stars": integer(), "updatedAt": str()}, "repo", "description", "stars", "updatedAt")),
+				}, "items"),
+			},
+			extras: []string{"400", "403", "429", "502"},
+		},
+		"GET /api/v1/plugins/github/{owner}/{repo}": {
+			summary:     "List the plugins and skills of a GitHub repository (admin only)",
+			description: "Reads the repository's marketplace file and folders without saving anything.",
+			params: []parameter{
+				{Name: "owner", In: "path", Required: true, Description: "Repository owner", Schema: str()},
+				{Name: "repo", In: "path", Required: true, Description: "Repository name", Schema: str()},
+			},
+			successSchema: "PluginSource",
+			extras:        []string{"400", "403", "404", "422", "429", "502"},
+		},
+		"GET /api/v1/mcp-registry": {
+			summary:     "Search the official MCP registry (admin only)",
+			description: "Sends one word of the search to registry.modelcontextprotocol.io, and the names of the repositories found to GitHub for their stars. Each item has the URL or the command to connect with; neither means it cannot be added here.",
+			params:      []parameter{query("q", str(), true, "Words to look for (maximum 120 bytes)")},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{
+					"items": array(object(map[string]any{
+						"id": str(), "name": str(), "description": str(), "publisher": str(), "version": str(), "homepage": str(), "stars": integer(),
+						"url": str(), "command": str(), "args": array(str()),
+						"values": array(object(map[string]any{"name": str(), "description": str(), "required": boolean(), "secret": boolean(), "default": str()}, "name", "description", "required", "secret")),
+					}, "id", "name", "description", "publisher", "version", "values")),
+				}, "items"),
+			},
+			extras: []string{"400", "403", "429", "502"},
+		},
+		"GET /api/v1/mcp-github/{owner}/{repo}": {
+			summary:     "Read how to connect to the MCP server of a GitHub repository (admin only)",
+			description: "Reads server.json and the settings shown in the README; nothing is run or saved. Empty when neither can be read. source names the file, and replace lists arguments that stand for the reader's own value. Values of secrets are never taken from the README.",
+			params: []parameter{
+				{Name: "owner", In: "path", Required: true, Description: "Repository owner", Schema: str()},
+				{Name: "repo", In: "path", Required: true, Description: "Repository name", Schema: str()},
+			},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{
+					"items": array(object(map[string]any{
+						"id": str(), "name": str(), "description": str(), "publisher": str(), "version": str(), "homepage": str(),
+						"source": str(), "replace": array(str()), "url": str(), "command": str(), "args": array(str()),
+						"values": array(object(map[string]any{"name": str(), "description": str(), "required": boolean(), "secret": boolean(), "default": str()}, "name", "description", "required", "secret")),
+					}, "id", "name", "description", "publisher", "version", "values")),
+				}, "items"),
+			},
+			extras: []string{"400", "403", "429", "502"},
+		},
 		"GET /api/v1/plugins/sources": {
 			summary:     "List saved GitHub plugin marketplace sources",
 			description: "Reads saved marketplace metadata without making any network request.",
@@ -1260,12 +1315,12 @@ func operations() map[string]opDetail {
 		},
 		"POST /api/v1/plugins/sources": {
 			summary:     "Add a GitHub plugin marketplace source (admin only)",
-			description: "Fetches .claude-plugin/marketplace.json from the GitHub repository and saves it under the plugin home.",
+			description: "Reads .claude-plugin/marketplace.json and the plugin and skill folders of the GitHub repository, and saves the list under the plugin home.",
 			body: &requestBody{Required: true, Content: map[string]mediaType{
 				"application/json": {Schema: object(map[string]any{"repo": str()}, "repo")},
 			}},
 			successCode: "201", successSchema: "PluginSource",
-			extras: []string{"400", "403", "404", "409", "422", "502"},
+			extras: []string{"400", "403", "404", "409", "422", "429", "502"},
 		},
 		"DELETE /api/v1/plugins/sources/{source}": {
 			summary:     "Remove a saved plugin marketplace source (admin only)",
@@ -1281,7 +1336,7 @@ func operations() map[string]opDetail {
 			description:   "Fetches the latest marketplace.json and replaces the saved plugin list.",
 			params:        []parameter{{Name: "source", In: "path", Required: true, Description: "Source id (owner~repo)", Schema: str()}},
 			successSchema: "PluginSource",
-			extras:        []string{"403", "404", "422", "502"},
+			extras:        []string{"403", "404", "422", "429", "502"},
 		},
 		"POST /api/v1/plugins/sources/{source}/plugins/{plugin}/install": {
 			summary:     "Install or update a plugin from a marketplace source (admin only)",

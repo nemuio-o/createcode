@@ -34,7 +34,7 @@
 - **ループバック認証**: ローカルサーバー起動時に `~/.createcode/serve-token`（mode `0600`）を自動生成・再利用。非ループバック接続は明示的 Bearer トークン（または Phase 3 以降の Tailscale `WhoIs` 認証）を必須とする。
 - **資格情報と下書き**: プロバイダ鍵は `~/.createcode/secrets.json`（`createcode auth set` 経由のみ）。下書き保護は現在 Windows DPAPI のみ（他 OS は fail-closed）。`v0.10.0` Phase 2 で「32 バイトマスター鍵（KEK）のみ OS ストア保存＋ローカル AES-GCM」へ統一予定。
 - **外部定義の互換読み込み**: `.mcp.json`（Claude project）、`.claude/{plugins,commands,hooks}`、`.opencode/*`、`.createcode/mcp.json`。
-- **Trust ストア**: `os.UserConfigDir()/createcode/trust/<sha256(canonicalRoot)[:16]>/` に `mcp-trust.json` / `plugin-trust.json` を配置。allowlist は**定義の digest に束縛**され、変更時は `PUT /api/v1/mcp` が `409`（`problem+json`）を返す。非 native source の `enabled` 変更は現在 `400`（`trusted` のみ変更可）。
+- **Trust ストア**: `os.UserConfigDir()/createcode/trust/<sha256(canonicalRoot)[:16]>/` に `mcp-trust.json` / `plugin-trust.json` を配置。ユーザーが CreateCode に追加したプラグイン（プラグインホーム直下）の許可だけは全プロジェクト共通で、`trust/user/plugin-trust.json` に置く。allowlist は**定義の digest に束縛**され、変更時は `PUT /api/v1/mcp` が `409`（`problem+json`）を返す。非 native source の `enabled` 変更は現在 `400`（`trusted` のみ変更可）。
 
 ## 4. `v0.10.0` 3 OS 展開で新設・置換する境界
 

@@ -84,6 +84,7 @@ type MarketplacePlugin struct {
 	Homepage    string            `json:"homepage,omitempty"`
 	Installable bool              `json:"installable"`
 	Reason      string            `json:"reason,omitempty"`
+	Kind        string            `json:"kind,omitempty"`
 	Spec        *PluginSourceSpec `json:"spec,omitempty"`
 }
 
@@ -652,7 +653,7 @@ func AddMarketplaceSource(rawRepo string) (MarketplaceSource, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return MarketplaceSource{}, err
 	}
-	name, ownerName, plugins, err := fetchMarketplace(owner, repo)
+	name, ownerName, plugins, err := fetchSource(owner, repo, nil)
 	if err != nil {
 		return MarketplaceSource{}, err
 	}
@@ -692,7 +693,7 @@ func RefreshMarketplaceSource(id string) (MarketplaceSource, error) {
 	if err != nil {
 		return MarketplaceSource{}, err
 	}
-	name, ownerName, plugins, err := fetchMarketplace(owner, repo)
+	name, ownerName, plugins, err := fetchSource(owner, repo, src.Plugins)
 	if err != nil {
 		return MarketplaceSource{}, err
 	}
@@ -1128,7 +1129,14 @@ func InstallMarketplacePlugin(sourceID, pluginName, projectRoot string) (ClaudeP
 		return ClaudePlugin{}, err
 	}
 	defer os.RemoveAll(stage)
-	if err := downloadAndExtract(entry.Spec, stage); err != nil {
+	into := stage
+	if entry.Kind == EntrySkill {
+		into = filepath.Join(stage, "skills", pluginName)
+		if err := os.MkdirAll(into, 0o755); err != nil {
+			return ClaudePlugin{}, err
+		}
+	}
+	if err := downloadAndExtract(entry.Spec, into); err != nil {
 		return ClaudePlugin{}, err
 	}
 	if !hasPluginContent(stage) {
@@ -1363,28 +1371,6 @@ func listMarkdownNames(dir string) []string {
 	return capNames(names)
 }
 
-func skillFrontmatterName(content string) string {
-	if !strings.HasPrefix(content, "---") {
-		return ""
-	}
-	rest := strings.TrimPrefix(string(content), "---")
-	rest = strings.TrimLeft(rest, "\r\n")
-	end := strings.Index(rest, "\n---")
-	if end < 0 {
-		return ""
-	}
-	for _, line := range strings.Split(rest[:end], "\n") {
-		key, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		if strings.TrimSpace(key) == "name" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
-}
-
 func listSkillNames(dir string) []string {
 	names := []string{}
 	if dir == "" {
@@ -1405,7 +1391,7 @@ func listSkillNames(dir string) []string {
 		}
 		name := e.Name()
 		if data, err := os.ReadFile(skillFile); err == nil {
-			if declared := skillFrontmatterName(string(data)); declared != "" {
+			if declared := ReadSkillMeta(string(data)).Name; declared != "" {
 				name = declared
 			}
 		}

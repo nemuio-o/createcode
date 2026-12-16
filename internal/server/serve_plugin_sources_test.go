@@ -182,11 +182,14 @@ func TestPluginSourcesEndpointEndToEnd(t *testing.T) {
 	defer pluginServer.Close()
 	oldRaw := plugin.SourceRawBaseURL
 	oldCodeload := plugin.SourceCodeloadBaseURL
+	oldAPI := plugin.SourceAPIBaseURL
 	plugin.SourceRawBaseURL = pluginServer.URL
 	plugin.SourceCodeloadBaseURL = pluginServer.URL
+	plugin.SourceAPIBaseURL = pluginServer.URL
 	t.Cleanup(func() {
 		plugin.SourceRawBaseURL = oldRaw
 		plugin.SourceCodeloadBaseURL = oldCodeload
+		plugin.SourceAPIBaseURL = oldAPI
 	})
 
 	s := newTestServer(t, 2, time.Second)
@@ -251,7 +254,7 @@ func TestPluginSourcesEndpointEndToEnd(t *testing.T) {
 		t.Fatalf("duplicate source status = %d: %s", status, raw)
 	}
 	status, _, raw = getJSONMap(t, http.MethodPost, base+"/api/v1/plugins/sources", `{"repo":"o/none"}`, "")
-	if status != http.StatusNotFound || !strings.Contains(raw, "no marketplace") {
+	if status != http.StatusNotFound || !strings.Contains(raw, "nothing to add") {
 		t.Fatalf("missing marketplace status = %d: %s", status, raw)
 	}
 	status, _, raw = getJSONMap(t, http.MethodPost, base+"/api/v1/plugins/sources", `{"repo":"o/bad"}`, "")
@@ -408,11 +411,14 @@ func TestPluginSourcesChangesRequireAdmin(t *testing.T) {
 	defer pluginServer.Close()
 	oldRaw := plugin.SourceRawBaseURL
 	oldCodeload := plugin.SourceCodeloadBaseURL
+	oldAPI := plugin.SourceAPIBaseURL
 	plugin.SourceRawBaseURL = pluginServer.URL
 	plugin.SourceCodeloadBaseURL = pluginServer.URL
+	plugin.SourceAPIBaseURL = pluginServer.URL
 	t.Cleanup(func() {
 		plugin.SourceRawBaseURL = oldRaw
 		plugin.SourceCodeloadBaseURL = oldCodeload
+		plugin.SourceAPIBaseURL = oldAPI
 	})
 
 	s := newTestServer(t, 2, time.Second)

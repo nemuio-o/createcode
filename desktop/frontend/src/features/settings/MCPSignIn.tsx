@@ -40,12 +40,19 @@ export type MCPSignInProps = {
   onChanged?: () => void;
 };
 
-const defaultApi: MCPSignInApi = {
-  start: (name) => json<{ status: "pending"; url: string }>("/mcp/auth", "POST", { name, action: "start" }),
-  cancel: (name) => json<{ status: "signed_out" | "signed_in" }>("/mcp/auth", "POST", { name, action: "cancel" }),
-  signOut: (name) => json<{ status: "signed_out" }>("/mcp/auth", "POST", { name, action: "signout" }),
-  status: (name) => json<MCPAuthStatus>(`/mcp/auth?name=${encodeURIComponent(name)}`),
-};
+/** Sign-in for servers as seen from one folder; "" is the server's own. */
+export function signInApi(cwd: string): MCPSignInApi {
+  const folder = cwd ? `cwd=${encodeURIComponent(cwd)}` : "";
+  const post = folder ? `/mcp/auth?${folder}` : "/mcp/auth";
+  return {
+    start: (name) => json<{ status: "pending"; url: string }>(post, "POST", { name, action: "start" }),
+    cancel: (name) => json<{ status: "signed_out" | "signed_in" }>(post, "POST", { name, action: "cancel" }),
+    signOut: (name) => json<{ status: "signed_out" }>(post, "POST", { name, action: "signout" }),
+    status: (name) => json<MCPAuthStatus>(`/mcp/auth?name=${encodeURIComponent(name)}${folder && `&${folder}`}`),
+  };
+}
+
+const defaultApi = signInApi("");
 
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 5 * 60 * 1000;

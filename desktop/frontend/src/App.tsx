@@ -1876,11 +1876,11 @@ export default function App() {
     };
   }, [searchOpen, activeTab?.id, activeTab?.kind, activeSearchTarget, selected?.cwd, selected?.id, changeZoom, commandGate, inputPlatform]);
 
-  function createNewSection(): boolean {
+  function createNewSection(text = "", folder = ""): boolean {
     try {
       const sectionId = crypto.randomUUID();
-      const projectPath = activeTab?.kind === "project" ? activeTab.path : "";
-      setNewDrafts((value) => ({ ...value, [sectionId]: { text: "", cwd: projectPath, model: resolvedModel, mode: "build", effort: "", files: "", attachments: [], agentName: "", ...emptyGoalPlan() } }));
+      const projectPath = folder || (activeTab?.kind === "project" ? activeTab.path : "");
+      setNewDrafts((value) => ({ ...value, [sectionId]: { text, cwd: projectPath, model: resolvedModel, mode: "build", effort: "", files: "", attachments: [], agentName: "", ...emptyGoalPlan() } }));
       setPrefs((value) => openNewSectionTab(value, sectionId));
       setWorkOverlayOpen(false);
       return true;
@@ -3502,7 +3502,7 @@ export default function App() {
         <div className="sidebar-body">
           <div className="sidebar-navigation-content">
           <div className="section-label">{t("WORKSPACE", "ワークスペース")}</div>
-          <button className="nav" onClick={createNewSection} aria-label={t("Create new thread", "新しいスレッドを作成")} title={t("New thread", "新しいスレッド")}><Plus size={16}/><span>{t("New thread", "新しいスレッド")}</span></button>
+          <button className="nav" onClick={() => { createNewSection(); }} aria-label={t("Create new thread", "新しいスレッドを作成")} title={t("New thread", "新しいスレッド")}><Plus size={16}/><span>{t("New thread", "新しいスレッド")}</span></button>
           <select
             aria-label={t("Project scope", "プロジェクトの範囲")}
             value={scope}
@@ -3617,7 +3617,7 @@ export default function App() {
                 </div>
               );
             })}
-            <button className="icon tab-add" aria-label={t("Create new thread", "新しいスレッドを作成")} title={t("New thread", "新しいスレッド")} onClick={createNewSection}><Plus size={17}/></button>
+            <button className="icon tab-add" aria-label={t("Create new thread", "新しいスレッドを作成")} title={t("New thread", "新しいスレッド")} onClick={() => { createNewSection(); }}><Plus size={17}/></button>
           </div>
         </div>
         {groupMenu && <div className="tab-context-menu" role="menu" style={{ left: groupMenu.x, top: groupMenu.y }} onKeyDown={(event) => { if (event.key === "Escape") setGroupMenu(null); }}>
@@ -4295,6 +4295,7 @@ export default function App() {
           onCloseModeChange={closeBehavior.setMode}
           closeNativeAvailable={closeBehavior.nativeAvailable}
           workspaceCwd={cwd}
+          onTryPrompt={(text) => { if (createNewSection(text, cwd)) setSettings(false); }}
           runTimeoutMinutes={prefs.runTimeoutMinutes}
           activeSessionId={activeTab?.kind === "session" ? activeTab.sessionId : ""}
           onSessionsChanged={async () => { await refresh(); }}
@@ -4424,6 +4425,7 @@ function SettingsDialog({
   onCloseModeChange,
   closeNativeAvailable,
   workspaceCwd,
+  onTryPrompt,
   runTimeoutMinutes,
   activeSessionId,
   onSessionsChanged,
@@ -4448,6 +4450,7 @@ function SettingsDialog({
   onCloseModeChange: (mode: CloseMode) => void;
   closeNativeAvailable: boolean;
   workspaceCwd: string;
+  onTryPrompt: (text: string) => void;
   runTimeoutMinutes: number;
   activeSessionId: string;
   onSessionsChanged: () => Promise<void>;
@@ -4787,7 +4790,7 @@ function SettingsDialog({
         {initial.connected ? <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><AgentManagement onAgentsChanged={onAgentsChanged} /></Suspense> : connectHint(t("Connect to a server to manage agent definitions.", "エージェントを管理するにはサーバーに接続してください。"))}
       </div>}
       {extensionsVisited && <div hidden={selectedCategory !== "MCP and plugins"}>
-        {initial.connected ? <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><Extensions /></Suspense> : connectHint(t("Connect to a server to manage MCP servers and Claude plugins.", "MCPサーバーとプラグインを管理するにはサーバーに接続してください。"))}
+        {initial.connected ? <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><Extensions cwd={workspaceCwd} onTry={onTryPrompt} /></Suspense> : connectHint(t("Connect to a server to manage MCP servers and Claude plugins.", "MCPサーバーとプラグインを管理するにはサーバーに接続してください。"))}
       </div>}
       {modelsVisited && <div hidden={selectedCategory !== "Models"}>
         {initial.connected ? <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><ModelsOverview activeConversationModel={activeConversationModel} onModelSelected={onModelSelected} onProvidersChanged={onProvidersChanged} /></Suspense> : connectHint(t("Connect to a server to inspect model availability.", "モデルの利用状況を確認するにはサーバーに接続してください。"))}

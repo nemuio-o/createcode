@@ -6,7 +6,7 @@ import type { ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { Extensions } from "./Extensions.tsx";
 import { NotifyWebhook } from "./NotifyWebhook.tsx";
-import { authorizationValue, splitCommand } from "./extensionsModel.ts";
+import { authorizationValue, inFolder, isInside, knownService, splitCommand } from "./extensionsModel.ts";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
 dom.window.HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute("open", ""); };
@@ -21,7 +21,7 @@ const server = (name: string, rest: object = {}) => ({ name, source: "createcode
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** The page against a small stand-in server; `answer` wins over the defaults. */
-async function open(answer: (call: Call) => Answer | undefined = () => undefined, page: ComponentType = Extensions) {
+async function open(answer: (call: Call) => Answer | undefined = () => undefined, page: ComponentType<{ cwd?: string; onTry?: (text: string) => void }> = Extensions, props: { cwd?: string; onTry?: (text: string) => void } = {}) {
   const originalFetch = globalThis.fetch;
   const calls: Call[] = [];
   globalThis.fetch = async (_input, init) => {
@@ -41,7 +41,7 @@ async function open(answer: (call: Call) => Answer | undefined = () => undefined
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  await act(async () => { root.render(createElement(page)); await flush(); await flush(); });
+  await act(async () => { root.render(createElement(page, props)); await flush(); await flush(); });
   const find = (label: string) => [...container.querySelectorAll<HTMLElement>("button, input")].find((item) => item.getAttribute("aria-label") === label || (!item.getAttribute("aria-label") && item.textContent === label));
   return {
     container,
@@ -56,6 +56,9 @@ async function open(answer: (call: Call) => Answer | undefined = () => undefined
       const key = Object.keys(input).find((name) => name.startsWith("__reactProps$"))!;
       (input as unknown as Record<string, { onChange: (event: never) => void }>)[key].onChange({ target: { value }, currentTarget: { value } } as never);
     }),
+    /** Opens the page of one thing in the list. */
+    open: (id: string) => act(async () => { const item = container.querySelector<HTMLButtonElement>(`[data-ext-id="${id}"]`); assert.ok(item, `no item "${id}"`); item.click(); await flush(); await flush(); await flush(); }),
+    text: () => container.textContent || "",
     close: async () => { globalThis.fetch = originalFetch; await act(async () => root.unmount()); container.remove(); },
   };
 }
@@ -64,6 +67,19 @@ test("a command line splits at spaces and keeps quoted parts and Windows paths",
   assert.deepEqual(splitCommand(`npx -y "@scope/a b" --root 'C:\\src\\demo folder' C:\\tools\\x.exe ""`), ["npx", "-y", "@scope/a b", "--root", "C:\\src\\demo folder", "C:\\tools\\x.exe", ""]);
   assert.equal(authorizationValue(" abc "), "Bearer abc");
   assert.equal(authorizationValue("Basic abc"), "Basic abc");
+});
+
+test("a service is known by its address, never by its name", () => {
+  assert.equal(knownService({ url: "https://api.githubcopilot.com/mcp" })?.name, "GitHub");
+  assert.equal(knownService({ command: "npx", args: ["-y", "@playwright/mcp@latest"] })?.name, "Playwright");
+  assert.equal(knownService({ url: "https://github.example/mcp" }), undefined);
+});
+
+test("folders compare whole names, and Windows paths without case", () => {
+  assert.equal(isInside("C:\\Src\\App\\.claude\\skills\\a", "c:/src/app/"), true);
+  assert.equal(isInside("/src/app-two/a", "/src/app"), false);
+  assert.equal(isInside("/src/app/a", ""), false);
+  assert.equal(inFolder("/mcp/x?source=a", "/src/my app"), "/mcp/x?source=a&cwd=%2Fsrc%2Fmy%20app");
 });
 
 test("a recommended service is added after one confirmation and goes straight to sign-in", async () => {
@@ -75,7 +91,7 @@ test("a recommended service is added after one confirmation and goes straight to
     return undefined;
   });
   try {
-    assert.match(view.container.textContent || "", /Nothing connected yet/);
+    assert.match(view.text(), /Nothing yet/);
     await view.click("Add Notion");
     assert.equal(view.sent("POST", "/mcp").length, 0, "nothing is added before consent");
     assert.equal(view.container.querySelector(".mcp-consent-command")?.textContent, "https://mcp.notion.com/mcp");
@@ -83,8 +99,9 @@ test("a recommended service is added after one confirmation and goes straight to
     assert.deepEqual(view.sent("POST", "/mcp")[0].body, { name: "Notion", url: "https://mcp.notion.com/mcp" });
     assert.deepEqual(view.sent("POST", "/mcp/auth")[0].body, { name: "Notion", action: "start" });
     assert.deepEqual(opened, ["https://mcp.notion.com/authorize"]);
-    assert.equal(view.has("Add Notion"), false, "it leaves the recommended list");
-    assert.equal(view.has("Use Notion"), true);
+    assert.equal(view.has("Use Notion"), true, "its page opens");
+    await view.click("Back to the list");
+    assert.equal(view.has("Add Notion"), false, "it is no longer offered");
   } finally { await view.close(); }
 });
 
@@ -99,16 +116,16 @@ test("opening a server shows its tools, each with its own switch; removing asks 
     return undefined;
   });
   try {
-    await act(async () => { view.container.querySelector<HTMLButtonElement>('[data-extension="docs"] .pv-toggle')!.click(); await flush(); await flush(); });
+    await view.open("server:docs");
     assert.match(view.container.textContent || "", /2 tools/);
     await view.click("Use delete");
     assert.deepEqual(view.sent("PUT", "/mcp")[0].body, { name: "docs", source: "createcode-user", disabledTools: ["delete"] });
-    assert.match(view.container.textContent || "", /1 tools/);
+    assert.match(view.container.textContent || "", /1 tool/);
     await view.click("Remove…");
     assert.equal(view.calls.some((call) => call.method === "DELETE"), false);
     await view.click("Remove");
     assert.equal(view.sent("DELETE", "/mcp/docs?source=createcode-user").length, 1);
-    assert.match(view.container.textContent || "", /Nothing connected yet/);
+    assert.match(view.text(), /Nothing yet/);
   } finally { await view.close(); }
 });
 
@@ -132,8 +149,8 @@ test("a plugin that can run commands shows them before it is turned on", async (
   const plugin = { name: "guard", description: "Checks", version: "1.0.0", dir: "/p/guard", trusted: false, digest: "p1", commands: 0, skills: 1, agents: 0, warnings: [], hasHooks: true, hasMCPServers: false, source: "o~r", skillNames: ["review"], hookCommands: ["node guard.js"] };
   const view = await open((call) => call.path === "/plugins" && call.method === "GET" ? { claude: [plugin] } : undefined);
   try {
-    await view.click("Plugins");
-    await view.click("Use guard");
+    await view.click("Actions for guard");
+    await view.click("Turn on");
     assert.equal(view.sent("PUT", "/plugins").length, 0, "the first press only shows what it runs");
     assert.match(view.container.textContent || "", /node guard\.js/);
     await view.click("Use guard");
@@ -152,9 +169,8 @@ test("a marketplace is read only when asked; an install whose answer was lost is
     return undefined;
   });
   try {
-    await view.click("Plugins");
     assert.equal(view.sent("POST", "/plugins/sources").length, 0);
-    await view.click("Show Anthropic's official list");
+    await view.click("Show the official list");
     assert.deepEqual(view.sent("POST", "/plugins/sources")[0].body, { repo: "anthropics/claude-plugins-official" });
     await view.click("Add review");
     assert.equal(view.sent("POST", "/plugins/sources/anthropics~claude-plugins-official/plugins/review/install").length, 1);
@@ -173,8 +189,7 @@ test("updating a plugin in use says it is off again", async () => {
     return undefined;
   });
   try {
-    await view.click("Plugins");
-    await act(async () => { view.container.querySelector<HTMLButtonElement>('[data-extension="guard"] .pv-toggle')!.click(); });
+    await view.open("plugin:guard");
     await view.click("Check for an update");
     assert.equal(view.sent("POST", "/plugins/sources/o~r/refresh").length, 1);
     assert.match(view.container.textContent || "", /was updated and is off/);
@@ -186,9 +201,52 @@ test("without admin access nothing can be changed", async () => {
   const view = await open((call) => call.path === "/settings" ? { canEditUserConfig: false } : call.path === "/mcp" ? { servers: { docs: server("docs") } } : undefined);
   try {
     assert.match(view.container.textContent || "", /Only an administrator/);
-    assert.equal(view.disabled("Use docs"), true);
     assert.equal(view.has("Add your own"), false);
     assert.equal(view.has("Add Notion"), false);
+    assert.equal(view.has("Actions for docs"), false);
+    await view.open("server:docs");
+    assert.equal(view.disabled("Use docs"), true);
+  } finally { await view.close(); }
+});
+
+test("reads and changes name the folder that is open, and its own things come first", async () => {
+  const view = await open((call) => {
+    const path = call.path.split("?")[0];
+    if (path === "/mcp" && call.method === "GET") return { servers: { team: server("team", { source: "claude-project" }), docs: server("docs") } };
+    if (path === "/skills") return { items: [{ Name: "release", Description: "Ship it", Body: "", Path: "/src/app/.claude/skills/release/SKILL.md", origin: "claude", plugin: "" }] };
+    if (path === "/plugins" && call.method === "GET") return { claude: [] };
+    if (path === "/hooks") return { pre_tool: [], post_tool: [], pre_tool_hooks: [], post_tool_hooks: [] };
+    return undefined;
+  }, Extensions, { cwd: "/src/app" });
+  try {
+    const project = [...view.container.querySelectorAll('[aria-labelledby="ext-project"] [data-ext-id]')].map((item) => item.getAttribute("data-ext-id"));
+    assert.deepEqual(project, ["server:team", "skill:/src/app/.claude/skills/release/SKILL.md"]);
+    await view.click("Actions for docs");
+    await view.click("Turn off");
+    assert.deepEqual(view.sent("PUT", "/mcp?cwd=%2Fsrc%2Fapp")[0].body, { name: "docs", source: "createcode-user", enabled: false });
+    assert.equal(view.calls.some((call) => call.path === "/mcp"), false, "nothing is read or changed for another folder");
+  } finally { await view.close(); }
+});
+
+test("only the official list gives a plugin its maker's logo; search looks through every kind", async () => {
+  const plugin = { name: "github", description: "Issues", category: "", author: "", version: "", homepage: "", installable: true, reason: "", installed: false };
+  const view = await open((call) => call.path === "/plugins/sources" ? { sources: [{ id: "anthropics~claude-plugins-official", repo: "a/b", name: "", owner: "", updatedAt: "", plugins: [plugin] }, { id: "o~r", repo: "o/r", name: "", owner: "", updatedAt: "", plugins: [plugin] }] } : undefined);
+  try {
+    const logo = (id: string) => view.container.querySelector(`[data-ext-id="${id}"] .ext-logo`)!.getAttribute("data-logo");
+    assert.equal(logo("offer:anthropics~claude-plugins-official/github"), "github");
+    assert.equal(logo("offer:o~r/github"), null);
+    await view.type("Search connections, plugins, and skills", "github");
+    assert.deepEqual([...view.container.querySelectorAll("[data-ext-id]")].map((item) => item.getAttribute("data-ext-id")).filter((id) => id !== "sources"), ["known:GitHub", "known:DeepWiki", "offer:anthropics~claude-plugins-official/github", "offer:o~r/github"]);
+  } finally { await view.close(); }
+});
+
+test("an example is handed over for a new thread", async () => {
+  const tried: string[] = [];
+  const view = await open((call) => call.path === "/mcp" ? { servers: { Notion: server("Notion", { url: "https://mcp.notion.com/mcp" }) } } : call.path === "/mcp/check" ? { ok: true, needsSignIn: false, message: "", tools: [] } : undefined, Extensions, { onTry: (text) => { tried.push(text); } });
+  try {
+    await view.open("server:Notion");
+    await act(async () => { view.container.querySelector<HTMLButtonElement>(".ext-examples button")!.click(); });
+    assert.deepEqual(tried, ["Find the latest meeting notes in Notion and list the open tasks."]);
   } finally { await view.close(); }
 });
 

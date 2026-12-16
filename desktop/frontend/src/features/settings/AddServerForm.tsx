@@ -44,7 +44,6 @@ export function AddServerForm({ preset, busy, onAdd, onCancel }: {
       : { name: name.trim(), command: parts[0], args: parts.slice(1), env: extra };
     void onAdd(server).then((problem) => { if (problem) setError(problem); });
   }}>
-    <h4>{preset ? t(`Add ${preset.name}`, `${preset.name} を追加`) : t("Add your own", "自分で追加")}</h4>
     {!preset && <>
       <label className="pv-field">{t("Name", "名前")}
         <input ref={first} maxLength={64} autoComplete="off" value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />

@@ -36,6 +36,8 @@ test("trusting a local MCP server shows the full command first and binds the gra
     if (request.path === "/api/v1/mcp/check") return bridgeResponse(200, { ok: true, needsSignIn: false, message: "", tools: [] });
     if (request.path === "/api/v1/plugins") return bridgeResponse(200, { items: [], claude: [] });
     if (request.path === "/api/v1/hooks") return bridgeResponse(200, { pre_tool: [], post_tool: [], pre_tool_hooks: [], post_tool_hooks: [], events: [], warnings: [] });
+    if (request.path === "/api/v1/skills") return bridgeResponse(200, { items: [] });
+    if (request.path === "/api/v1/plugins/sources") return bridgeResponse(200, { sources: [] });
     if (request.path === "/api/v1/plugins/marketplace?q=") return bridgeResponse(200, { items: [], catalogConfigured: false });
     if (request.path === "/api/v1/notify/webhook") return bridgeResponse(200, { configured: false, source: "none" });
     throw new Error(`Unexpected request: ${request.method} ${request.path}`);
@@ -45,6 +47,7 @@ test("trusting a local MCP server shows the full command first and binds the gra
   const root = createRoot(container);
   try {
     await act(async () => { root.render(createElement(Extensions)); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-ext-id="server:local-tool"]')!.click(); });
     const trusted = container.querySelector<HTMLInputElement>('input[aria-label="Use local-tool"]');
     assert.ok(trusted && !trusted.disabled && !trusted.checked);
     await act(async () => { trusted.click(); });
@@ -76,6 +79,8 @@ test("cancelling consent leaves the server untrusted", async () => {
     if (request.path === "/api/v1/mcp/check") return bridgeResponse(200, { ok: true, needsSignIn: false, message: "", tools: [] });
     if (request.path === "/api/v1/plugins") return bridgeResponse(200, { items: [], claude: [] });
     if (request.path === "/api/v1/hooks") return bridgeResponse(200, { pre_tool: [], post_tool: [], pre_tool_hooks: [], post_tool_hooks: [], events: [], warnings: [] });
+    if (request.path === "/api/v1/skills") return bridgeResponse(200, { items: [] });
+    if (request.path === "/api/v1/plugins/sources") return bridgeResponse(200, { sources: [] });
     if (request.path === "/api/v1/plugins/marketplace?q=") return bridgeResponse(200, { items: [], catalogConfigured: false });
     if (request.path === "/api/v1/notify/webhook") return bridgeResponse(200, { configured: false, source: "none" });
     throw new Error(`Unexpected request: ${request.method} ${request.path}`);
@@ -85,6 +90,7 @@ test("cancelling consent leaves the server untrusted", async () => {
   const root = createRoot(container);
   try {
     await act(async () => { root.render(createElement(Extensions)); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-ext-id="server:local-tool"]')!.click(); });
     await act(async () => { container.querySelector<HTMLInputElement>('input[aria-label="Use local-tool"]')!.click(); });
     const cancel = [...container.querySelectorAll("button")].find((button) => button.textContent === "Cancel");
     await act(async () => { cancel!.click(); });

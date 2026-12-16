@@ -29,11 +29,14 @@ CreateCode is pre-1.0. Until `1.0.0`:
 
 ### Added
 
-- Settings > MCP and plugins is rebuilt around three tabs: connections, plugins,
-  and skills. Known services are added with one confirmation and go straight to
-  sign-in; any other MCP server can be added by URL or command, checked, and
-  removed, and each of its tools can be turned off. Plugins are installed from
-  Claude Code marketplaces on GitHub and stay off until you turn them on.
+- Settings > MCP and plugins is rebuilt as one list: what belongs to the
+  project, what is added, and what can be found, with a filter for connections,
+  plugins, and skills. Each entry has its own page with its tools or contents,
+  and known services have their logo and example requests. Known services are
+  added with one confirmation and go straight to sign-in; any other MCP server
+  can be added by URL or command, checked, and removed. Plugins can be installed
+  from Claude Code marketplaces on GitHub and stay off until you turn them on.
+  On and off now apply to the folder you have open, as runs already expected.
 - Home reads Git, GitHub and the other widgets again by itself when a run ends,
   when you return to the window, and every five minutes while it is in view, so
   its menu no longer needs "Refresh Home". "Add widget" is part of "Edit Home".

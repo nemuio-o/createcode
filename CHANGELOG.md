@@ -29,6 +29,11 @@ CreateCode is pre-1.0. Until `1.0.0`:
 
 ### Added
 
+- Home reads Git, GitHub and the other widgets again by itself when a run ends,
+  when you return to the window, and every five minutes while it is in view, so
+  its menu no longer needs "Refresh Home". "Add widget" is part of "Edit Home".
+- Web search can use Brave Search, Tavily, Exa, or Serper with a key saved in
+  Settings, besides SearXNG.
 - Web search can be turned on with one confirmation: CreateCode downloads
   SearXNG, runs it on a loopback port, tests it, and saves its address. It runs
   in Docker or Podman when one is running; otherwise CreateCode installs pinned,

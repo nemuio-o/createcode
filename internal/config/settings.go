@@ -228,3 +228,9 @@ func normalizeFolderPath(path string) string {
 }
 
 func SearxngURL(dir string) string { s, _ := SettingsFor(dir); return s.SearxngURL }
+
+// UserSearchProvider returns the saved search service from the user config
+// only, so a project config cannot choose it.
+func UserSearchProvider() string {
+	return strings.TrimSpace(readConfigFileAt(UserConfigPath())["search.provider"])
+}

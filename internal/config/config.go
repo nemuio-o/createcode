@@ -42,6 +42,7 @@ var (
 		"handover.files":       true,
 		"folder_modes":         true,
 		"searxng.url":          true,
+		"search.provider":      true,
 	}
 )
 

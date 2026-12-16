@@ -81,7 +81,7 @@ async function open(server: ReturnType<typeof fakeServer>, props: Parameters<typ
   const root = createRoot(container);
   await act(async () => { root.render(createElement(ModelsOverview, props)); await settle(); });
   const button = (label: string, scope: ParentNode = container) => {
-    const found = [...scope.querySelectorAll("button")].find((item) => item.getAttribute("aria-label") === label || item.textContent === label);
+    const found = [...scope.querySelectorAll("button")].find((item) => item.getAttribute("aria-label") === label || (item.querySelector("small") ? item.textContent?.startsWith(label) : item.textContent === label));
     assert.ok(found, `button ${label}`);
     return found;
   };
@@ -362,7 +362,7 @@ test("only connected providers are listed; the rest are found by name", async ()
     assert.equal(document.activeElement?.getAttribute("aria-label"), "Find a provider");
     await view.type("Find a provider", "gro");
     assert.deepEqual([...view.container.querySelectorAll("[data-add]")].map((item) => item.getAttribute("data-add")), ["other", "groq"]);
-    await view.click("Add by address");
+    await view.click("Not in the list");
     assert.equal(view.container.querySelector<HTMLInputElement>('input[aria-label="Provider name"]')!.value, "gro", "what was searched for is kept");
   } finally { view.close(); }
 });
@@ -410,7 +410,7 @@ test("a server on the user's own machine is added without a key and can start ri
   const view = await open(server, { onProvidersChanged: () => { changed += 1; } });
   try {
     await view.add("Ollama");
-    assert.equal(view.container.querySelector<HTMLInputElement>('input[aria-label="Provider address"]')!.value, "http://localhost:11434/v1");
+    assert.equal(view.container.querySelector<HTMLInputElement>('input[aria-label="Provider API URL"]')!.value, "http://localhost:11434/v1");
     await view.submit();
     assert.deepEqual(JSON.parse(server.sent("POST", "/providers")[0].body || "{}"), { name: "Ollama", baseURL: "http://localhost:11434/v1", protocol: "openai" });
     assert.match(view.row("my-server").textContent || "", /Ollama.*localhost:11434.*Connected/);
@@ -425,9 +425,9 @@ test("a refused address keeps the form and what was typed", async () => {
   const view = await open(server);
   try {
     await view.click("Add provider");
-    await view.click("Add by address");
+    await view.click("Not in the list");
     await view.type("Provider name", "Mine");
-    await view.type("Provider address", "https://api.groq.com/openai/v1");
+    await view.type("Provider API URL", "https://api.groq.com/openai/v1");
     await view.type("Provider API key", "sample-key-value");
     await view.submit();
     assert.match(view.container.querySelector('.pv-catalog [role="alert"]')?.textContent || "", /already listed as Groq/);
@@ -440,15 +440,15 @@ test("an added provider can be edited and removed, and says that its key goes wi
   const view = await open(server);
   try {
     await view.click("Add provider");
-    await view.click("Add by address");
+    await view.click("Not in the list");
     await view.type("Provider name", "Mine");
-    await view.type("Provider address", "https://llm.example/v1");
+    await view.type("Provider API URL", "https://llm.example/v1");
     await view.submit();
     assert.equal(server.sent("PUT", "/settings").length, 0, "the default stays");
     const row = view.row("my-server");
     await view.click("Edit", row);
-    await view.type("Provider address", "https://other.example/v1");
-    assert.match(view.text(), /belongs to the old address and will be removed/);
+    await view.type("Provider API URL", "https://other.example/v1");
+    assert.match(view.text(), /belongs to the old URL and will be removed/);
     await view.submit();
     assert.deepEqual(JSON.parse(server.sent("PUT", "/providers/my-server")[0].body || "{}"), { name: "Mine", baseURL: "https://other.example/v1", protocol: "openai" });
     await view.click("Remove provider");

@@ -38,6 +38,100 @@ type Provider interface {
 
 var httpClient = &http.Client{Timeout: searchTimeout}
 
+// HTTPError reports a non-2xx answer from a search service without carrying
+// the request's key or body.
+type HTTPError struct {
+	Provider string
+	Status   int
+}
+
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("%s search returned HTTP %d", e.Provider, e.Status)
+}
+
+// Service is a web search provider the user can select and give a key.
+type Service struct {
+	ID     string
+	KeyURL string
+}
+
+func (s Service) KeyName() string { return "search-" + s.ID }
+
+func Services() []Service {
+	return []Service{
+		{ID: "brave", KeyURL: "https://api-dashboard.search.brave.com/app/keys"},
+		{ID: "tavily", KeyURL: "https://app.tavily.com/home"},
+		{ID: "exa", KeyURL: "https://dashboard.exa.ai/api-keys"},
+		{ID: "serper", KeyURL: "https://serper.dev/api-key"},
+	}
+}
+
+func FindService(id string) (Service, bool) {
+	id = strings.ToLower(strings.TrimSpace(id))
+	for _, s := range Services() {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return Service{}, false
+}
+
+// ServiceBaseURLs holds the endpoints of the keyed services. Tests replace
+// entries so checks can run against a local server.
+var ServiceBaseURLs = map[string]string{
+	"exa":    "https://api.exa.ai/search",
+	"tavily": "https://api.tavily.com/search",
+	"brave":  "https://api.search.brave.com/res/v1/web/search",
+	"serper": "https://google.serper.dev/search",
+}
+
+var serviceEnvVars = map[string]string{
+	"exa":    "EXA_API_KEY",
+	"tavily": "TAVILY_API_KEY",
+	"brave":  "BRAVE_API_KEY",
+	"serper": "SERPER_API_KEY",
+}
+
+func serviceEnvKey(id string) string {
+	name := serviceEnvVars[strings.ToLower(strings.TrimSpace(id))]
+	if name == "" {
+		return ""
+	}
+	return strings.TrimSpace(os.Getenv(name))
+}
+
+func savedServiceKey(id string) string {
+	svc, ok := FindService(id)
+	if !ok {
+		return ""
+	}
+	keys, err := config.KeyPool(svc.KeyName())
+	if err != nil || len(keys) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(keys[0])
+}
+
+func serviceKey(id string) string {
+	if key := serviceEnvKey(id); key != "" {
+		return key
+	}
+	return savedServiceKey(id)
+}
+
+func ServiceKey(id string) string { return serviceKey(id) }
+
+func ServiceKeySource(id string) string {
+	id = strings.ToLower(strings.TrimSpace(id))
+	if serviceEnvKey(id) != "" {
+		return "environment"
+	}
+	if savedServiceKey(id) != "" {
+		return "saved"
+	}
+	return ""
+}
+
 func SearxngBaseURL(dir string) string {
 	if base := strings.TrimSpace(os.Getenv("SEARXNG_URL")); base != "" {
 		return base
@@ -46,41 +140,54 @@ func SearxngBaseURL(dir string) string {
 }
 
 func FromEnv() (Provider, error) {
-	kind := strings.ToLower(strings.TrimSpace(os.Getenv("CREATECODE_SEARCH_PROVIDER")))
+	envKind := strings.ToLower(strings.TrimSpace(os.Getenv("CREATECODE_SEARCH_PROVIDER")))
 	lang := strings.TrimSpace(os.Getenv("CREATECODE_SEARCH_LANG"))
 	country := strings.TrimSpace(os.Getenv("CREATECODE_SEARCH_COUNTRY"))
-	switch kind {
-	case "":
-		// SearXNG is the default: a saved address is enough to turn search on.
-		base := SearxngBaseURL("")
-		if base == "" {
-			return nil, nil
+	if envKind == "" {
+		saved := strings.ToLower(strings.TrimSpace(config.UserSearchProvider()))
+		if saved == "" || saved == "searxng" {
+			// SearXNG is the default: a saved address is enough to turn search on.
+			base := SearxngBaseURL("")
+			if base == "" {
+				return nil, nil
+			}
+			return &searxngProvider{baseURL: strings.TrimRight(base, "/") + "/search", lang: lang, country: country}, nil
 		}
-		return &searxngProvider{baseURL: strings.TrimRight(base, "/") + "/search", lang: lang, country: country}, nil
+		if _, ok := FindService(saved); !ok {
+			return nil, fmt.Errorf("unknown search.provider %q: supported values are brave, tavily, exa, serper, searxng", saved)
+		}
+		key := serviceKey(saved)
+		if key == "" {
+			return nil, fmt.Errorf("search.provider=%s requires an API key; save its key in Settings > Web search", saved)
+		}
+		return newServiceProvider(saved, key, lang, country)
+	}
+	kind := envKind
+	switch kind {
 	case "exa":
-		key := strings.TrimSpace(os.Getenv("EXA_API_KEY"))
+		key := serviceKey(kind)
 		if key == "" {
 			return nil, fmt.Errorf("CREATECODE_SEARCH_PROVIDER=exa requires EXA_API_KEY")
 		}
-		return &exaProvider{baseURL: "https://api.exa.ai/search", apiKey: key, lang: lang, country: country}, nil
+		return newServiceProvider(kind, key, lang, country)
 	case "tavily":
-		key := strings.TrimSpace(os.Getenv("TAVILY_API_KEY"))
+		key := serviceKey(kind)
 		if key == "" {
 			return nil, fmt.Errorf("CREATECODE_SEARCH_PROVIDER=tavily requires TAVILY_API_KEY")
 		}
-		return &tavilyProvider{baseURL: "https://api.tavily.com/search", apiKey: key, lang: lang, country: country}, nil
+		return newServiceProvider(kind, key, lang, country)
 	case "brave":
-		key := strings.TrimSpace(os.Getenv("BRAVE_API_KEY"))
+		key := serviceKey(kind)
 		if key == "" {
 			return nil, fmt.Errorf("CREATECODE_SEARCH_PROVIDER=brave requires BRAVE_API_KEY")
 		}
-		return &braveProvider{baseURL: "https://api.search.brave.com/res/v1/web/search", apiKey: key, lang: lang, country: country}, nil
+		return newServiceProvider(kind, key, lang, country)
 	case "serper":
-		key := strings.TrimSpace(os.Getenv("SERPER_API_KEY"))
+		key := serviceKey(kind)
 		if key == "" {
 			return nil, fmt.Errorf("CREATECODE_SEARCH_PROVIDER=serper requires SERPER_API_KEY")
 		}
-		return &serperProvider{baseURL: "https://google.serper.dev/search", apiKey: key, lang: lang, country: country}, nil
+		return newServiceProvider(kind, key, lang, country)
 	case "searxng":
 		base := SearxngBaseURL("")
 		if base == "" {
@@ -95,6 +202,37 @@ func FromEnv() (Provider, error) {
 		return &deepseekProvider{baseURL: "https://api.deepseek.com/v1/tools/search", apiKey: key}, nil
 	default:
 		return nil, fmt.Errorf("unknown CREATECODE_SEARCH_PROVIDER %q: supported values are exa, tavily, brave, serper, searxng, deepseek", kind)
+	}
+}
+
+// NewService builds one keyed service provider for checks.
+func NewService(id, key string) (Provider, error) {
+	svc, ok := FindService(id)
+	if !ok {
+		return nil, fmt.Errorf("unknown search service %q", id)
+	}
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil, fmt.Errorf("search service %q requires an API key; save its key in Settings > Web search", svc.ID)
+	}
+	lang := strings.TrimSpace(os.Getenv("CREATECODE_SEARCH_LANG"))
+	country := strings.TrimSpace(os.Getenv("CREATECODE_SEARCH_COUNTRY"))
+	return newServiceProvider(svc.ID, key, lang, country)
+}
+
+func newServiceProvider(id, key, lang, country string) (Provider, error) {
+	baseURL := ServiceBaseURLs[id]
+	switch id {
+	case "exa":
+		return &exaProvider{baseURL: baseURL, apiKey: key, lang: lang, country: country}, nil
+	case "tavily":
+		return &tavilyProvider{baseURL: baseURL, apiKey: key, lang: lang, country: country}, nil
+	case "brave":
+		return &braveProvider{baseURL: baseURL, apiKey: key, lang: lang, country: country}, nil
+	case "serper":
+		return &serperProvider{baseURL: baseURL, apiKey: key, lang: lang, country: country}, nil
+	default:
+		return nil, fmt.Errorf("unknown search service %q", id)
 	}
 }
 
@@ -123,22 +261,22 @@ func FromToolsConfig(tc toolsconf.Config, agent string) (Provider, error) {
 		if apiKey == "" {
 			return nil, fmt.Errorf("search provider %q requires apiKey", name)
 		}
-		return &exaProvider{baseURL: defaultURL(baseURL, "https://api.exa.ai/search"), apiKey: apiKey, lang: lang, country: country}, nil
+		return &exaProvider{baseURL: defaultURL(baseURL, ServiceBaseURLs["exa"]), apiKey: apiKey, lang: lang, country: country}, nil
 	case "tavily":
 		if apiKey == "" {
 			return nil, fmt.Errorf("search provider %q requires apiKey", name)
 		}
-		return &tavilyProvider{baseURL: defaultURL(baseURL, "https://api.tavily.com/search"), apiKey: apiKey, lang: lang, country: country}, nil
+		return &tavilyProvider{baseURL: defaultURL(baseURL, ServiceBaseURLs["tavily"]), apiKey: apiKey, lang: lang, country: country}, nil
 	case "brave":
 		if apiKey == "" {
 			return nil, fmt.Errorf("search provider %q requires apiKey", name)
 		}
-		return &braveProvider{baseURL: defaultURL(baseURL, "https://api.search.brave.com/res/v1/web/search"), apiKey: apiKey, lang: lang, country: country}, nil
+		return &braveProvider{baseURL: defaultURL(baseURL, ServiceBaseURLs["brave"]), apiKey: apiKey, lang: lang, country: country}, nil
 	case "serper":
 		if apiKey == "" {
 			return nil, fmt.Errorf("search provider %q requires apiKey", name)
 		}
-		return &serperProvider{baseURL: defaultURL(baseURL, "https://google.serper.dev/search"), apiKey: apiKey, lang: lang, country: country}, nil
+		return &serperProvider{baseURL: defaultURL(baseURL, ServiceBaseURLs["serper"]), apiKey: apiKey, lang: lang, country: country}, nil
 	case "searxng":
 		if baseURL == "" {
 			return nil, fmt.Errorf("search provider %q requires url", name)
@@ -204,7 +342,7 @@ func (p *httpProvider) Search(ctx context.Context, query string, limit int) ([]R
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("%s search returned HTTP %d", p.name, resp.StatusCode)
+		return nil, &HTTPError{Provider: p.name, Status: resp.StatusCode}
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
 	if err != nil {
@@ -290,7 +428,7 @@ func doJSON(req *http.Request, provider string, out any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("%s search returned HTTP %d", provider, resp.StatusCode)
+		return &HTTPError{Provider: provider, Status: resp.StatusCode}
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
 	if err != nil {

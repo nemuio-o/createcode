@@ -13,7 +13,8 @@ import { HomeMenu, MenuList } from "./HomeMenu";
 import { CORNERS, nearestFree, freeCells, pushAside, transformRect, type Corner, type Mode, type Rect, type Spot } from "./editGeometry";
 import { clampToKind, widgetKind, type WidgetKind, type WidgetKindId } from "./widgetKinds";
 import type { NextHomeActions, NextHomeData, Translate, WidgetView } from "./widgetTypes";
-import { changesProjectFor, feedContextFor, folderName } from "./widgetUtils";
+import { useHomeRefresh } from "./useHomeRefresh";
+import { changesProjectFor, feedContextFor, folderName, RUNNING, WAITING } from "./widgetUtils";
 import { feedPathsFor, widgetView } from "./widgetView";
 
 type Board = { width: number; height: number };
@@ -167,7 +168,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   const [openMore, setOpenMore] = useState<string | null>(null);
   const [chosenProject] = useState(readChangesProject);
   const changesProject = scope ? scope.path : changesProjectFor(chosenProject, base.projects, base.sessions, base.sessionProjects);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshKey, readAgain] = useHomeRefresh(allData.runs.filter((run) => RUNNING.has(run.Status) || WAITING.has(run.Status)).map((run) => run.ID));
   const [entries, saveEntries] = useHomeEntries(serverURL, !!scope);
   const [editing, setEditing] = useState(false);
   /** Whether the row under the board was there when editing began; it stays as it was until Done, so the board never changes rows mid-edit. */
@@ -230,7 +231,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
   };
   const projectName = (path: string) => allData.projects.find((project) => projectKey(project.path) === projectKey(path))?.name || folderName(path);
 
-  const refresh = () => { setRefreshKey((value) => value + 1); actions.refresh(); };
+  const refresh = () => { readAgain(); actions.refresh(); };
   const fullActions: NextHomeActions = {
     ...actions,
     refresh,
@@ -497,11 +498,11 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     if (!spot) { saveEntries(holdEntry(next, added.uid)); setAnnouncement(`${said} ${t("It is in the holding area.", "置き場にあります。")}`); return; }
     setAnnouncement(`${said} ${commit(next, added.uid, spot, "add", undefined, others)}`);
   };
-  const startEditing = (withGallery: boolean) => {
+  const startEditing = () => {
     setEditFoot(footReserved);
     setEditing(true);
-    setAdding(withGallery);
-    if (!withGallery) pendingFocus.current = ".nh-edit-done";
+    setAdding(false);
+    pendingFocus.current = ".nh-edit-done";
   };
   const stopEditing = () => { setEditing(false); setCardMenu(null); setAdding(false); pendingFocus.current = ".nh-menu-trigger"; };
   const closeGallery = () => { setAdding(false); setTarget(null); pendingFocus.current = ".nh-edit-add"; };
@@ -511,9 +512,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
     height: Math.round(Math.max(CELL_MIN_HEIGHT, Math.min(GALLERY_CELL_MAX_HEIGHT, (board.height - (footReserved ? footHeight + gap : 0) - gap * (saved.rows - 1)) / Math.max(1, saved.rows)))),
   };
   const menu = <HomeMenu t={t} items={[
-    { id: "edit", label: editing ? t("Finish editing", "編集を終える") : t("Edit Home", "Home を編集"), onSelect: () => { if (editing) stopEditing(); else startEditing(false); } },
-    { id: "add", label: t("Add widget", "ウィジェットを足す"), onSelect: () => startEditing(true) },
-    { id: "refresh", label: t("Refresh Home", "ホームを更新"), onSelect: refresh },
+    { id: "edit", label: editing ? t("Finish editing", "編集を終える") : t("Edit Home", "Home を編集"), onSelect: () => { if (editing) stopEditing(); else startEditing(); } },
     { id: "reset", label: t("Reset to the default layout", "初期の配置に戻す"), onSelect: () => { setResetFrom(entries); setUndo(null); saveEntries(scope ? projectEntries() : defaultEntries()); setAnnouncement(t("Home is back to the default layout.", "Home を初期の配置に戻しました。")); } },
   ]} />;
   if (firstRun) return <div className="nh-home">{header}{top}{firstRun}</div>;

@@ -16071,14 +16071,23 @@
           "search"
         ],
         "operationId": "postApiV1SearchCheck",
-        "summary": "Check a SearXNG instance",
-        "description": "Requests \u003curl\u003e/search?q=createcode\u0026format=json with an 8s timeout through the shared network guard. An empty url checks SEARXNG_URL, then the searxngURL setting. Returns HTTP 200 with ok=false and a message when the instance is misconfigured or unreachable. Requires admin scope.",
+        "summary": "Check a web search service",
+        "description": "With url, requests \u003curl\u003e/search?q=createcode\u0026format=json for SearXNG with an 8s timeout through the shared network guard. An empty url checks SEARXNG_URL, then the searxngURL setting. With service, runs one search for createcode (limit 3) against that service's key. Returns HTTP 200 with ok=false and a message when the service is misconfigured or unreachable. url and service together are 400. Requires admin scope.",
         "requestBody": {
           "required": false,
           "content": {
             "application/json": {
               "schema": {
                 "properties": {
+                  "service": {
+                    "enum": [
+                      "brave",
+                      "tavily",
+                      "exa",
+                      "serper"
+                    ],
+                    "type": "string"
+                  },
                   "url": {
                     "type": "string"
                   }
@@ -16186,14 +16195,25 @@
         }
       }
     },
-    "/api/v1/search/setup": {
+    "/api/v1/search/services/{service}": {
       "delete": {
         "tags": [
           "search"
         ],
-        "operationId": "deleteApiV1SearchSetup",
-        "summary": "Remove the managed web search",
-        "description": "Removes the SearXNG CreateCode set up (its container, or its folder and process) and clears the saved address if it points there. Requires admin scope.",
+        "operationId": "deleteApiV1SearchServicesService",
+        "summary": "Remove a search service key",
+        "description": "Removes the saved API key for a keyed service and clears the saved choice when it was selected and no environment key remains. Requires admin scope.",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "description": "brave, tavily, exa, or serper",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -16201,6 +16221,9 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "fixedBy": {
+                      "type": "string"
+                    },
                     "problem": {
                       "type": "string"
                     },
@@ -16245,6 +16268,414 @@
                         "state"
                       ],
                       "type": "object"
+                    },
+                    "selected": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "keySource": {
+                            "enum": [
+                              "environment",
+                              "saved",
+                              ""
+                            ],
+                            "type": "string"
+                          },
+                          "keyURL": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "keyURL",
+                          "keySource"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "problem",
+                    "searxng"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "search"
+        ],
+        "operationId": "putApiV1SearchServicesService",
+        "summary": "Select a web search service",
+        "description": "Saves an optional API key for the service, then saves it as the chosen web search service. SearXNG takes no key and needs a saved or environment address. A keyed service needs a saved or environment key. Requires admin scope.",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "description": "searxng, brave, tavily, exa, or serper",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "apiKey": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fixedBy": {
+                      "type": "string"
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "searxng": {
+                      "properties": {
+                        "canSetUp": {
+                          "type": "boolean"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "managed": {
+                          "type": "boolean"
+                        },
+                        "method": {
+                          "type": "string"
+                        },
+                        "running": {
+                          "type": "boolean"
+                        },
+                        "runtime": {
+                          "type": "string"
+                        },
+                        "runtimeReady": {
+                          "type": "boolean"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "step": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "runtime",
+                        "runtimeReady",
+                        "managed",
+                        "running",
+                        "state"
+                      ],
+                      "type": "object"
+                    },
+                    "selected": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "keySource": {
+                            "enum": [
+                              "environment",
+                              "saved",
+                              ""
+                            ],
+                            "type": "string"
+                          },
+                          "keyURL": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "keyURL",
+                          "keySource"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "problem",
+                    "searxng"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting state or in-flight request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/search/setup": {
+      "delete": {
+        "tags": [
+          "search"
+        ],
+        "operationId": "deleteApiV1SearchSetup",
+        "summary": "Remove the managed web search",
+        "description": "Removes the SearXNG CreateCode set up (its container, or its folder and process) and clears the saved address if it points there. Requires admin scope.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fixedBy": {
+                      "type": "string"
+                    },
+                    "problem": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "searxng": {
+                      "properties": {
+                        "canSetUp": {
+                          "type": "boolean"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "managed": {
+                          "type": "boolean"
+                        },
+                        "method": {
+                          "type": "string"
+                        },
+                        "running": {
+                          "type": "boolean"
+                        },
+                        "runtime": {
+                          "type": "string"
+                        },
+                        "runtimeReady": {
+                          "type": "boolean"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "step": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "runtime",
+                        "runtimeReady",
+                        "managed",
+                        "running",
+                        "state"
+                      ],
+                      "type": "object"
+                    },
+                    "selected": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "keySource": {
+                            "enum": [
+                              "environment",
+                              "saved",
+                              ""
+                            ],
+                            "type": "string"
+                          },
+                          "keyURL": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "keyURL",
+                          "keySource"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -16325,7 +16756,7 @@
         ],
         "operationId": "getApiV1SearchSetup",
         "summary": "Web search status",
-        "description": "Names the service the websearch tool uses now (empty when none) and the state of the SearXNG CreateCode manages. searxng.method says how it runs or would run: container (Docker or Podman) or native (a child process of this server); canSetUp is false when neither is possible here. Changes nothing.",
+        "description": "Names the service the websearch tool uses now (empty when none), the saved selected service, whether the environment or tools configuration fixes the provider, the available keyed services, and the state of the SearXNG CreateCode manages. searxng.method says how it runs or would run: container (Docker or Podman) or native (a child process of this server); canSetUp is false when neither is possible here. Changes nothing.",
         "responses": {
           "200": {
             "description": "Success",
@@ -16333,6 +16764,9 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "fixedBy": {
+                      "type": "string"
+                    },
                     "problem": {
                       "type": "string"
                     },
@@ -16377,6 +16811,36 @@
                         "state"
                       ],
                       "type": "object"
+                    },
+                    "selected": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "keySource": {
+                            "enum": [
+                              "environment",
+                              "saved",
+                              ""
+                            ],
+                            "type": "string"
+                          },
+                          "keyURL": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "keyURL",
+                          "keySource"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -16455,6 +16919,9 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "fixedBy": {
+                      "type": "string"
+                    },
                     "problem": {
                       "type": "string"
                     },
@@ -16499,6 +16966,36 @@
                         "state"
                       ],
                       "type": "object"
+                    },
+                    "selected": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "keySource": {
+                            "enum": [
+                              "environment",
+                              "saved",
+                              ""
+                            ],
+                            "type": "string"
+                          },
+                          "keyURL": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "keyURL",
+                          "keySource"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [

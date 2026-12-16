@@ -4535,7 +4535,7 @@ function SettingsDialog({
     setCategory(item);
     if (settingsLayout === "switch" && openBody) {
       setSettingsListOpen(false);
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(".settings-back")?.focus());
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(".dialog-back")?.focus());
     }
     if (item === "Agents") setAgentsVisited(true);
     if (item === "MCP and plugins") setExtensionsVisited(true);
@@ -4554,7 +4554,10 @@ function SettingsDialog({
     </div>
   );
   return (
-    <Dialog title={t("Settings", "設定")} className="settings-dialog" onClose={onClose}>
+    <Dialog title={t("Settings", "設定")} className="settings-dialog" onClose={onClose} backLabel={t("Back to Settings", "設定の一覧に戻る")} onBack={settingsLayout === "switch" && !settingsListOpen ? () => {
+      setSettingsListOpen(true);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.settings-categories [role="tab"][aria-selected="true"]')?.focus());
+    } : undefined}>
       <div className="settings-layout" data-layout={settingsLayout} data-view={settingsLayout === "switch" ? (settingsListOpen ? "list" : "body") : undefined}>
         <aside className="settings-sidebar">
           <label className="settings-search">
@@ -4604,10 +4607,6 @@ function SettingsDialog({
             </label>}
           </div>
           <div className="settings-toolbar">
-            {settingsLayout === "switch" && <button type="button" className="settings-back" onClick={() => {
-              setSettingsListOpen(true);
-              requestAnimationFrame(() => document.querySelector<HTMLElement>('.settings-categories [role="tab"][aria-selected="true"]')?.focus());
-            }}><ChevronLeft size={14} aria-hidden="true" />{t("All settings", "設定の一覧")}</button>}
             {selectedCategory && <div className="settings-main-heading">
               <h3>{categoryLabels[selectedCategory]}</h3>
             </div>}
@@ -4817,11 +4816,16 @@ function Dialog({
   className,
   children,
   onClose,
+  onBack,
+  backLabel,
 }: {
   title: string;
   className?: string;
   children: React.ReactNode;
   onClose: () => void;
+  /** Turns the title into the way back to the page it names. */
+  onBack?: () => void;
+  backLabel?: string;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
@@ -4844,7 +4848,7 @@ function Dialog({
       }}
     >
       <div className="dialog-header">
-        <h2>{title}</h2>
+        <h2>{onBack ? <button type="button" className="dialog-back" aria-label={backLabel} onClick={onBack}><ChevronLeft size={20} aria-hidden="true" />{title}</button> : title}</h2>
         <button className="icon" aria-label={t("Close dialog", "ダイアログを閉じる")} onClick={onClose}>
           <X size={18} />
         </button>

@@ -598,27 +598,15 @@ func (s *server) handleProviderKey(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusBadRequest, "secure connection required", "provider keys may be submitted only over local IPC, loopback HTTP, or HTTPS")
 		return
 	}
-	mediaType, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if mediaErr != nil || mediaType != "application/json" {
-		writeProblem(w, http.StatusUnsupportedMediaType, "unsupported media type", "use application/json")
-		return
-	}
 	var input struct {
 		APIKey string `json:"apiKey"`
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 12<<10))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&input); err != nil {
-		writeProblem(w, http.StatusBadRequest, "invalid provider key", "provide one API key")
+	if !decodeSingleJSONObject(w, r, 12<<10, "invalid provider key", "provide one API key", &input) {
 		return
 	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		writeProblem(w, http.StatusBadRequest, "invalid provider key", "provide one JSON object")
-		return
-	}
-	key := strings.TrimSpace(input.APIKey)
-	if key == "" || len(key) > 8<<10 || strings.ContainsAny(key, "\r\n") {
-		writeProblem(w, http.StatusBadRequest, "invalid API key", "the API key must be a single non-empty line no longer than 8 KiB")
+	key, err := readSingleLineAPIKey(input.APIKey, true)
+	if err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid API key", err.Error())
 		return
 	}
 	if !config.PlainHTTPAllowed(preset.BaseURL) {
@@ -630,6 +618,42 @@ func (s *server) handleProviderKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"provider": preset.ID, "keyConfigured": true})
+}
+
+// decodeSingleJSONObject checks the JSON content type and decodes one object
+// with unknown fields rejected and a bounded body.
+func decodeSingleJSONObject(w http.ResponseWriter, r *http.Request, maxBytes int64, title, detail string, dst any) bool {
+	mediaType, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaErr != nil || mediaType != "application/json" {
+		writeProblem(w, http.StatusUnsupportedMediaType, "unsupported media type", "use application/json")
+		return false
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dst); err != nil {
+		writeProblem(w, http.StatusBadRequest, title, detail)
+		return false
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		writeProblem(w, http.StatusBadRequest, title, "provide one JSON object")
+		return false
+	}
+	return true
+}
+
+// readSingleLineAPIKey trims a key and rejects line breaks and oversized values.
+func readSingleLineAPIKey(raw string, required bool) (string, error) {
+	key := strings.TrimSpace(raw)
+	if key == "" {
+		if required {
+			return "", errors.New("the API key must be a single non-empty line no longer than 8 KiB")
+		}
+		return "", nil
+	}
+	if len(key) > 8<<10 || strings.ContainsAny(key, "\r\n") {
+		return "", errors.New("the API key must be a single non-empty line no longer than 8 KiB")
+	}
+	return key, nil
 }
 
 // removeProviderKey refuses to strand the provider in use while another key is

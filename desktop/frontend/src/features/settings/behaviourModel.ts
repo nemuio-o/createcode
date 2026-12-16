@@ -303,10 +303,17 @@ export function handoverDraftView(value: unknown): HandoverDraftView {
 }
 
 
-/** Which service web search uses now, and the SearXNG container the server manages. */
+export type SearchService = { id: string; keyURL: string; keySource: "saved" | "environment" | "" };
+
+/** Which service web search uses, the ones that take a key, and the SearXNG the server manages. */
 export type SearchSetup = {
   provider: string;
   problem: string;
+  /** Chosen in these settings; "searxng" when its address is saved and nothing else was chosen. */
+  selected: string;
+  /** Set when the choice is made outside these settings, so it cannot be changed here. */
+  fixedBy: "environment" | "tools" | "";
+  services: SearchService[];
   searxng: { runtime: string; /** How it runs, or would run once set up; empty when it cannot run here. */ method: "container" | "native" | ""; canSetUp: boolean; runtimeReady: boolean; managed: boolean; running: boolean; state: "idle" | "working" | "failed"; step: string; error: string };
 };
 
@@ -318,6 +325,13 @@ export function parseSearchSetup(value: unknown): SearchSetup {
   return {
     provider: raw.provider,
     problem: text(raw.problem),
+    selected: text(raw.selected),
+    fixedBy: raw.fixedBy === "environment" || raw.fixedBy === "tools" ? raw.fixedBy : "",
+    services: (Array.isArray(raw.services) ? raw.services : []).flatMap((item) => {
+      const service = (item ?? {}) as Record<string, unknown>;
+      if (typeof service.id !== "string" || !service.id) return [];
+      return [{ id: service.id, keyURL: text(service.keyURL), keySource: service.keySource === "saved" || service.keySource === "environment" ? service.keySource : "" as const }];
+    }),
     searxng: {
       method: box.method === "container" || box.method === "native" ? box.method : "", canSetUp: box.canSetUp === true,
       runtime: text(box.runtime), runtimeReady: box.runtimeReady === true, managed: box.managed === true, running: box.running === true,

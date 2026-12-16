@@ -122,7 +122,8 @@ export function ProviderList({ settings, providers, inUse, checks, busy, useBloc
     {!canEdit && !anyConnected && <p className="pv-note" role="status">{t("Admin access is required to change provider keys.", "プロバイダーのキーを変えるには管理者権限が必要です。")}</p>}
     {catalogOpen && <ProviderCatalog providers={providers.filter((provider) => !isConnected(provider))} focusOnOpen={adding} onOther={(known) => { setAdding(false); setDraft(known); }}
       onPick={(id) => { setAdding(false); setConnecting(id); setOpen(id); }} />}
-    {draft && <div className="pv-catalog" role="group" aria-label={t("Add a provider by address", "アドレスでプロバイダーを追加")}>
+    {draft && <div className="pv-catalog" role="group" aria-label={t("Connect a provider by its API URL", "APIのURLでプロバイダーをつなぐ")}>
+      <h5>{draft.baseURL ? draft.name : t("Connect a provider by its API URL", "APIのURLでプロバイダーをつなぐ")}</h5>
       <CustomProviderForm initial={{ ...draft, protocol: "openai" }} busy={busy} onCancel={() => { setDraft(undefined); setAdding(true); }}
         onSave={async (input) => {
           const result = await actions.saveCustom(input);
@@ -151,11 +152,12 @@ function ProviderCatalog({ providers, focusOnOpen, onPick, onOther }: {
   const shown = providers.filter((provider) => !wanted || `${provider.name} ${provider.id}`.toLocaleLowerCase().includes(wanted));
   const local = LOCAL_SERVERS.filter((server) => !wanted || server.name.toLocaleLowerCase().includes(wanted));
   return <div className="pv-catalog" role="group" aria-label={t("Add a provider", "追加するプロバイダー")}>
-    <div className="pv-catalog-head">
       <input ref={searchRef} type="search" aria-label={t("Find a provider", "プロバイダーを検索")} placeholder={t("Find a provider", "プロバイダーを検索")} value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
-      <button type="button" className="secondary pv-other" data-add="other" onClick={() => onOther({ name: query.trim(), baseURL: "" })}><Plus size={14} aria-hidden="true" />{t("Add by address", "アドレスを入れて追加")}</button>
-    </div>
     <div className="pv-catalog-list">
+      <button type="button" className="pv-other" data-add="other" onClick={() => onOther({ name: query.trim(), baseURL: "" })}>
+        <span>{t("Not in the list", "一覧にないプロバイダー")}<small>{t("Connect with its API URL (OpenAI- or Anthropic-compatible)", "APIのURLを入力してつなぐ（OpenAI互換・Anthropic互換）")}</small></span>
+        <ChevronRight size={14} aria-hidden="true" />
+      </button>
       {shown.length > 0 && <section aria-label={t("Services", "サービス")}>
         <h5>{t("Services", "サービス")}</h5>
         <ul>{shown.map((provider) => <li key={provider.id}><button type="button" data-add={provider.id} onClick={() => onPick(provider.id)}>{provider.name}</button></li>)}</ul>
@@ -164,7 +166,7 @@ function ProviderCatalog({ providers, focusOnOpen, onPick, onOther }: {
         <h5>{t("Run on your own machine", "自分のマシンで動かすもの")}</h5>
         <ul>{local.map((server) => <li key={server.name}><button type="button" data-add={server.name} onClick={() => onOther(server)}>{server.name}</button></li>)}</ul>
       </section>}
-      {!shown.length && !local.length && <p className="pv-note" role="status">{t("Not in the list. Add it by address.", "一覧にありません。アドレスを入れて追加できます。")}</p>}
+      {!shown.length && !local.length && <p className="pv-note" role="status">{t("No provider matches. Connect it with its API URL above.", "該当するプロバイダーがありません。上からAPIのURLでつなげます。")}</p>}
     </div>
   </div>;
 }
@@ -197,19 +199,19 @@ function CustomProviderForm({ initial, editing = false, busy, onSave, onCancel }
     <label className="pv-field">{t("Name", "名前")}
       <input ref={nameRef} aria-label={t("Provider name", "プロバイダーの名前")} maxLength={60} autoComplete="off" value={name} disabled={busy} onChange={(event) => setName(event.currentTarget.value)} />
     </label>
-    <label className="pv-field">{t("Address", "アドレス")}
-      <input ref={addressRef} type="url" aria-label={t("Provider address", "プロバイダーのアドレス")} autoComplete="off" spellCheck={false} placeholder="https://api.example.com/v1" value={baseURL} disabled={busy} onChange={(event) => setBaseURL(event.currentTarget.value)} />
+    <label className="pv-field">{t("API URL", "APIのURL")}
+      <input ref={addressRef} type="url" aria-label={t("Provider API URL", "プロバイダーのAPIのURL")} autoComplete="off" spellCheck={false} placeholder="https://api.example.com/v1" value={baseURL} disabled={busy} onChange={(event) => setBaseURL(event.currentTarget.value)} />
     </label>
     <fieldset className="pv-format">
-      <legend>{t("Format", "形式")}</legend>
+      <legend>{t("API format", "APIの形式")}</legend>
       {([["openai", t("OpenAI-compatible", "OpenAI互換")], ["anthropic", t("Anthropic-compatible", "Anthropic互換")]] as const).map(([value, label]) =>
         <label key={value}><input type="radio" name="provider-format" value={value} checked={protocol === value} disabled={busy} onChange={() => setProtocol(value)} />{label}</label>)}
     </fieldset>
     {!editing && <label className="pv-field">{t("API key (leave empty if none is needed)", "APIキー（不要なら空のまま）")}
       <input type="password" aria-label={t("Provider API key", "プロバイダーのAPIキー")} autoComplete="new-password" spellCheck={false} value={key} disabled={busy} onChange={(event) => setKey(event.currentTarget.value)} />
     </label>}
-    {moved && <p className="pv-note">{t("The saved key belongs to the old address and will be removed.", "保存済みのキーは前のアドレス用なので、保存すると外れます。")}</p>}
-    {!editing && <p className="pv-note">{t("\"localhost\" means the computer CreateCode's server runs on. The key is stored on that server only and sent only to this address.", "localhost は、CreateCode のサーバーが動いているマシンを指します。キーはそのサーバーにだけ保存し、このアドレスにだけ送ります。")}</p>}
+    {moved && <p className="pv-note">{t("The saved key belongs to the old URL and will be removed.", "保存済みのキーは前のURL用なので、保存すると外れます。")}</p>}
+    {!editing && <p className="pv-note">{t("\"localhost\" means the computer CreateCode's server runs on. The key is stored on that server only and sent only to this URL.", "localhost は、CreateCode のサーバーが動いているマシンを指します。キーはそのサーバーにだけ保存し、このURLにだけ送ります。")}</p>}
     {error && <p className="pv-result" role="alert">{error}</p>}
     <div className="pv-actions">
       <button type="submit" className="primary" disabled={busy || !name.trim() || !baseURL.trim()}>{busy ? t("Saving…", "保存中…") : t("Save and check", "保存して確認")}</button>
@@ -294,7 +296,7 @@ function ProviderBody({ focusOnOpen, provider, connected, canEdit, busy, check, 
     {removing && (removalBlocked
       ? <p className="pv-result" role="status">{t("This provider is in use. Choose a default model from another provider first.", "使用中のため外せません。先に別のプロバイダーのモデルを既定にしてください。")}</p>
       : <div className="pv-confirm" role="group" aria-label={custom ? t(`Remove ${provider.name}`, `${provider.name} を削除`) : t(`Remove the ${provider.name} key`, `${provider.name} のキーを外す`)}>
-        <p>{custom ? t("The address and its key are deleted from this server. Threads that use its models need another model.", "アドレスとキーをこのサーバーから削除します。このモデルを使うスレッドは、別のモデルを選ぶ必要があります。") : inUse ? t("Runs cannot start until another key is saved. The key cannot be restored.", "別のキーを保存するまで実行できなくなります。外したキーは元に戻せません。") : t("The key is deleted from this server and cannot be restored.", "このサーバーからキーを削除します。元に戻せません。")}</p>
+        <p>{custom ? t("The URL and its key are deleted from this server. Threads that use its models need another model.", "URLとキーをこのサーバーから削除します。このモデルを使うスレッドは、別のモデルを選ぶ必要があります。") : inUse ? t("Runs cannot start until another key is saved. The key cannot be restored.", "別のキーを保存するまで実行できなくなります。外したキーは元に戻せません。") : t("The key is deleted from this server and cannot be restored.", "このサーバーからキーを削除します。元に戻せません。")}</p>
         <div className="pv-actions">
           <button type="button" className="danger" disabled={busy} onClick={() => void (custom ? actions.removeCustom(provider) : actions.removeKey(provider)).then(() => setRemoving(false))}>{removeLabel}</button>
           <button ref={focusTarget} type="button" className="secondary" disabled={busy} onClick={() => setRemoving(false)}>{t("Cancel", "キャンセル")}</button>

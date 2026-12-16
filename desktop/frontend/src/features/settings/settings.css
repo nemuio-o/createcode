@@ -404,11 +404,6 @@
   flex-wrap: wrap;
   gap: var(--cc-space-8);
 }
-:where(:root[data-nav="overlay"]) .settings-dialog .settings-search {
-  flex: 1 1 100%;
-  order: 2;
-}
-
 :where(:root[data-nav="overlay"]) .settings-main-description { order: 1; }
 
 :where(:root[data-nav="overlay"]) .dialog.settings-dialog {

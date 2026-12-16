@@ -307,7 +307,7 @@ export function handoverDraftView(value: unknown): HandoverDraftView {
 export type SearchSetup = {
   provider: string;
   problem: string;
-  searxng: { runtime: string; runtimeReady: boolean; managed: boolean; running: boolean; state: "idle" | "working" | "failed"; step: string; error: string };
+  searxng: { runtime: string; /** How it runs, or would run once set up; empty when it cannot run here. */ method: "container" | "native" | ""; canSetUp: boolean; runtimeReady: boolean; managed: boolean; running: boolean; state: "idle" | "working" | "failed"; step: string; error: string };
 };
 
 export function parseSearchSetup(value: unknown): SearchSetup {
@@ -319,6 +319,7 @@ export function parseSearchSetup(value: unknown): SearchSetup {
     provider: raw.provider,
     problem: text(raw.problem),
     searxng: {
+      method: box.method === "container" || box.method === "native" ? box.method : "", canSetUp: box.canSetUp === true,
       runtime: text(box.runtime), runtimeReady: box.runtimeReady === true, managed: box.managed === true, running: box.running === true,
       state: box.state === "working" || box.state === "failed" ? box.state : "idle", step: text(box.step), error: text(box.error),
     },

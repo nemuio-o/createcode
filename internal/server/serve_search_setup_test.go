@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nemuio-o/createcode/internal/config"
+	"github.com/nemuio-o/createcode/internal/searxng"
 )
 
 func TestSearchSetupReportsTheServiceInUse(t *testing.T) {
@@ -18,6 +19,7 @@ func TestSearchSetupReportsTheServiceInUse(t *testing.T) {
 	t.Setenv("SEARXNG_URL", "")
 	t.Setenv("PATH", t.TempDir())
 	s := newTestServer(t, 2, time.Second)
+	s.searxng = searxng.NewForPlatform(filepath.Join(filepath.Dir(config.UserConfigPath()), "searxng"), "unsupported/none")
 	ts := httptest.NewServer(s.handler())
 	defer ts.Close()
 	get := func() (string, bool) {

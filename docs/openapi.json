@@ -12018,6 +12018,76 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "providers"
+        ],
+        "operationId": "postApiV1Providers",
+        "summary": "POST /api/v1/providers",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/providers/setup": {
@@ -12027,6 +12097,168 @@
         ],
         "operationId": "putApiV1ProvidersSetup",
         "summary": "PUT /api/v1/providers/setup",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/providers/{provider}": {
+      "delete": {
+        "tags": [
+          "providers"
+        ],
+        "operationId": "deleteApiV1ProvidersProvider",
+        "summary": "DELETE /api/v1/providers/{provider}",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "providers"
+        ],
+        "operationId": "putApiV1ProvidersProvider",
+        "summary": "PUT /api/v1/providers/{provider}",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -15961,7 +16193,7 @@
         ],
         "operationId": "deleteApiV1SearchSetup",
         "summary": "Remove the managed web search",
-        "description": "Deletes the SearXNG container CreateCode created and clears the saved address if it points there. Requires admin scope.",
+        "description": "Removes the SearXNG CreateCode set up (its container, or its folder and process) and clears the saved address if it points there. Requires admin scope.",
         "responses": {
           "200": {
             "description": "Success",
@@ -15977,11 +16209,17 @@
                     },
                     "searxng": {
                       "properties": {
+                        "canSetUp": {
+                          "type": "boolean"
+                        },
                         "error": {
                           "type": "string"
                         },
                         "managed": {
                           "type": "boolean"
+                        },
+                        "method": {
+                          "type": "string"
                         },
                         "running": {
                           "type": "boolean"
@@ -16087,7 +16325,7 @@
         ],
         "operationId": "getApiV1SearchSetup",
         "summary": "Web search status",
-        "description": "Names the service the websearch tool uses now (empty when none) and the state of the SearXNG container CreateCode manages. Changes nothing.",
+        "description": "Names the service the websearch tool uses now (empty when none) and the state of the SearXNG CreateCode manages. searxng.method says how it runs or would run: container (Docker or Podman) or native (a child process of this server); canSetUp is false when neither is possible here. Changes nothing.",
         "responses": {
           "200": {
             "description": "Success",
@@ -16103,11 +16341,17 @@
                     },
                     "searxng": {
                       "properties": {
+                        "canSetUp": {
+                          "type": "boolean"
+                        },
                         "error": {
                           "type": "string"
                         },
                         "managed": {
                           "type": "boolean"
+                        },
+                        "method": {
+                          "type": "string"
                         },
                         "running": {
                           "type": "boolean"
@@ -16203,7 +16447,7 @@
         ],
         "operationId": "postApiV1SearchSetup",
         "summary": "Set up web search",
-        "description": "Downloads SearXNG, starts it in Docker or Podman on a loopback port, runs one test search, and saves its address. Returns before the download finishes; poll GET until searxng.state is no longer working. Requires admin scope.",
+        "description": "Downloads SearXNG and starts it on a loopback port, in Docker or Podman when one is running and otherwise as a child process of this server with its own Python, runs one test search, and saves its address. Returns before the download finishes; poll GET until searxng.state is no longer working. Requires admin scope.",
         "responses": {
           "202": {
             "description": "Success",
@@ -16219,11 +16463,17 @@
                     },
                     "searxng": {
                       "properties": {
+                        "canSetUp": {
+                          "type": "boolean"
+                        },
                         "error": {
                           "type": "string"
                         },
                         "managed": {
                           "type": "boolean"
+                        },
+                        "method": {
+                          "type": "string"
                         },
                         "running": {
                           "type": "boolean"

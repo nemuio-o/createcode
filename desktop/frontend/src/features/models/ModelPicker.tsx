@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Search, X } from "lucide-react";
 import { useI18n } from "../../i18n";
+import { contextLabel, plainModelID } from "../settings/modelSettings";
 
 export type ModelChoice = {
   id: string;
@@ -8,7 +9,18 @@ export type ModelChoice = {
   group: string;
   free: boolean;
   vision: boolean;
+  /** False when the provider does not say; images are then tried, not refused. */
+  visionKnown?: boolean;
+  provider?: string;
+  providerName?: string;
+  contextWindow?: number;
 };
+
+/** Makers within one provider, or the providers themselves once there are several. */
+export function modelGroupOf(models: ModelChoice[]): (model: ModelChoice) => string {
+  const several = new Set(models.map((model) => model.provider).filter(Boolean)).size > 1;
+  return (model) => (several && model.providerName) || model.group;
+}
 
 type Props = {
   open: boolean;
@@ -26,25 +38,26 @@ export function ModelPicker({ open, title, models, current, onSelect, onClose }:
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const groupOf = useMemo(() => modelGroupOf(models), [models]);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const filtered = needle
       ? models.filter((model) =>
-          [model.name, model.id, model.group].some((value) => value.toLowerCase().includes(needle)))
+          [model.name, model.id, model.group, model.providerName || ""].some((value) => value.toLowerCase().includes(needle)))
       : models;
     return [...filtered].sort((a, b) =>
-      a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
-  }, [models, query]);
+      groupOf(a).localeCompare(groupOf(b)) || a.name.localeCompare(b.name));
+  }, [models, query, groupOf]);
 
   const groups = useMemo(() => {
     const result: Array<{ name: string; models: ModelChoice[] }> = [];
     for (const model of visible) {
       const last = result[result.length - 1];
-      if (last && last.name === model.group) last.models.push(model);
-      else result.push({ name: model.group, models: [model] });
+      if (last && last.name === groupOf(model)) last.models.push(model);
+      else result.push({ name: groupOf(model), models: [model] });
     }
     return result;
-  }, [visible]);
+  }, [visible, groupOf]);
 
   useEffect(() => {
     if (!open) return;
@@ -141,8 +154,9 @@ export function ModelPicker({ open, title, models, current, onSelect, onClose }:
                   >
                     <span className="model-picker-mark">{model.id === current ? "●" : ""}</span>
                     <span className="model-picker-name">{model.name}</span>
-                    <span className="model-picker-detail">{model.id}</span>
+                    <span className="model-picker-detail">{plainModelID(model.id)}</span>
                     <span className="model-picker-tags">
+                      {contextLabel(model.contextWindow) ? <span className="model-picker-tag">{contextLabel(model.contextWindow)}</span> : null}
                       {model.vision ? <span className="model-picker-tag">{t("vision", "画像")}</span> : null}
                       {model.free ? <span className="model-picker-tag">{t("free", "無料")}</span> : null}
                     </span>

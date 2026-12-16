@@ -33,6 +33,7 @@ var (
 		"budget.tokens":         true,
 		"budget.steps":          true,
 		"serve.max_concurrency": true,
+		"providers.custom":      true,
 
 		"desktop.control":      true,
 		"desktop.allowed_apps": true,
@@ -52,6 +53,8 @@ type Config struct {
 
 	KeyProvider string
 	Model       string
+
+	NoKeyNeeded bool
 
 	MaxConcurrency int
 
@@ -130,12 +133,14 @@ func ResolveProfileFor(dir, profile string) Config {
 		devPort = file["dev.port"]
 	}
 	apiKey, apiKeys, keyProvider, keyWarnings := resolveAPIKey(trustBase, baseURL, apiKeyEnv)
+	_, noKeyNeeded := CustomProviderForURL(baseURL)
 	return Config{
 		BaseURL:        baseURL,
 		APIKey:         apiKey,
 		APIKeys:        apiKeys,
 		KeyProvider:    keyProvider,
 		Model:          model,
+		NoKeyNeeded:    noKeyNeeded,
 		MaxConcurrency: positiveInt(concurrency),
 		BudgetTokens:   positiveInt(tokens),
 		BudgetSteps:    positiveInt(steps),
@@ -170,13 +175,68 @@ var keyHosts = map[string]string{
 	"api.groq.com":                      "groq",
 	"api.cerebras.ai":                   "cerebras",
 	"api.moonshot.ai":                   "moonshot",
+	"integrate.api.nvidia.com":          "nvidia",
+	"router.huggingface.co":             "huggingface",
+	"api.together.xyz":                  "together",
+	"api.fireworks.ai":                  "fireworks",
+	"api.deepinfra.com":                 "deepinfra",
+	"api.z.ai":                          "zai",
+	"dashscope-intl.aliyuncs.com":       "alibaba",
+	"api.minimax.io":                    "minimax",
+	"opencode.ai":                       "opencode",
+	"ai-gateway.vercel.sh":              "vercel",
+	"api.cohere.ai":                     "cohere",
+	"api.siliconflow.com":               "siliconflow",
+	"ollama.com":                        "ollama-cloud",
+	"api.novita.ai":                     "novita",
+	"inference.baseten.co":              "baseten",
+	"api.tokenfactory.nebius.com":       "nebius",
+	"api.sambanova.ai":                  "sambanova",
 }
 
-// ownKeyOnly lists key names that never fall back to the default key: without a
-// key of their own, a request must fail rather than carry another provider's.
-// The older providers keep the fallback because existing setups rely on it.
-var ownKeyOnly = map[string]bool{
-	"openrouter": true, "xai": true, "mistral": true, "groq": true, "cerebras": true, "moonshot": true,
+// ownKeyOnly reports whether a key name must never fall back to the default
+// key: without a key of its own, a request must fail rather than carry another
+// provider's. The older providers keep the fallback because existing setups
+// rely on it.
+func ownKeyOnly(name string) bool {
+	switch name {
+	case DefaultSecretName, "deepseek", "openai", "anthropic", "gemini":
+		return false
+	default:
+		return true
+	}
+}
+
+// ProtocolForBaseURL returns the wire protocol for a base URL: a registered
+// custom provider's protocol, a known host's native protocol, or "" when the
+// host is unknown.
+func ProtocolForBaseURL(raw string) string {
+	if custom, ok := CustomProviderForURL(raw); ok {
+		return custom.Protocol
+	}
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	path := strings.ToLower(u.Path)
+	switch host {
+	case "api.anthropic.com":
+		return "anthropic"
+	case "generativelanguage.googleapis.com":
+		if strings.Contains(path, "/openai") {
+			return "openai"
+		}
+		return "gemini"
+	case "api.minimax.io":
+		if strings.HasPrefix(path, "/anthropic") {
+			return "anthropic"
+		}
+	}
+	if _, ok := keyHosts[host]; ok {
+		return "openai"
+	}
+	return ""
 }
 
 var keyEnvPrefixes = []string{"COMMANDCODE", "DEEPSEEK", "OPENAI", "ANTHROPIC", "GEMINI", "GOOGLE", "TAVILY", "SERPER", "BRAVE", "EXA", "CREATECODE"}
@@ -205,6 +265,9 @@ func trustedBaseURL(raw string, allowLoopback bool) bool {
 		return true
 	}
 	if keyHosts[host] != "" {
+		return true
+	}
+	if _, ok := CustomProviderForURL(raw); ok {
 		return true
 	}
 	for _, allowed := range splitEnvList(os.Getenv("CREATECODE_TRUSTED_HOSTS")) {
@@ -244,9 +307,19 @@ func resolveAPIKey(trustBase bool, baseURL, envName string) (string, []string, s
 	if !trustBase {
 		return "", nil, DefaultSecretName, []string{fmt.Sprintf("refusing to send credentials to untrusted base_url %q (add the host to CREATECODE_TRUSTED_HOSTS to allow it)", baseURL)}
 	}
+	if custom, ok := CustomProviderForURL(baseURL); ok {
+		provider := custom.KeyName()
+		storedKeys, _ := KeyPool(provider)
+		keys := dedupeKeys(storedKeys)
+		apiKey := ""
+		if len(keys) > 0 {
+			apiKey = keys[0]
+		}
+		return apiKey, keys, provider, nil
+	}
 	var warnings []string
 	envKeys := []string{strings.TrimSpace(os.Getenv("CREATECODE_API_KEY"))}
-	if !ownKeyOnly[KeyNameForBaseURL(baseURL)] {
+	if !ownKeyOnly(KeyNameForBaseURL(baseURL)) {
 		envKeys = append(envKeys, strings.TrimSpace(os.Getenv("COMMANDCODE_API_KEY")))
 	}
 	if envName != "" {
@@ -271,6 +344,9 @@ func resolveAPIKey(trustBase bool, baseURL, envName string) (string, []string, s
 }
 
 func selectedKeyProvider(baseURL, envName string) string {
+	if custom, ok := CustomProviderForURL(baseURL); ok {
+		return custom.KeyName()
+	}
 	candidates := make([]string, 0, 3)
 	if envName != "" && KeyEnvAllowed(envName) {
 		if provider := providerFromEnvName(envName); provider != "" {
@@ -278,7 +354,7 @@ func selectedKeyProvider(baseURL, envName string) string {
 		}
 	}
 	hostProvider := KeyNameForBaseURL(baseURL)
-	if ownKeyOnly[hostProvider] {
+	if ownKeyOnly(hostProvider) {
 		return hostProvider
 	}
 	if hostProvider != "" {
@@ -315,6 +391,9 @@ func providerFromEnvName(envName string) string {
 
 // KeyNameForBaseURL returns the name the key for this endpoint is stored under.
 func KeyNameForBaseURL(raw string) string {
+	if custom, ok := CustomProviderForURL(raw); ok {
+		return custom.KeyName()
+	}
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return ""
@@ -418,11 +497,16 @@ func LoadProfileFor(dir, profile string) (Config, error) {
 }
 
 func requireKey(cfg Config) (Config, error) {
+	if cfg.NoKeyNeeded {
+		return cfg, nil
+	}
 	if strings.TrimSpace(cfg.APIKey) == "" {
 		return Config{}, errors.New("no API key: run `createcode provider setup` or set CREATECODE_API_KEY (or COMMANDCODE_API_KEY)")
 	}
 	return cfg, nil
 }
+
+func RequireKey(cfg Config) (Config, error) { return requireKey(cfg) }
 
 func UserConfigPath() string {
 	if p := strings.TrimSpace(os.Getenv("CREATECODE_USER_CONFIG")); p != "" {

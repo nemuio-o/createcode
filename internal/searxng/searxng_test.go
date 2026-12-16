@@ -117,6 +117,7 @@ func TestSetupThatNeverAnswersIsRemoved(t *testing.T) {
 
 func TestSetupNeedsARunningRuntime(t *testing.T) {
 	m, fake := newFake(t, "ps")
+	m.platform = "unsupported/none"
 	if err := m.Setup(context.Background(), nil); !errors.Is(err, ErrNoRuntime) {
 		t.Fatalf("stopped runtime: %v", err)
 	}

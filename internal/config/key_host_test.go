@@ -16,7 +16,7 @@ func TestNewerProvidersNeverReceiveAnotherProvidersKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	for host, name := range keyHosts {
-		if !ownKeyOnly[name] {
+		if !ownKeyOnly(name) {
 			continue
 		}
 		if key, _, _, _ := resolveAPIKey(true, "https://"+host+"/v1", ""); key != "" {

@@ -30,18 +30,39 @@ CreateCode is pre-1.0. Until `1.0.0`:
 ### Added
 
 - Web search can be turned on with one confirmation: CreateCode downloads
-  SearXNG, runs it in Docker or Podman on a loopback port, tests it, and saves
-  its address (`GET`, `POST`, `DELETE /api/v1/search/setup`).
+  SearXNG, runs it on a loopback port, tests it, and saves its address. It runs
+  in Docker or Podman when one is running; otherwise CreateCode installs pinned,
+  checksum-verified copies of uv, Python, and SearXNG in its own folder and runs
+  it only while the server runs (`GET`, `POST`, `DELETE /api/v1/search/setup`).
 - The work panel opens files and sites in tabs: type a file path or an address
   in a new tab. Sites that refuse to be embedded open in the browser.
 - Threads can be moved to the trash from the sidebar, with Undo.
 - OpenRouter, xAI, Mistral AI, Groq, Cerebras, and Moonshot AI can be connected
-  with a key. They only ever receive their own key.
+  with a key. They only ever receive their own key. So can NVIDIA, Hugging Face,
+  Together AI, Fireworks AI, DeepInfra, Z.AI, Alibaba Cloud, MiniMax, OpenCode,
+  Vercel AI Gateway, Cohere, SiliconFlow, Ollama Cloud, Novita AI, Baseten,
+  Nebius, and SambaNova.
+- Any other OpenAI- or Anthropic-compatible service can be added by name and
+  address, as many as needed, each with its own key or none: Ollama, LM Studio,
+  llama.cpp, or vLLM on your own machine work without a key
+  (`POST /api/v1/providers`, `PUT` and `DELETE /api/v1/providers/{provider}`,
+  `createcode provider add`).
+- A thread can use a model of any connected provider, not only the default one.
+  Such a model is written `<provider>::<model>` in the API and the CLI.
+- Context size and image support are taken from what a provider reports about
+  its models; requests adapt when an endpoint rejects `reasoning_effort` or
+  `stream_options`, or needs `reasoning_content` sent back.
 
 ### Fixed
 
 - A SearXNG address saved in Settings is now used by the websearch tool. Before,
   it was ignored unless `CREATECODE_SEARCH_PROVIDER=searxng` was also set.
+- `anthropic/...` and `google/gemini...` models work through gateways such as
+  OpenRouter; the request format now follows the provider, not the model's name.
+- "Connected" is no longer shown for providers that list models to anyone.
+- A thread whose provider was removed says so when you send, and keeps your text.
+  A run that cannot start ends as failed instead of waiting forever.
+- The search field in Settings no longer splits apart on narrow windows.
 
 ### Changed
 

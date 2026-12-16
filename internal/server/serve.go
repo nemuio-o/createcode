@@ -52,6 +52,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/model"
 	"github.com/nemuio-o/createcode/internal/plugin"
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/providerpreset"
 	"github.com/nemuio-o/createcode/internal/release"
 	"github.com/nemuio-o/createcode/internal/run"
 	"github.com/nemuio-o/createcode/internal/sandboxmode"
@@ -460,7 +461,7 @@ func newServer(st *session.Store, token string, ledger *run.Store, max int, wait
 	asks := newAskBroker()
 	asks.st = st
 	s := &server{
-		searxng: newSearchManager(),
+		searxng:           newSearchManager(),
 		st:                st,
 		token:             token,
 		ledger:            ledger,
@@ -844,6 +845,7 @@ func (s *server) registerRoutes(mux *apiroutes.Mux) {
 	mux.HandleFunc("/api/v1/models/refresh", s.handleModelsRefresh)
 	mux.HandleFunc("/api/v1/providers", s.handleProviderPresets)
 	mux.HandleFunc("/api/v1/providers/setup", s.handleProviderSetup)
+	mux.HandleFunc("/api/v1/providers/{provider}", s.handleProviderItem)
 	mux.HandleFunc("/api/v1/providers/{provider}/key", s.handleProviderKey)
 	mux.HandleFunc("/api/v1/providers/{provider}/check", s.handleProviderCheck)
 	mux.HandleFunc("/api/v1/settings", s.handleSettings)
@@ -1916,6 +1918,8 @@ func Serve(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	s.startSearch(ctx)
+	defer s.searxng.Close()
 
 	if webEnabled {
 		webRoot, rootErr := webui.Resolve(webRootFlag)
@@ -2357,6 +2361,13 @@ func (s *server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 			writeProblem(w, http.StatusNotImplemented, "async unavailable", "async prompts require a run ledger")
 			return
 		}
+		// Refuse before accepting: the sender keeps the text and can pick another model.
+		if selectedAgent == nil || selectedAgent.Model == "" {
+			if err := s.sessionProviderReady(r.Context(), body.SessionID, body.Cwd); err != nil {
+				writeProblem(w, http.StatusConflict, "provider unavailable", err.Error())
+				return
+			}
+		}
 		select {
 		case s.sem <- struct{}{}:
 		case <-time.After(s.wait):
@@ -2491,6 +2502,22 @@ func (s *server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 	s.drainQueued()
 }
 
+// sessionProviderReady reports why the thread's model cannot be used when it
+// names a provider that is no longer connected.
+func (s *server) sessionProviderReady(ctx context.Context, sessionID, cwd string) error {
+	if s.st == nil || sessionID == "" {
+		return nil
+	}
+	stored, err := s.st.GetSession(ctx, sessionID)
+	if err != nil || stored == nil {
+		return nil
+	}
+	cfg := config.ResolveFor(cwd)
+	cfg.Model = resolveConfiguredModel(model.ResolveID(cfg.Model), stored.Model).Model
+	_, err = providerpreset.Apply(cfg)
+	return err
+}
+
 func (s *server) startAsyncRun(runID, sessionID, cwd, prompt string, imagePaths []string, inlineImages, displayPreviews []attach.Image, mode, effort string, plan promptPlan, actor string, persistedPrompt bool, selectedAgent *session.AgentDef, release func()) {
 	ctx := s.backgroundCtx
 	if ctx == nil {
@@ -2613,6 +2640,12 @@ func (s *server) runAsync(ctx context.Context, runID, sessionID, cwd, prompt str
 		s.finalizeWallClock(ctx, runID, runTimeoutFromContext(ctx))
 	}
 	if err != nil {
+		if s.ledger != nil && !wall {
+			// Stopped before the agent took the run over (no provider, no key): the
+			// run is still pending and nobody else will end it. Any other run has
+			// already left pending and is not changed here.
+			_ = s.ledger.FailPendingAgentRun(context.WithoutCancel(ctx), runID, err.Error())
+		}
 		if s.st != nil {
 			persistCtx := context.WithoutCancel(ctx)
 			errText := err.Error()
@@ -2881,7 +2914,7 @@ func (s *server) writeSessionModel(w http.ResponseWriter, sess *session.Session)
 	resolved := resolveModelChoice(cfg.Model, "", sess.Model, "", os.Getenv("CREATECODE_MODEL"))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sessionID": sess.ID,
-		"model":     resolved.Model,
+		"model":     providerpreset.Plain(cfg, resolved.Model),
 		"source":    resolved.Source,
 		"stored":    sess.Model,
 	})
@@ -4347,10 +4380,19 @@ func (s *server) handleModelsRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := config.ResolveProfileFor(workspaceRoot(r), "")
-	ids, err := model.FetchIDsForModel(r.Context(), cfg.BaseURL, cfg.APIKey, cfg.Model)
+	listed, err := model.FetchModels(r.Context(), cfg.BaseURL, cfg.APIKey, cfg.Model)
 	if err != nil {
 		writeProblem(w, http.StatusBadGateway, "model refresh failed", err.Error())
 		return
+	}
+	if preset, ok := providerpreset.InUse(cfg); ok {
+		_ = model.SaveList(preset.ID, listed)
+	}
+	ids := make([]string, 0, len(listed))
+	for _, entry := range listed {
+		if entry.ID != "" {
+			ids = append(ids, entry.ID)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ids": ids})
 }
@@ -4384,7 +4426,8 @@ func (s *server) handleModels(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use GET")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": model.All()})
+	cfg := config.ResolveProfileFor(workspaceRoot(r), "")
+	writeJSON(w, http.StatusOK, map[string]any{"items": providerModelItems(cfg)})
 }
 
 func (s *server) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -4817,13 +4860,19 @@ func (s *server) handleSessionCompact(w http.ResponseWriter, r *http.Request) {
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	cfg, err := config.LoadFor(cwd)
-	if err != nil {
-		writeProblem(w, http.StatusInternalServerError, "provider unavailable", err.Error())
+	cfg := config.ResolveFor(cwd)
+	cfg.Model = resolveConfiguredModel(cfg.Model, sess.Model).Model
+	applied, applyErr := providerpreset.Apply(cfg)
+	if applyErr != nil {
+		writeProblem(w, http.StatusConflict, "provider unavailable", applyErr.Error())
 		return
 	}
-	cfg.Model = resolveConfiguredModel(cfg.Model, sess.Model).Model
-	resp, err := provider.NewWithKeys(cfg.BaseURL, configKeyPool(cfg)).Chat(ctx, cfg.Model,
+	cfg, keyErr := config.RequireKey(applied)
+	if keyErr != nil {
+		writeProblem(w, http.StatusInternalServerError, "provider unavailable", keyErr.Error())
+		return
+	}
+	resp, err := provider.ForModelWithKeys(cfg.BaseURL, configKeyPool(cfg), cfg.Model).Chat(ctx, cfg.Model,
 		[]provider.Message{{Role: provider.RoleUser, Content: compactionPrompt(body.Focus, history)}}, nil)
 	if err != nil || resp == nil || len(resp.Choices) == 0 {
 		writeProblem(w, http.StatusBadGateway, "compaction failed", "the provider did not return a summary")
@@ -7340,17 +7389,24 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 	}
 	mode = normMode
 	plan := promptPlanFromContext(ctx)
-	cfg, err := config.LoadFor(cwd)
-	if err != nil {
-		return sessionID, "", promptFail(http.StatusInternalServerError, err)
-	}
+	cfg := config.ResolveFor(cwd)
 	cfg.Model = model.ResolveID(cfg.Model)
+	unappliedModel := cfg.Model
 	if sessionID != "" {
 		stored, getErr := st.GetSession(ctx, sessionID)
 		if getErr != nil {
 			return sessionID, "", promptFail(http.StatusNotFound, getErr)
 		}
 		cfg.Model = resolveConfiguredModel(cfg.Model, stored.Model).Model
+		unappliedModel = cfg.Model
+	}
+	applied, applyErr := providerpreset.Apply(cfg)
+	if applyErr != nil {
+		return sessionID, "", promptFail(http.StatusConflict, applyErr)
+	}
+	cfg, keyErr := config.RequireKey(applied)
+	if keyErr != nil {
+		return sessionID, "", promptFail(http.StatusInternalServerError, keyErr)
 	}
 	ws, err := tool.NewWorkspace(cwd)
 	if err != nil {
@@ -7377,7 +7433,7 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 		return sessionID, "", promptFail(http.StatusInternalServerError, err)
 	}
 	if sessionID == "" {
-		sessionID, err = st.CreateProjectSession(ctx, core.TruncateRunes(prompt, 60), ws.Root, cfg.Model)
+		sessionID, err = st.CreateProjectSession(ctx, core.TruncateRunes(prompt, 60), ws.Root, unappliedModel)
 		if err != nil {
 			return "", "", promptFail(http.StatusInternalServerError, err)
 		}

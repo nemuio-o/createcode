@@ -1,11 +1,12 @@
 import { request } from "../../api";
 
-export type ModelEntry = { id: string; name: string; group: string; free: boolean; vision: boolean };
+export type ModelEntry = { id: string; name: string; group: string; free: boolean; vision: boolean; provider?: string; providerName?: string; contextWindow?: number };
 export type EditableSetting = "model" | "baseURL" | "budgetTokens" | "budgetSteps" | "maxConcurrency";
 export type UserConfig = Partial<Record<EditableSetting, string | null>>;
-export type Settings = { baseURL: string; model: string; profile: string; apiKeySet: boolean; maxConcurrency?: number; budgetTokens?: number; budgetSteps?: number; configSources?: Record<string, string>; userConfig?: UserConfig; canEditUserConfig?: boolean; etag?: string };
+export type Settings = { baseURL: string; model: string; profile: string; apiKeySet: boolean; keyNeeded?: boolean; maxConcurrency?: number; budgetTokens?: number; budgetSteps?: number; configSources?: Record<string, string>; userConfig?: UserConfig; canEditUserConfig?: boolean; etag?: string };
 export type SettingsDraft = Record<EditableSetting, string>;
-export type ProviderChoice = { id: string; name: string; baseURL: string; model: string; modelName: string; keyURL?: string; keyConfigured: boolean };
+export type ProviderChoice = { id: string; name: string; baseURL: string; model: string; modelName: string; keyURL?: string; keyConfigured: boolean; protocol?: string; custom?: boolean; connected?: boolean };
+export type CustomProviderInput = { name: string; baseURL: string; protocol: "openai" | "anthropic"; apiKey?: string };
 
 export const editableSettingFields: Array<{ key: EditableSetting; label: [string, string]; type: "text" | "url" | "number"; min?: number; help: [string, string] }> = [
   { key: "model", label: ["Model ID", "モデルID"], type: "text", help: ["Used for the next request unless a project, profile, or environment setting overrides it.", "プロジェクト・プロファイル・環境変数による上書きがなければ、次の要求から使います。"] },
@@ -104,7 +105,9 @@ export function readProviderCheck(response: unknown, language: "en" | "ja"): Pro
     return { state: providerStatus === 401 || providerStatus === 403 ? "rejected" : "failed", message: providerError(new Error(`models endpoint returned ${providerStatus}`), language) };
   }
   if (!Array.isArray(ids) || ids.some((item) => typeof item !== "string")) throw new Error("The provider returned an invalid model list.");
-  return { state: "ok", ids: ids as string[], at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+  const { models, keyVerified } = response as { models?: unknown; keyVerified?: unknown };
+  const facts = Array.isArray(models) ? models.filter((item): item is ListedModel => !!item && typeof item.id === "string") : [];
+  return { state: "ok", ids: ids as string[], models: facts, keyVerified: keyVerified !== false, at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
 }
 
 export async function readSettings(signal?: AbortSignal): Promise<Settings> {
@@ -132,10 +135,26 @@ export function parseProviders(value: unknown): ProviderChoice[] {
   return items as ProviderChoice[];
 }
 
+/** What a provider says about one of its models. */
+export type ListedModel = { id: string; name?: string; vision?: boolean; free?: boolean; contextWindow?: number };
+
+/** Models of a provider that is not the default carry its id: "openrouter::vendor/model". */
+export function plainModelID(id: string) {
+  const split = id.indexOf("::");
+  return split < 0 ? id : id.slice(split + 2);
+}
+
+/** 1048576 → "1M", 200000 → "200K". Empty when unknown. */
+export function contextLabel(tokens?: number) {
+  if (!tokens || tokens < 1000) return "";
+  const short = (value: number, unit: string) => `${Number(value.toFixed(value < 10 ? 1 : 0))}${unit}`;
+  return tokens >= 1_000_000 ? short(tokens / (tokens % 1_000_000 ? 1_048_576 : 1_000_000), "M") : short(tokens / (tokens % 1000 ? 1024 : 1000), "K");
+}
+
 /** What the last check of a provider said. Absent = not checked in this visit. */
 export type ProviderCheck =
   | { state: "checking" }
-  | { state: "ok"; ids: string[]; at: string }
+  | { state: "ok"; ids: string[]; models: ListedModel[]; /** False when the provider lists its models to anyone, so the key is still unproven. */ keyVerified: boolean; at: string }
   | { state: "rejected" | "failed"; message: string };
 
 /** The endpoint in use when it is none of the listed providers. */

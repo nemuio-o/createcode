@@ -12,6 +12,23 @@ import (
 	"github.com/nemuio-o/createcode/internal/session"
 )
 
+func TestNormalizeSessionModelAcceptsProviderRefs(t *testing.T) {
+	if got, err := normalizeSessionModel("deepseek::deepseek-flash"); err != nil || got != "deepseek::deepseek-flash" {
+		t.Fatalf("plain ref = %q, %v", got, err)
+	}
+	if got, err := normalizeSessionModel("commandcode::V4.1 Flash"); err != nil || got != "commandcode::deepseek/deepseek-v4.1-flash" {
+		t.Fatalf("catalog name in ref = %q, %v", got, err)
+	}
+	if got, err := normalizeSessionModel("custom-a::deepseek-v4.1-flash"); err != nil || got != "custom-a::deepseek-v4.1-flash" {
+		t.Fatalf("another provider's own name = %q, %v", got, err)
+	}
+	for _, bad := range []string{"DeepSeek::m", "bad_id::m", "a::", "a::b::c", "a::" + strings.Repeat("x", 201)} {
+		if got, err := normalizeSessionModel(bad); err == nil {
+			t.Errorf("normalizeSessionModel(%q) = %q, want error", bad, got)
+		}
+	}
+}
+
 func TestResolveModelChoiceOrder(t *testing.T) {
 	cases := []struct {
 		name                                       string

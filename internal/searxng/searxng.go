@@ -1,5 +1,6 @@
-// Package searxng runs a private SearXNG instance for the websearch tool in a
-// container, so web search can be turned on with one confirmation.
+// Package searxng runs a private SearXNG instance for the websearch tool,
+// either in a container or as a managed child process, so web search can be
+// turned on with one confirmation.
 package searxng
 
 import (
@@ -42,8 +43,14 @@ const (
 // ErrBusy is returned when a setup or removal is already running.
 var ErrBusy = errors.New("a web search setup is already running")
 
-// ErrNoRuntime is returned when neither Docker nor Podman can be used.
-var ErrNoRuntime = errors.New("Docker or Podman is not installed or not running")
+// ErrNoRuntime is returned when web search cannot be set up on this system.
+var ErrNoRuntime = errors.New("web search cannot be set up on this system")
+
+// Methods of a web search setup.
+const (
+	methodContainer = "container"
+	methodNative    = "native"
+)
 
 // Runner executes the container CLI and returns its standard output.
 type Runner func(ctx context.Context, name string, args ...string) (string, error)
@@ -54,9 +61,13 @@ type Status struct {
 	Runtime string `json:"runtime"`
 	// RuntimeReady is false when the runtime is installed but not running.
 	RuntimeReady bool `json:"runtimeReady"`
-	// Managed reports that the container CreateCode created exists.
+	// Method is "container" or "native", empty when setup is not possible.
+	Method string `json:"method"`
+	// CanSetUp reports that Setup could run now.
+	CanSetUp bool `json:"canSetUp"`
+	// Managed reports that an instance CreateCode created exists.
 	Managed bool `json:"managed"`
-	// Running reports that this container is running.
+	// Running reports that the managed instance is running.
 	Running bool `json:"running"`
 	// State is idle, working, or failed. It describes the last setup only.
 	State string `json:"state"`
@@ -71,16 +82,34 @@ type Manager struct {
 	lookPath func(string) (string, error)
 	verify   func(ctx context.Context, baseURL string) error
 
-	mu    sync.Mutex
-	busy  bool
-	state string
-	step  string
-	err   string
+	// Native setup. Each is replaceable so tests need no network or processes.
+	platform     string
+	uvBaseURL    string
+	sourceURL    string
+	uvSHA        string
+	sourceSHA    string
+	httpClient   *http.Client
+	download     func(ctx context.Context, rawURL, dest string, maxBytes int64, expectedSHA string) error
+	uvRun        func(ctx context.Context, exe string, env []string, args ...string) (string, error)
+	startProcess func(ctx context.Context, spec processSpec) (nativeProc, error)
+	waitNative   func(ctx context.Context, baseURL string) error
+
+	mu         sync.Mutex
+	busy       bool
+	busyMethod string
+	state      string
+	step       string
+	err        string
+	child      *nativeChild
+	closed     bool
+	pythonExe  string
 }
 
 // New returns a manager that keeps the instance's settings file under dir.
 func New(dir string) *Manager {
-	return &Manager{dir: dir, run: runCommand, lookPath: exec.LookPath, verify: waitReady, state: "idle"}
+	m := &Manager{dir: dir, run: runCommand, lookPath: exec.LookPath, verify: waitReady, state: "idle"}
+	m.initNative()
+	return m
 }
 
 func (m *Manager) runtime() string {
@@ -97,35 +126,61 @@ func (m *Manager) Status(ctx context.Context) Status {
 	m.mu.Lock()
 	out := Status{State: m.state, Step: m.step, Error: m.err}
 	busy := m.busy
+	busyMethod := m.busyMethod
+	child := m.child
 	m.mu.Unlock()
 	out.Runtime = m.runtime()
-	if out.Runtime == "" {
-		return out
-	}
 	if busy {
-		out.RuntimeReady = true
+		out.Method = busyMethod
+		if out.Runtime != "" {
+			out.RuntimeReady = true
+		}
+		out.CanSetUp = out.Method != ""
 		return out
 	}
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
-	if _, err := m.run(ctx, out.Runtime, "ps", "-q"); err != nil {
-		return out
+	runtimeReady := false
+	if out.Runtime != "" {
+		rctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		_, err := m.run(rctx, out.Runtime, "ps", "-q")
+		cancel()
+		runtimeReady = err == nil
 	}
-	out.RuntimeReady = true
-	if running, err := m.run(ctx, out.Runtime, "inspect", "-f", "{{.State.Running}}", containerName); err == nil {
+	out.RuntimeReady = runtimeReady
+	if runtimeReady {
+		rctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		running, err := m.run(rctx, out.Runtime, "inspect", "-f", "{{.State.Running}}", containerName)
+		cancel()
+		if err == nil {
+			out.Managed = true
+			out.Running = strings.TrimSpace(running) == "true"
+			out.Method = methodContainer
+			out.CanSetUp = true
+			return out
+		}
+	}
+	if _, installed := m.readInstalled(); installed {
+		out.Method = methodNative
 		out.Managed = true
-		out.Running = strings.TrimSpace(running) == "true"
+		out.Running = child != nil && child.alive()
+		out.CanSetUp = true
+		return out
 	}
+	if runtimeReady {
+		out.Method = methodContainer
+	} else if m.nativeSupported() {
+		out.Method = methodNative
+	}
+	out.CanSetUp = out.Method != ""
 	return out
 }
 
-func (m *Manager) begin(step string) error {
+func (m *Manager) begin(method, step string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.busy {
 		return ErrBusy
 	}
-	m.busy, m.state, m.step, m.err = true, "working", step, ""
+	m.busy, m.busyMethod, m.state, m.step, m.err = true, method, "working", step, ""
 	return nil
 }
 
@@ -149,22 +204,53 @@ func (m *Manager) finish(err error) {
 // Setup starts the instance in the background and calls save with its address
 // once it answers. It returns before the download finishes; poll Status.
 func (m *Manager) Setup(ctx context.Context, save func(baseURL string) error) error {
-	if status := m.Status(ctx); !status.RuntimeReady {
+	inst, installed := m.readInstalled()
+	restart := installed && inst.Version == nativeVersion
+	method := ""
+	switch {
+	case restart:
+		method = methodNative
+	case installed:
+		if !m.nativeSupported() {
+			return ErrNoRuntime
+		}
+		method = methodNative
+	default:
+		if status := m.Status(ctx); status.RuntimeReady {
+			method = methodContainer
+		} else if m.nativeSupported() {
+			method = methodNative
+		}
+	}
+	if method == "" {
 		return ErrNoRuntime
 	}
-	if err := m.begin(StepDownload); err != nil {
+	step := StepDownload
+	if restart {
+		step = StepStart
+	}
+	if err := m.begin(method, step); err != nil {
 		return err
 	}
 	// The setup outlives the request that asked for it.
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), setupTimeout)
 	go func() {
 		defer cancel()
-		m.finish(m.setup(work, save))
+		var err error
+		switch {
+		case method == methodContainer:
+			err = m.setupContainer(work, save)
+		case restart:
+			err = m.setupNativeRestart(work, save, inst)
+		default:
+			err = m.setupNativeFresh(work, save)
+		}
+		m.finish(err)
 	}()
 	return nil
 }
 
-func (m *Manager) setup(ctx context.Context, save func(string) error) error {
+func (m *Manager) setupContainer(ctx context.Context, save func(string) error) error {
 	runtime := m.runtime()
 	if _, err := m.run(ctx, runtime, "pull", Image); err != nil {
 		return fmt.Errorf("SearXNG could not be downloaded: %w", err)
@@ -190,23 +276,39 @@ func (m *Manager) setup(ctx context.Context, save func(string) error) error {
 		_, _ = m.run(context.WithoutCancel(ctx), runtime, "rm", "-f", containerName)
 		return fmt.Errorf("SearXNG started but did not answer a test search: %w", err)
 	}
-	if err := save(base); err != nil {
-		return fmt.Errorf("SearXNG is running, but its address could not be saved: %w", err)
+	if save != nil {
+		if err := save(base); err != nil {
+			return fmt.Errorf("SearXNG is running, but its address could not be saved: %w", err)
+		}
 	}
 	return nil
 }
 
-// Remove deletes the container CreateCode created and returns its address, empty
+// Remove deletes the instance CreateCode created and returns its address, empty
 // when there was none, so the caller can clear a setting that points at it.
 func (m *Manager) Remove(ctx context.Context) (string, error) {
 	status := m.Status(ctx)
-	if !status.RuntimeReady {
+	inst, installed := m.readInstalled()
+	statusMethod := status.Method
+	method := ""
+	switch {
+	case status.RuntimeReady && status.Managed && statusMethod == methodContainer:
+		method = methodContainer
+	case installed:
+		method = methodNative
+	case status.RuntimeReady:
+		method = methodContainer
+	}
+	if method == "" {
 		return "", ErrNoRuntime
 	}
-	if err := m.begin(StepStart); err != nil {
+	if err := m.begin(method, StepStart); err != nil {
 		return "", err
 	}
 	defer m.finish(nil)
+	if method == methodNative {
+		return m.removeNative(inst)
+	}
 	port, err := m.run(ctx, status.Runtime, "inspect", "-f", `{{(index (index .HostConfig.PortBindings "`+containerPort+`/tcp") 0).HostPort}}`, containerName)
 	if err != nil {
 		return "", nil
@@ -220,15 +322,27 @@ func (m *Manager) Remove(ctx context.Context) (string, error) {
 // writeSettings turns on JSON output, which the websearch tool reads and which
 // the published image leaves off.
 func (m *Manager) writeSettings() error {
+	return writeSettingsFile(filepath.Join(m.dir, "settings.yml"), 0o755, 0o644)
+}
+
+func writeSettingsFile(path string, dirMode, fileMode os.FileMode) error {
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(m.dir, 0o755); err != nil {
+	dir := filepath.Dir(path)
+	if dirMode == 0o700 {
+		if err := mkdirPrivate(dir); err != nil {
+			return fmt.Errorf("SearXNG settings could not be written: %w", err)
+		}
+	} else if err := os.MkdirAll(dir, dirMode); err != nil {
 		return fmt.Errorf("SearXNG settings could not be written: %w", err)
 	}
 	body := "use_default_settings: true\nserver:\n  secret_key: \"" + hex.EncodeToString(secret) + "\"\n  limiter: false\nsearch:\n  formats:\n    - html\n    - json\n"
-	if err := os.WriteFile(filepath.Join(m.dir, "settings.yml"), []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(body), fileMode); err != nil {
+		return fmt.Errorf("SearXNG settings could not be written: %w", err)
+	}
+	if err := os.Chmod(path, fileMode); err != nil {
 		return fmt.Errorf("SearXNG settings could not be written: %w", err)
 	}
 	return nil

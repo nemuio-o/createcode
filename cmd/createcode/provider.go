@@ -10,23 +10,47 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/term"
 
 	"github.com/nemuio-o/createcode/internal/config"
 	"github.com/nemuio-o/createcode/internal/model"
 	"github.com/nemuio-o/createcode/internal/providerpreset"
+	"github.com/nemuio-o/createcode/internal/session"
 )
 
+const providerUsage = "usage: createcode provider setup [PROVIDER] | list | add NAME URL [--anthropic] [--no-key]"
+
 func providerCmd(args []string) error {
-	if len(args) == 0 || args[0] != "setup" || len(args) > 2 {
-		return errors.New("usage: createcode provider setup [PROVIDER]")
+	if len(args) == 0 {
+		return errors.New(providerUsage)
 	}
+	switch args[0] {
+	case "setup":
+		if len(args) > 2 {
+			return errors.New("usage: createcode provider setup [PROVIDER]")
+		}
+		return providerSetupCmd(args[1:])
+	case "list":
+		if len(args) > 1 {
+			return errors.New("usage: createcode provider list")
+		}
+		return providerListCmd()
+	case "add":
+		return providerAddCmd(args[1:])
+	default:
+		return errors.New(providerUsage)
+	}
+}
+
+func providerSetupCmd(args []string) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("provider setup needs an interactive terminal so the API key can be entered without echo; run `createcode provider setup` in a terminal")
 	}
 
-	preset, err := chooseProvider(args[1:])
+	preset, err := chooseProvider(args)
 	if err != nil {
 		return err
 	}
@@ -99,6 +123,7 @@ func saveProviderSetup(preset providerpreset.Preset, key string) error {
 	if key == "" || len(key) > 8<<10 || strings.ContainsAny(key, "\r\n") {
 		return errors.New("API key must be a non-empty single line no longer than 8 KiB")
 	}
+	oldBaseURL := config.Resolve().BaseURL
 	previous, etag, err := config.ReadEditableUserSettings()
 	if err != nil {
 		return fmt.Errorf("read provider settings: %w", err)
@@ -126,7 +151,38 @@ func saveProviderSetup(preset providerpreset.Preset, key string) error {
 		}
 		return fmt.Errorf("save API key; provider defaults were rolled back: %w", err)
 	}
+	if !config.SameProviderURL(oldBaseURL, preset.BaseURL) {
+		pinSessionsAfterProviderSetup(oldBaseURL)
+	}
 	return nil
+}
+
+func pinSessionsAfterProviderSetup(oldBaseURL string) {
+	preset, ok := providerpreset.InUse(config.Config{BaseURL: oldBaseURL})
+	if !ok {
+		return
+	}
+	eligible := preset.Custom
+	if !eligible {
+		keys, err := config.KeyPool(preset.KeyName)
+		eligible = err == nil && len(keys) > 0
+	}
+	if !eligible {
+		return
+	}
+	path, err := session.DefaultPath()
+	if err != nil {
+		return
+	}
+	if _, err := os.Stat(path); err != nil {
+		return
+	}
+	st, err := session.Open(path)
+	if err != nil {
+		return
+	}
+	defer st.Close()
+	_ = st.PinSessionModels(context.Background(), preset.ID)
 }
 
 func providerSetupCanPrompt() bool {
@@ -169,3 +225,123 @@ func providerIDs(items []providerpreset.Preset) string {
 	}
 	return strings.Join(ids, ", ")
 }
+
+func providerListCmd() error {
+	cwd, _ := os.Getwd()
+	cfg := config.ResolveProfileFor(cwd, "")
+	active, hasActive := providerpreset.InUse(cfg)
+	for _, preset := range providerpreset.Available() {
+		keys, err := config.KeyPool(preset.KeyName)
+		if err != nil {
+			return err
+		}
+		connected := preset.Custom || len(keys) > 0 || (hasActive && active.ID == preset.ID && cfg.APIKey != "")
+		state := "no"
+		if connected {
+			state = "yes"
+		}
+		fmt.Printf("%s\t%s\t%s\t%s\n", preset.ID, preset.Name, state, preset.BaseURL)
+	}
+	return nil
+}
+
+func providerAddCmd(args []string) error {
+	anthropic, noKey := false, false
+	positional := make([]string, 0, 2)
+	for _, arg := range args {
+		switch arg {
+		case "--anthropic":
+			anthropic = true
+		case "--no-key":
+			noKey = true
+		default:
+			if strings.HasPrefix(arg, "-") {
+				return errors.New("usage: createcode provider add NAME URL [--anthropic] [--no-key]")
+			}
+			positional = append(positional, arg)
+		}
+	}
+	if len(positional) != 2 {
+		return errors.New("usage: createcode provider add NAME URL [--anthropic] [--no-key]")
+	}
+	name := strings.TrimSpace(positional[0])
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) < 1 || utf8.RuneCountInString(name) > 60 {
+		return errors.New("provider name must contain 1 to 60 printable characters")
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) || !unicode.IsPrint(r) {
+			return errors.New("provider name must contain printable characters only")
+		}
+	}
+	protocol := "openai"
+	if anthropic {
+		protocol = "anthropic"
+	}
+	baseURL, err := config.NormalizeProviderURL(positional[1], protocol)
+	if err != nil {
+		return err
+	}
+	key := ""
+	if !noKey {
+		if !term.IsTerminal(int(os.Stdin.Fd())) {
+			return errors.New("provider add needs an interactive terminal to enter an API key; pass --no-key when this provider needs no key")
+		}
+		fmt.Fprintf(os.Stderr, "API key for %s (input hidden; leave empty to skip): ", name)
+		keyBytes, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return fmt.Errorf("read API key: %w", err)
+		}
+		key = strings.TrimSpace(string(keyBytes))
+		clear(keyBytes)
+		if len(key) > 8<<10 || strings.ContainsAny(key, "\r\n") {
+			return errors.New("API key must be a single non-empty line no longer than 8 KiB")
+		}
+	}
+	if key != "" && !config.PlainHTTPAllowed(baseURL) {
+		return errors.New("use an https provider URL for non-local hosts when saving an API key")
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		settings, etag, err := config.ReadEditableUserSettings()
+		if err != nil {
+			return fmt.Errorf("read provider settings: %w", err)
+		}
+		customs := config.DecodeCustomProviders(settings["providers.custom"])
+		if len(customs) >= 50 {
+			return errors.New("at most 50 custom providers can be listed")
+		}
+		presets := providerpreset.WithCustom(customs)
+		if existing, ok := providerpreset.ForURL(presets, baseURL); ok {
+			return fmt.Errorf("this URL is already listed as %s", existing.Name)
+		}
+		id := providerpreset.NewID(name, presets)
+		entry := config.CustomProvider{ID: id, Name: name, BaseURL: baseURL, Protocol: protocol}
+		next := append(append([]config.CustomProvider{}, customs...), entry)
+		encoded, err := config.EncodeCustomProviders(next)
+		if err != nil {
+			return err
+		}
+		value := encoded
+		updatedETag, err := config.UpdateEditableUserSettingsIfMatch(etag, map[string]*string{"providers.custom": &value})
+		if err != nil {
+			if errors.Is(err, config.ErrUserSettingsConflict) && attempt == 0 {
+				continue
+			}
+			return fmt.Errorf("save provider: %w", err)
+		}
+		if key != "" {
+			if _, err := config.ReplaceSecretKey(entry.KeyName(), key); err != nil {
+				var rollback *string
+				if previous, ok := settings["providers.custom"]; ok {
+					rollback = &previous
+				}
+				_, _ = config.UpdateEditableUserSettingsIfMatch(updatedETag, map[string]*string{"providers.custom": rollback})
+				return fmt.Errorf("save API key: %w", err)
+			}
+		}
+		fmt.Printf("Saved provider %s (%s) as %s\n", name, baseURL, id)
+		return nil
+	}
+	return errors.New("save provider: settings changed")
+}
+

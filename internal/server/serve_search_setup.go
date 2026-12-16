@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -81,6 +82,17 @@ func (s *server) writeSearchSetup(w http.ResponseWriter, r *http.Request, code i
 		name = provider.Name()
 	}
 	writeJSON(w, code, map[string]any{"provider": name, "problem": problem, "searxng": s.searxng.Status(r.Context())})
+}
+
+// startSearch restarts the native SearXNG instance when the saved address
+// points at it. It returns at once; the manager works in the background.
+func (s *server) startSearch(ctx context.Context) {
+	settings, _, err := config.ReadEditableUserSettings()
+	if err != nil {
+		return
+	}
+	current := strings.TrimSpace(settings[searxngSetting])
+	s.searxng.Start(ctx, current, func(base string) error { return saveSearxngURL(&base, "") })
 }
 
 // saveSearxngURL stores the address. With onlyIf it changes nothing unless that

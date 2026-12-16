@@ -34,7 +34,11 @@ func NonInteractiveApprover(root string, backend approval.ApprovalBackend) appro
 
 func SubAgentRunner(cfg config.Config, ws *tool.Workspace) func(context.Context, string) (string, error) {
 	return func(ctx context.Context, prompt string) (string, error) {
-		client := provider.New(cfg.BaseURL, cfg.APIKey)
+		keys := cfg.APIKeys
+		if len(keys) == 0 && strings.TrimSpace(cfg.APIKey) != "" {
+			keys = []string{cfg.APIKey}
+		}
+		client := provider.ForModelWithKeys(cfg.BaseURL, keys, cfg.Model)
 		ag := core.NewAgent(core.AgentOptions{
 			Client:      client,
 			Model:       cfg.Model,

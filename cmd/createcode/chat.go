@@ -28,23 +28,24 @@ var errExitChat = errors.New("exit chat")
 type agentBuilder func(model, mode, sessionID string, history []provider.Message) (*agent.Agent, error)
 
 type chatUI struct {
-	ctx        context.Context
-	st         *session.Store
-	ws         *tool.Workspace
-	cfg        config.Config
-	term       *cliui.Terminal
-	out        io.Writer
-	sessionID  string
-	mode       string
-	model      string
-	goal       string
-	imageParts []provider.ContentPart
-	firstTurn  bool
-	brief      bool
-	plain      bool
-	noStream   bool
-	busy       bool
-	timeout    time.Duration
+	ctx          context.Context
+	st           *session.Store
+	ws           *tool.Workspace
+	cfg          config.Config
+	term         *cliui.Terminal
+	out          io.Writer
+	sessionID    string
+	mode         string
+	model        string
+	persistModel string
+	goal         string
+	imageParts   []provider.ContentPart
+	firstTurn    bool
+	brief        bool
+	plain        bool
+	noStream     bool
+	busy         bool
+	timeout      time.Duration
 
 	retryPrompt string
 	retryFirst  bool
@@ -583,7 +584,11 @@ func (c *chatUI) setMode(raw string) error {
 }
 
 func (c *chatUI) newSession() error {
-	id, err := c.st.CreateProjectSession(c.ctx, "(chat)", c.ws.Root, c.model)
+	storedModel := c.persistModel
+	if strings.TrimSpace(storedModel) == "" {
+		storedModel = c.model
+	}
+	id, err := c.st.CreateProjectSession(c.ctx, "(chat)", c.ws.Root, storedModel)
 	if err != nil {
 		return err
 	}

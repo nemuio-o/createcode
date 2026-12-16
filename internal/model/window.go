@@ -5,7 +5,11 @@ import "strings"
 const DefaultContextWindow = 96000
 
 func ContextWindow(nameOrID string) int {
-	name := strings.ToLower(strings.TrimSpace(nameOrID))
+	id := stripProviderPrefix(nameOrID)
+	if learned, ok := learnedModel(id); ok && learned.ContextWindow > 0 {
+		return learned.ContextWindow
+	}
+	name := strings.ToLower(strings.TrimSpace(id))
 	if i := strings.LastIndex(name, "/"); i >= 0 {
 		name = name[i+1:]
 	}

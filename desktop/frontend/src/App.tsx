@@ -138,7 +138,9 @@ import { quoteBlock, insertAtCursor } from "./features/composer/quote";
 import { mentionAttachmentPaths } from "./features/composer/sendMentions";
 import { CommandPalette, commandQuery, filterCommands, parseCommandDraft, resolveCommand } from "./features/commands/commandPalette";
 import type { CommandChoice } from "./features/commands/commandPalette";
-import { ModelPicker } from "./features/models/ModelPicker";
+import { ModelPicker, type ModelChoice } from "./features/models/ModelPicker";
+import { ModelOptions } from "./features/models/ModelOptions";
+import { plainModelID } from "./features/settings/modelSettings";
 import { observeWorkspaceRuns } from "./workspaceRunRefresh";
 import type { WorkspaceRunRefreshCursor } from "./workspaceRunRefresh";
 import { useCloseBehavior } from "./features/settings/closeBehavior";
@@ -495,7 +497,7 @@ export default function App() {
   const [liveInjectionRecoveries, setLiveInjectionRecoveries] = useState<Record<string, LiveInjectionRecoveryEntry[]>>({});
   const [liveInjectionRecoveryState, setLiveInjectionRecoveryState] = useState<"checking" | "ready" | "unavailable">("checking");
   const [liveInjectionRecoveryError, setLiveInjectionRecoveryError] = useState("");
-  const [modelChoices, setModelChoices] = useState<Array<{ id: string; name: string; group: string; free: boolean; vision: boolean }>>([]);
+  const [modelChoices, setModelChoices] = useState<ModelChoice[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [modelCatalogLoaded, setModelCatalogLoaded] = useState(false);
   const [providerCredentialConfigured, setProviderCredentialConfigured] = useState<boolean | null>(null);
@@ -658,13 +660,13 @@ export default function App() {
   const selectedAgentModelBlocked = sessionModelOverridden && !!selectedAgent?.model && selectedAgent.model !== selectedModelID;
   const newTaskAgent = agentChoices.find((agent) => agent.name === activeNewDraft?.agentName);
   const newTaskAgentModelBlocked = newTaskModelOverridden && !!newTaskAgent?.model && newTaskAgent.model !== resolvedModel;
-  const selectedModelSupportsImages = modelChoices.some((model) => model.id === selectedModelID && model.vision);
+  const selectedModelSupportsImages = modelChoices.some((model) => model.id === selectedModelID && (model.vision || model.visionKnown === false));
   const imageModelUnsupported = selectedImageAttachments.length > 0 && (sessionModelLoading || sessionModelFailed || !selectedModelSupportsImages);
   const modelPickerTarget = activeTab?.kind === "new" ? "new" : "session";
   const modelPickerCurrent = modelPickerTarget === "new"
     ? (newTaskModelOverridden ? resolvedModel : activeNewDraft?.model || resolvedModel)
     : selectedModelID;
-  const modelDisplayName = (id: string) => modelChoices.find((model) => model.id === id)?.name || id;
+  const modelDisplayName = (id: string) => modelChoices.find((model) => model.id === id)?.name || plainModelID(id);
   const effortLabel = (value: string) => value === "low" ? t("Low", "低") : value === "medium" ? t("Medium", "中") : value === "high" ? t("High", "高") : t("Auto", "自動");
   const sessionGoalOpenActive = sessionGoalOpen || hasGoalPlanContent(sessionGoalPlan);
   useEffect(() => {
@@ -918,8 +920,8 @@ export default function App() {
         json<{ runs: Run[] | null }>("/status"),
         items<Notice>("/notifications?limit=500"),
         items<Approval>("/approvals?status=pending", approvalOriginRef.current),
-        json<{ model: string; apiKeySet?: boolean; configSources?: Record<string, string> }>("/settings"),
-        json<{ items: Array<{ id: string; name: string; group: string; free: boolean; vision: boolean }> }>("/models"),
+        json<{ model: string; apiKeySet?: boolean; keyNeeded?: boolean; configSources?: Record<string, string> }>("/settings"),
+        json<{ items: ModelChoice[] }>("/models"),
       ]);
       if (
         epoch !== connectionEpoch.current ||
@@ -942,12 +944,12 @@ export default function App() {
       if (resolved.status === "fulfilled") {
         setResolvedModel(resolved.value.model);
         setResolvedModelSource(resolved.value.configSources?.model || "");
-        setProviderCredentialConfigured(typeof resolved.value.apiKeySet === "boolean" ? resolved.value.apiKeySet : null);
+        setProviderCredentialConfigured(resolved.value.keyNeeded === false ? true : typeof resolved.value.apiKeySet === "boolean" ? resolved.value.apiKeySet : null);
       }
       if (catalog.status === "fulfilled") {
         const choices = catalog.value.items || [];
-        if (resolved.status === "fulfilled" && resolved.value.apiKeySet !== false && choices.length > 0 && resolved.value.model && !choices.some((model) => model.id === resolved.value.model)) {
-          choices.push({ id: resolved.value.model, name: resolved.value.model, group: t("Configured provider", "設定済みプロバイダー"), free: false, vision: false });
+        if (resolved.status === "fulfilled" && (resolved.value.apiKeySet !== false || resolved.value.keyNeeded === false) && choices.length > 0 && resolved.value.model && !choices.some((model) => model.id === resolved.value.model)) {
+          choices.push({ id: resolved.value.model, name: resolved.value.model, group: t("Configured provider", "設定済みプロバイダー"), free: false, vision: false, visionKnown: false });
         }
         setModelChoices(choices);
         setModelCatalogLoaded(true);
@@ -2041,6 +2043,17 @@ export default function App() {
       else setError(`Could not submit this section. Its encrypted recovery record is retained; do not retry unless server status is confirmed. ${errorText(reason)}`);
     }
     finally { newSectionSubmitting.current.delete(sectionId); setSending(false); setSendingNewSectionId(""); }
+  }
+  /** Settings changed which providers are connected, or loaded a provider's models. */
+  async function reloadModels() {
+    const epoch = connectionEpoch.current;
+    try {
+      const [catalog, current] = await Promise.all([json<{ items: ModelChoice[] }>("/models"), json<{ model: string; apiKeySet?: boolean; keyNeeded?: boolean }>("/settings")]);
+      if (epoch !== connectionEpoch.current) return;
+      setModelChoices(catalog.items || []);
+      setResolvedModel(current.model);
+      setProviderCredentialConfigured(current.keyNeeded === false || (current.apiKeySet ?? null));
+    } catch { /* The lists on screen stay; the settings screen reports its own failures. */ }
   }
   async function changeSessionModel(model: string): Promise<boolean> {
     if (!selected || !model || modelSavingSessionID === selected.id || sessionModelOverridden) return false;
@@ -3796,7 +3809,7 @@ export default function App() {
                 {providerSetupNeeded && <button type="button" className="text-button composer-provider-setup" onClick={() => { setSettingsCategory("Models"); setSettings(true); }}>{t("Connect an AI provider", "AIプロバイダーを接続")}</button>}
                 <ComposerModelMenu label={`${modelDisplayName(activeNewDraft?.model || resolvedModel)} ${effortLabel(activeNewDraft?.effort || "")}`}>
                   <select aria-label={t("Agent profile", "エージェント")} disabled={sending || newSectionRecoveryState !== "ready" || !!newSectionRecoveryConflicts[activeTab.sectionId]} value={activeNewDraft?.agentName || ""} onChange={(event) => changeNewSectionAgent(event.target.value)}><option value="">{t("No Agent profile", "エージェント指定なし")}</option>{agentChoices.map((agent) => <option key={agent.id} value={agent.name}>{agent.name}</option>)}</select>
-                  <select aria-label={t("Model", "モデル")} disabled={sending || newTaskModelOverridden || newSectionRecoveryState !== "ready" || !!newSectionRecoveryConflicts[activeTab.sectionId]} value={newTaskModelOverridden ? resolvedModel : activeNewDraft?.model || resolvedModel} onChange={(event) => setNewDrafts((value) => ({ ...value, [activeTab.sectionId]: { ...activeNewDraft!, model: event.target.value } }))}>{!modelChoices.length && <option value={newTaskModelOverridden ? resolvedModel : activeNewDraft?.model || resolvedModel}>{activeNewDraft?.model || resolvedModel || t("Choose a model after connecting", "接続後にモデルを選択")}</option>}{modelChoices.map((model) => <option key={model.id} value={model.id}>{model.name} · {model.group}{model.vision ? ` · ${t("Vision", "画像対応")}` : ""}{model.free ? " · Free" : ""}</option>)}</select>
+                  <select aria-label={t("Model", "モデル")} disabled={sending || newTaskModelOverridden || newSectionRecoveryState !== "ready" || !!newSectionRecoveryConflicts[activeTab.sectionId]} value={newTaskModelOverridden ? resolvedModel : activeNewDraft?.model || resolvedModel} onChange={(event) => setNewDrafts((value) => ({ ...value, [activeTab.sectionId]: { ...activeNewDraft!, model: event.target.value } }))}>{!modelChoices.length && <option value={newTaskModelOverridden ? resolvedModel : activeNewDraft?.model || resolvedModel}>{activeNewDraft?.model || resolvedModel || t("Choose a model after connecting", "接続後にモデルを選択")}</option>}<ModelOptions models={modelChoices} selected={newTaskModelOverridden ? resolvedModel : activeNewDraft?.model || resolvedModel} /></select>
                   <button type="button" className="composer-model-search" aria-label={t("Search models", "モデルを検索")} title={t("Search models (Alt+P)", "モデルを検索 (Alt+P)")} disabled={sending || newSectionRecoveryState !== "ready" || !!newSectionRecoveryConflicts[activeTab.sectionId] || !modelChoices.length} onClick={() => setModelPickerOpen(true)}><Search size={14} aria-hidden="true" />{t("Search models", "モデルを検索")}</button>
                   <select aria-label={t("Effort", "思考量")} disabled={sending || newSectionRecoveryState !== "ready" || !!newSectionRecoveryConflicts[activeTab.sectionId]} value={activeNewDraft?.effort || ""} onChange={(event) => setNewDrafts((value) => ({ ...value, [activeTab.sectionId]: { ...activeNewDraft!, effort: event.target.value } }))}><option value="">{t("Auto effort", "自動")}</option><option value="low">{t("Low effort", "低")}</option><option value="medium">{t("Medium effort", "中")}</option><option value="high">{t("High effort", "高")}</option></select>
                 </ComposerModelMenu>
@@ -4203,7 +4216,7 @@ export default function App() {
                 {providerSetupNeeded && <button type="button" className="text-button composer-provider-setup" onClick={() => { setSettingsCategory("Models"); setSettings(true); }}>{t("Connect an AI provider", "AIプロバイダーを接続")}</button>}
                 <ComposerModelMenu label={`${modelDisplayName(selectedModelID)} ${effortLabel(effort)}`} disabled={!selected}>
                   <select aria-label={t("Agent profile", "エージェント")} value={selectedAgentName} disabled={sending || !!currentRun || sessionModelSaving} onChange={(event) => void changeSessionAgent(event.target.value)}><option value="">{t("No Agent profile", "エージェント指定なし")}</option>{agentChoices.map((agent) => <option key={agent.id} value={agent.name}>{agent.name}</option>)}</select>
-                  <select aria-label={t("Model", "モデル")} value={selectedModelID} disabled={sending || sessionModelLoading || sessionModelFailed || sessionModelSaving || sessionModelOverridden} onChange={(event) => void changeSessionModel(event.target.value)}>{modelChoices.map((model) => <option key={model.id} value={model.id}>{model.name} · {model.group}{model.vision ? ` · ${t("Vision", "画像対応")}` : ""}{model.free ? " · Free" : ""}</option>)}</select>
+                  <select aria-label={t("Model", "モデル")} value={selectedModelID} disabled={sending || sessionModelLoading || sessionModelFailed || sessionModelSaving || sessionModelOverridden} onChange={(event) => void changeSessionModel(event.target.value)}><ModelOptions models={modelChoices} selected={selectedModelID} /></select>
                   <button type="button" className="composer-model-search" aria-label={t("Search models", "モデルを検索")} title={t("Search models (Alt+P)", "モデルを検索 (Alt+P)")} disabled={sending || sessionModelLoading || sessionModelFailed || sessionModelSaving || sessionModelOverridden || !modelChoices.length} onClick={() => setModelPickerOpen(true)}><Search size={14} aria-hidden="true" />{t("Search models", "モデルを検索")}</button>
                   <select aria-label={t("Effort", "思考量")} value={effort} onChange={(event) => setEffort(event.target.value)}><option value="">{t("Auto effort", "自動")}</option><option value="low">{t("Low effort", "低")}</option><option value="medium">{t("Medium effort", "中")}</option><option value="high">{t("High effort", "高")}</option></select>
                 </ComposerModelMenu>
@@ -4345,6 +4358,7 @@ export default function App() {
             setConn(value);
             if (value.connected) setSettings(false);
           }}
+          onProvidersChanged={() => { void reloadModels(); }}
           onModelSelected={(model) => {
             setResolvedModel(model.id);
             setModelChoices((current) => current.some((item) => item.id === model.id) ? current : [...current, model]);
@@ -4419,6 +4433,7 @@ function SettingsDialog({
   onClose,
   onConnected,
   onModelSelected,
+  onProvidersChanged,
   onConnectionChanging,
   homeSettings,
 }: {
@@ -4442,6 +4457,7 @@ function SettingsDialog({
   onPreferences: (value: Partial<ReturnType<typeof loadPreferences>>) => void;
   onClose: () => void;
   onConnected: (value: Connection) => void;
+  onProvidersChanged: () => void;
   onModelSelected: (model: { id: string; name: string; group: string; free: boolean; vision: boolean }) => void;
   onConnectionChanging: () => boolean;
 }) {
@@ -4774,7 +4790,7 @@ function SettingsDialog({
         {initial.connected ? <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><Extensions /></Suspense> : connectHint(t("Connect to a server to manage MCP servers and Claude plugins.", "MCPサーバーとプラグインを管理するにはサーバーに接続してください。"))}
       </div>}
       {modelsVisited && <div hidden={selectedCategory !== "Models"}>
-        {initial.connected ? <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><ModelsOverview activeConversationModel={activeConversationModel} onModelSelected={onModelSelected} /></Suspense> : connectHint(t("Connect to a server to inspect model availability.", "モデルの利用状況を確認するにはサーバーに接続してください。"))}
+        {initial.connected ? <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><ModelsOverview activeConversationModel={activeConversationModel} onModelSelected={onModelSelected} onProvidersChanged={onProvidersChanged} /></Suspense> : connectHint(t("Connect to a server to inspect model availability.", "モデルの利用状況を確認するにはサーバーに接続してください。"))}
       </div>}
       {!homeSettings && selectedCategory === "Home and notifications" && (
         <div className="settings-section">

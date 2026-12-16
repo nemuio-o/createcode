@@ -6,13 +6,15 @@ import { DefaultModelPicker } from "./DefaultModelPicker";
 import type { ModelGroup } from "./DefaultModelPicker";
 import { ProviderList } from "./ProviderList";
 import { RuntimeSettingsEditor } from "./RuntimeSettingsEditor";
-import { CUSTOM_PROVIDER, configOverrideAction, configSourceLabel, isOverridden, parseModels, parseProviders, parseSettings, providerError, readProviderCheck, readSettings, safeProviderHost, sameEndpoint } from "./modelSettings";
-import type { ModelEntry, ProviderCheck, ProviderChoice, Settings } from "./modelSettings";
+import { CUSTOM_PROVIDER, configOverrideAction, configSourceLabel, isOverridden, parseModels, plainModelID, parseProviders, parseSettings, providerError, readProviderCheck, readSettings, safeProviderHost, sameEndpoint } from "./modelSettings";
+import type { CustomProviderInput, ModelEntry, ProviderCheck, ProviderChoice, Settings } from "./modelSettings";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function ModelsOverview({ onModelSelected, activeConversationModel }: {
+export function ModelsOverview({ onModelSelected, onProvidersChanged, activeConversationModel }: {
   onModelSelected?: (model: ModelEntry) => void;
+  /** The set of connected providers or their models changed, so model lists elsewhere are out of date. */
+  onProvidersChanged?: () => void;
   activeConversationModel?: { model: string; source: string };
 }) {
   const { t, language } = useI18n();
@@ -27,7 +29,6 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
   const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
   const [reloadRequired, setReloadRequired] = useState(false);
   const changeRef = useRef<HTMLButtonElement>(null);
-  const advancedRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,23 +61,27 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
   const endpointFixed = isOverridden(settings?.configSources?.baseURL);
   const canChoose = !!settings?.canEditUserConfig && !!settings.etag && !reloadRequired;
 
-  const modelFor = (id: string, group: string): ModelEntry => models.find((item) => item.id === id) ?? { id, name: id, group, free: false, vision: false };
+  const modelFor = (id: string, provider: string, group: string): ModelEntry => {
+    const known = models.find((item) => plainModelID(item.id) === id && (!item.provider || item.provider === provider));
+    const result = checks[provider];
+    const listed = result?.state === "ok" ? result.models.find((item) => item.id === id) : undefined;
+    return { id, name: known?.name ?? listed?.name ?? id, group, free: known?.free ?? listed?.free ?? false, vision: known?.vision ?? listed?.vision ?? false, contextWindow: listed?.contextWindow ?? known?.contextWindow };
+  };
+  const isConnected = (item: ProviderChoice) => item.connected ?? (item.keyConfigured || (item.id === inUse && !!settings?.apiKeySet));
 
   /** Models a provider offers: its own list once loaded, otherwise the ones CreateCode knows. */
   function modelsOf(id: string, name: string): ModelEntry[] {
     const result = checks[id];
-    const direct = providers.filter((item) => item.id !== "commandcode").map((item) => item.model);
     const provider = providers.find((item) => item.id === id);
-    const ids = result?.state === "ok" ? [...new Set(result.ids)]
-      : id === "commandcode" ? models.map((model) => model.id).filter((model) => !direct.includes(model))
-        : provider?.model ? [provider.model] : [];
+    const known = models.filter((item) => item.provider === id).map((item) => plainModelID(item.id));
+    const ids = result?.state === "ok" ? [...new Set(result.ids)] : known.length ? known : provider?.model ? [provider.model] : [];
     if (id === inUse && settings?.model && !ids.includes(settings.model)) ids.unshift(settings.model);
-    return ids.map((model) => modelFor(model, name));
+    return ids.map((model) => modelFor(model, id, name));
   }
 
   const groups: ModelGroup[] = !settings ? [] : [
     ...(inUse === CUSTOM_PROVIDER && settings.baseURL ? [{ id: CUSTOM_PROVIDER, name: safeProviderHost(settings.baseURL) }] : []),
-    ...providers.filter((item) => item.keyConfigured || (item.id === inUse && settings.apiKeySet)),
+    ...providers.filter(isConnected),
   ].sort((a, b) => Number(b.id === inUse) - Number(a.id === inUse))
     .map(({ id, name }) => ({ id, name, blocked: !canChoose || modelFixed || (id !== inUse && endpointFixed), models: modelsOf(id, name) }));
 
@@ -89,6 +94,7 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
       result = { state: "failed", message: providerError(error, language) };
     }
     setChecks((current) => ({ ...current, [id]: result }));
+    if (result.state === "ok") onProvidersChanged?.();
     return result;
   }
 
@@ -98,6 +104,7 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
       setSettings(latest);
       setProviders(list);
       setReloadRequired(false);
+      onProvidersChanged?.();
       return latest;
     } catch {
       setReloadRequired(true);
@@ -149,29 +156,69 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
     return reload();
   }
 
+  /** The first provider that works also becomes the default, so one step is enough to start. */
+  async function startWith(provider: ProviderChoice, latest: Settings, hadProvider: boolean) {
+    const result = await check(provider.id);
+    if (hadProvider || modelFixed || endpointFixed || !latest.etag || result.state === "rejected") return;
+    if (!provider.model) {
+      setNotice({ text: t(`${provider.name} is saved. Choose a default model to start.`, `${provider.name} を保存しました。既定のモデルを選ぶと使えます。`), failed: false });
+      setChoosing(true);
+      return;
+    }
+    if (result.state === "ok" && !result.ids.includes(provider.model)) {
+      setNotice({ text: t(`${provider.name} is connected, but ${provider.modelName} is not offered to this account. Choose a default model.`, `${provider.name} に接続しましたが、このアカウントでは ${provider.modelName} を使えません。既定のモデルを選んでください。`), failed: false });
+      setChoosing(true);
+      return;
+    }
+    await makeDefault(provider.id, modelFor(provider.model, provider.id, provider.name), latest);
+  }
+
   async function saveKey(provider: ProviderChoice, apiKey: string): Promise<boolean> {
     let saved = false;
-    const hadKey = !!settings?.apiKeySet;
+    const hadProvider = usable;
     await run(async () => {
       const latest = await changeKey(provider, "PUT", { apiKey });
       if (!latest) return;
       saved = true;
-      const result = await check(provider.id);
-      // The first working key also becomes the default, so one step is enough to start.
-      if (hadKey || modelFixed || endpointFixed || !latest.etag || result.state === "rejected") return;
-      if (!provider.model) {
-        setNotice({ text: t(`${provider.name} is saved. Choose a default model to start.`, `${provider.name} を保存しました。既定のモデルを選ぶと使えます。`), failed: false });
-        setChoosing(true);
-        return;
-      }
-      if (result.state === "ok" && !result.ids.includes(provider.model)) {
-        setNotice({ text: t(`${provider.name} is connected, but ${provider.modelName} is not offered to this account. Choose a default model.`, `${provider.name} に接続しましたが、このアカウントでは ${provider.modelName} を使えません。既定のモデルを選んでください。`), failed: false });
-        setChoosing(true);
-        return;
-      }
-      await makeDefault(provider.id, modelFor(provider.model, provider.name), latest);
+      await startWith(provider, latest, hadProvider);
     });
     return saved;
+  }
+
+  /** Adds a provider by address, or changes one that was added that way. Returns its id, or an error to show in the form. */
+  async function saveCustom(input: CustomProviderInput, id?: string): Promise<{ id: string } | { error: string }> {
+    let outcome: { id: string } | { error: string } = { error: "" };
+    const hadProvider = usable;
+    setNotice(undefined);
+    await run(async () => {
+      let saved: ProviderChoice;
+      try {
+        saved = await json<ProviderChoice>(id ? `/providers/${encodeURIComponent(id)}` : "/providers", id ? "PUT" : "POST", input);
+      } catch (error) {
+        if (!(error instanceof APIError) || error.reachable === false) await reload();
+        outcome = { error: errorText(error) };
+        return;
+      }
+      outcome = { id: saved.id };
+      setChecks(({ [saved.id]: _old, ...rest }) => rest);
+      const latest = await reload();
+      if (latest) await startWith(saved, latest, hadProvider);
+    });
+    return outcome;
+  }
+
+  async function removeCustom(provider: ProviderChoice): Promise<boolean> {
+    let removed = false;
+    setNotice(undefined);
+    await run(async () => {
+      try {
+        await request(`/providers/${encodeURIComponent(provider.id)}`, "DELETE");
+        removed = true;
+      } catch (error) { setNotice({ text: errorText(error), failed: true }); }
+      setChecks(({ [provider.id]: _old, ...rest }) => rest);
+      await reload();
+    });
+    return removed;
   }
 
   function switchTo(provider: ProviderChoice) {
@@ -180,11 +227,11 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
       setChoosing(true);
       if (!result || result.state === "failed") void check(provider.id);
     }
-    else if (settings) void run(() => makeDefault(provider.id, modelFor(provider.model, provider.name), settings));
+    else if (settings) void run(() => makeDefault(provider.id, modelFor(provider.model, provider.id, provider.name), settings));
   }
 
   const currentProvider = preset?.name ?? (settings?.baseURL ? safeProviderHost(settings.baseURL) : "");
-  const usable = !!settings?.apiKeySet || inUse === CUSTOM_PROVIDER;
+  const usable = !!settings && (settings.apiKeySet || inUse === CUSTOM_PROVIDER || settings.keyNeeded === false);
   const fixed = ([["model", settings?.configSources?.model], ["endpoint", settings?.configSources?.baseURL]] as const).filter(([, source]) => isOverridden(source));
   const conversationSources: Record<string, string> = {
     config: t("folder or user settings", "フォルダーまたはユーザー設定"),
@@ -206,7 +253,7 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
           <div className="pv-default-row">
             {usable ? <dl className="pv-default-facts">
               <div><dt>{t("Provider", "プロバイダー")}</dt><dd>{currentProvider || "—"}</dd></div>
-              <div><dt>{t("Model", "モデル")}</dt><dd>{settings.model ? modelFor(settings.model, "").name : t("Not set", "未設定")}</dd></div>
+              <div><dt>{t("Model", "モデル")}</dt><dd>{settings.model ? modelFor(settings.model, inUse, "").name : t("Not set", "未設定")}</dd></div>
             </dl> : <p className="pv-default-empty">{groups.length ? t("Choose a model from a connected provider.", "つないだプロバイダーのモデルを選んでください。") : t("Not set. Connect a provider first.", "未設定です。先にプロバイダーをつないでください。")}</p>}
             {(usable || groups.length > 0) && <button ref={changeRef} type="button" className="secondary" aria-expanded={choosing} aria-describedby="default-model-heading" onClick={() => (choosing ? closePicker() : setChoosing(true))}>{choosing ? t("Close", "閉じる") : usable ? t("Change", "変える") : t("Choose", "選ぶ")}</button>}
           </div>
@@ -226,14 +273,11 @@ export function ModelsOverview({ onModelSelected, activeConversationModel }: {
           removeKey: async (provider) => { let done = false; await run(async () => { done = !!(await changeKey(provider, "DELETE")); }); return done; },
           check: (id) => { if (checks[id]?.state !== "checking") void check(id); },
           use: switchTo,
-          otherEndpoint: () => {
-            if (!advancedRef.current) return;
-            advancedRef.current.open = true;
-            advancedRef.current.querySelector<HTMLInputElement>('input[type="url"]')?.focus();
-          },
+          saveCustom,
+          removeCustom,
         }} />
 
-        <details ref={advancedRef} className="pv-advanced settings-disclosure">
+        <details className="pv-advanced settings-disclosure">
           <summary><ChevronRight className="settings-fold-chevron" size={14} aria-hidden="true" />{t("Endpoint and limits", "接続先と上限")}</summary>
           <RuntimeSettingsEditor settings={settings} onSaved={setSettings} />
           <p className="pv-note">{t("Environment, project, and profile settings take precedence over these values. A response that starts below the token threshold may still exceed it. If a model fails, no other model is tried automatically.", "環境変数・プロジェクト・プロファイルの設定はこの値より優先されます。しきい値未満で始まった応答が、しきい値を超えることがあります。モデルが失敗しても、別のモデルを自動では試しません。")}</p>

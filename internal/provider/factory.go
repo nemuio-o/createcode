@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"strings"
+
+	"github.com/nemuio-o/createcode/internal/config"
 )
 
 type Completer interface {
@@ -19,13 +21,35 @@ func ForModelWithKeys(baseURL string, keys []string, model string) Completer {
 	if i := strings.LastIndex(name, "/"); i >= 0 {
 		name = name[i+1:]
 	}
-	switch {
-	case strings.HasPrefix(name, "claude"):
+	_, custom := config.CustomProviderForURL(baseURL)
+	protocol := config.ProtocolForBaseURL(baseURL)
+	switch protocol {
+	case "anthropic":
+		if custom {
+			return NewAnthropicWithKeys(baseURL, keys)
+		}
 		return NewAnthropicWithKeys(providerBaseURL(baseURL, "CREATECODE_ANTHROPIC_BASE_URL", defaultAnthropicBaseURL), keys)
-	case strings.HasPrefix(name, "gemini"):
+	case "gemini":
 		return NewGeminiWithKeys(providerBaseURL(baseURL, "CREATECODE_GEMINI_BASE_URL", defaultGeminiBaseURL), keys)
-	default:
+	case "openai":
+		if !custom {
+			if strings.HasPrefix(name, "claude") && strings.TrimSpace(os.Getenv("CREATECODE_ANTHROPIC_BASE_URL")) != "" {
+				return NewAnthropicWithKeys(providerBaseURL(baseURL, "CREATECODE_ANTHROPIC_BASE_URL", defaultAnthropicBaseURL), keys)
+			}
+			if strings.HasPrefix(name, "gemini") && strings.TrimSpace(os.Getenv("CREATECODE_GEMINI_BASE_URL")) != "" {
+				return NewGeminiWithKeys(providerBaseURL(baseURL, "CREATECODE_GEMINI_BASE_URL", defaultGeminiBaseURL), keys)
+			}
+		}
 		return NewWithKeys(baseURL, keys)
+	default:
+		switch {
+		case strings.HasPrefix(name, "claude"):
+			return NewAnthropicWithKeys(providerBaseURL(baseURL, "CREATECODE_ANTHROPIC_BASE_URL", defaultAnthropicBaseURL), keys)
+		case strings.HasPrefix(name, "gemini"):
+			return NewGeminiWithKeys(providerBaseURL(baseURL, "CREATECODE_GEMINI_BASE_URL", defaultGeminiBaseURL), keys)
+		default:
+			return NewWithKeys(baseURL, keys)
+		}
 	}
 }
 

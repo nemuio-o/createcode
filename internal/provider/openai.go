@@ -3,12 +3,16 @@ package provider
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -26,10 +30,14 @@ type Message struct {
 	Parts       []ContentPart `json:"-"`
 	Attachments []string      `json:"-"`
 
+	Reasoning string `json:"-"`
+
 	Meta       *MessageMeta `json:"-"`
 	ToolCalls  []ToolCall   `json:"tool_calls,omitempty"`
 	ToolCallID string       `json:"tool_call_id,omitempty"`
 	Name       string       `json:"name,omitempty"`
+
+	includeReasoningContent bool
 }
 
 type ToolCall struct {
@@ -101,6 +109,12 @@ type Client struct {
 	HTTP     *http.Client
 
 	ring keyRing
+
+	mu                   sync.Mutex
+	opencodeSession      string
+	dropReasoningEffort  bool
+	dropStreamOptions    bool
+	sendReasoningContent bool
 }
 
 func New(baseURL, apiKey string) *Client {
@@ -114,14 +128,98 @@ func NewWithKeys(baseURL string, keys []string) *Client {
 		apiKey = keys[0]
 	}
 	provider := providerNameForBaseURL(baseURL)
-	return &Client{
-		BaseURL:  strings.TrimRight(baseURL, "/"),
-		APIKey:   apiKey,
-		APIKeys:  keys,
-		Provider: provider,
-		HTTP:     &http.Client{Timeout: 120 * time.Second},
-		ring:     newKeyRing(provider, keys),
+	session := ""
+	if isOpenCodeHost(baseURL) {
+		var buf [16]byte
+		if _, err := rand.Read(buf[:]); err == nil {
+			session = hex.EncodeToString(buf[:])
+		} else {
+			session = fmt.Sprintf("%x", time.Now().UnixNano())
+		}
 	}
+	return &Client{
+		BaseURL:         strings.TrimRight(baseURL, "/"),
+		APIKey:          apiKey,
+		APIKeys:         keys,
+		Provider:        provider,
+		HTTP:            &http.Client{Timeout: 120 * time.Second},
+		ring:            newKeyRing(provider, keys),
+		opencodeSession: session,
+	}
+}
+
+func isOpenCodeHost(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "opencode.ai" || strings.HasSuffix(host, ".opencode.ai")
+}
+
+func (c *Client) setCompatibilityHeaders(req *http.Request) {
+	if c.opencodeSession != "" {
+		req.Header.Set("x-opencode-session", c.opencodeSession)
+	}
+}
+
+func (c *Client) adaptationState() (dropReasoningEffort, dropStreamOptions, sendReasoningContent bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.dropReasoningEffort, c.dropStreamOptions, c.sendReasoningContent
+}
+
+func (c *Client) applyErrorAdaptation(body string) bool {
+	lower := strings.ToLower(body)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	changed := false
+	if !c.dropReasoningEffort && (strings.Contains(lower, "reasoning_effort") || strings.Contains(lower, "reasoning effort")) {
+		c.dropReasoningEffort = true
+		changed = true
+	}
+	if !c.dropStreamOptions && strings.Contains(lower, "stream_options") {
+		c.dropStreamOptions = true
+		changed = true
+	}
+	if !c.sendReasoningContent && strings.Contains(lower, "reasoning_content") {
+		c.sendReasoningContent = true
+		changed = true
+	}
+	return changed
+}
+
+func (c *Client) buildPayload(model string, messages []Message, tools []Tool, opts ChatOptions, stream bool) ([]byte, error) {
+	dropReasoningEffort, dropStreamOptions, sendReasoningContent := c.adaptationState()
+	outgoing := messages
+	if sendReasoningContent {
+		outgoing = make([]Message, len(messages))
+		copy(outgoing, messages)
+		for i := range outgoing {
+			if outgoing[i].Role == RoleAssistant {
+				outgoing[i].includeReasoningContent = true
+			}
+		}
+	}
+	body := ChatRequest{Model: model, Messages: outgoing, Tools: tools}
+	if !dropReasoningEffort {
+		body.ReasoningEffort = opts.Effort
+	}
+	if stream {
+		body.Stream = true
+		if !dropStreamOptions {
+			body.StreamOptions = &StreamOptions{IncludeUsage: opts.IncludeUsage}
+		}
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("marshal request: %w", err)
+	}
+	return payload, nil
+}
+
+func adaptStatus(code int) bool {
+	return code == http.StatusBadRequest || code == http.StatusUnprocessableEntity
 }
 
 func splitKeys(raw string) []string {
@@ -203,51 +301,58 @@ func (c *Client) ChatWithOptions(ctx context.Context, model string, messages []M
 	if err := validateOutgoingParts(model, messages); err != nil {
 		return nil, err
 	}
-	payload, err := json.Marshal(ChatRequest{Model: model, Messages: messages, Tools: tools, ReasoningEffort: opts.Effort})
-	if err != nil {
-		return nil, fmt.Errorf("marshal request: %w", err)
-	}
 	attempts := c.ring.count()
 	if attempts < 1 {
 		attempts = 1
 	}
 	var lastErr error
+keyAttempts:
 	for attempt := 0; attempt < attempts; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(payload))
-		if err != nil {
-			return nil, fmt.Errorf("build request: %w", err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		if key := c.currentKey(); key != "" {
-			req.Header.Set("Authorization", "Bearer "+key)
-		}
-
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("request failed: %w", err)
-		}
-
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-		resp.Body.Close()
-		if readErr != nil {
-			return nil, fmt.Errorf("read response: %w", readErr)
-		}
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			lastErr = statusError(resp.StatusCode, string(body))
-			if retryableKeyStatus(resp.StatusCode) && attempt+1 < attempts && c.rotateKey(resp.StatusCode) {
-				continue
+		for {
+			payload, err := c.buildPayload(model, messages, tools, opts, false)
+			if err != nil {
+				return nil, err
 			}
-			return nil, keyError(lastErr, attempt+1)
-		}
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(payload))
+			if err != nil {
+				return nil, fmt.Errorf("build request: %w", err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			c.setCompatibilityHeaders(req)
+			if key := c.currentKey(); key != "" {
+				req.Header.Set("Authorization", "Bearer "+key)
+			}
 
-		var out ChatResponse
-		if err := json.Unmarshal(body, &out); err != nil {
-			return nil, fmt.Errorf("decode response: %w", err)
+			resp, err := c.HTTP.Do(req)
+			if err != nil {
+				return nil, fmt.Errorf("request failed: %w", err)
+			}
+
+			body, readErr := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+			resp.Body.Close()
+			if readErr != nil {
+				return nil, fmt.Errorf("read response: %w", readErr)
+			}
+			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+				if adaptStatus(resp.StatusCode) && c.applyErrorAdaptation(string(body)) {
+					continue
+				}
+				lastErr = statusError(resp.StatusCode, string(body))
+				if retryableKeyStatus(resp.StatusCode) && attempt+1 < attempts && c.rotateKey(resp.StatusCode) {
+					continue keyAttempts
+				}
+				return nil, keyError(lastErr, attempt+1)
+			}
+
+			var out ChatResponse
+			if err := json.Unmarshal(body, &out); err != nil {
+				return nil, fmt.Errorf("decode response: %w", err)
+			}
+			if len(out.Choices) == 0 {
+				return nil, fmt.Errorf("provider returned no choices")
+			}
+			return &out, nil
 		}
-		if len(out.Choices) == 0 {
-			return nil, fmt.Errorf("provider returned no choices")
-		}
-		return &out, nil
 	}
 	return nil, keyError(lastErr, attempts)
 }

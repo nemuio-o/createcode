@@ -9,10 +9,10 @@ const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http:
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
 type Call = { method: string; path: string; body?: string; headers?: Record<string, string> };
-type Box = Partial<{ runtime: string; runtimeReady: boolean; managed: boolean; running: boolean; state: string; step: string; error: string }>;
+type Box = Partial<{ method: string; canSetUp: boolean; runtime: string; runtimeReady: boolean; managed: boolean; running: boolean; state: string; step: string; error: string }>;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
-const status = (provider: string, box: Box = {}) => ({ provider, problem: "", searxng: { runtime: "docker", runtimeReady: true, managed: false, running: false, state: "idle", ...box } });
+const status = (provider: string, box: Box = {}) => ({ provider, problem: "", searxng: { method: "container", canSetUp: true, runtime: "docker", runtimeReady: true, managed: false, running: false, state: "idle", ...box } });
 
 async function open(options: { setup: (call: Call) => unknown; searxngURL?: string; sources?: Record<string, string> }) {
   const calls: Call[] = [];
@@ -66,13 +66,20 @@ test("one press agrees and starts; nothing starts before it", async () => {
   } finally { view.close(); }
 });
 
-test("without Docker it says so instead of offering a button that cannot work", async () => {
-  const view = await open({ setup: () => status("", { runtime: "", runtimeReady: false }) });
+test("without Docker it runs SearXNG itself, and says what it downloads", async () => {
+  const view = await open({ setup: () => status("", { method: "native", runtime: "", runtimeReady: false }) });
   try {
-    assert.match(view.text(), /Docker, which was not found/);
+    assert.match(view.text(), /the Python it needs \(about 170 MB\)/);
+    assert.doesNotMatch(view.text(), /Docker|container/);
+    view.button("Agree and turn on");
+  } finally { view.close(); }
+});
+
+test("where it cannot run, no button is offered that cannot work", async () => {
+  const view = await open({ setup: () => status("", { method: "", canSetUp: false, runtime: "", runtimeReady: false }) });
+  try {
+    assert.match(view.text(), /cannot be set up automatically/);
     assert.equal([...view.container.querySelectorAll("button")].some((item) => item.textContent === "Agree and turn on"), false);
-    await view.click("Check again");
-    assert.equal(view.sent("GET", "/search/setup").length, 2);
   } finally { view.close(); }
 });
 

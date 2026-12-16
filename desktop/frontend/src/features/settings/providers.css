@@ -23,7 +23,14 @@
 .pv-section-head .secondary { display: inline-flex; align-items: center; gap: var(--cc-gap-inline-tight); }
 .pv-catalog { display: grid; gap: var(--cc-gap-stack); margin-bottom: var(--cc-gap-stack); padding: var(--cc-pad-card); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); background: var(--cc-surface); }
 .pv-catalog ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--cc-space-8); margin: 0; padding: 0; list-style: none; }
-.pv-catalog li:last-child { grid-column: 1 / -1; }
+.pv-catalog-head { display: flex; align-items: center; gap: var(--cc-gap-inline); }
+.pv-catalog-head > input { flex: 1; min-width: 0; }
+.pv-catalog-list { display: grid; gap: var(--cc-gap-stack); }
+.settings-dialog .pv-catalog h5 { margin: 0; padding-inline: var(--cc-space-8); color: var(--cc-muted); font-size: var(--cc-type-md); font-weight: var(--cc-weight-strong); line-height: var(--cc-row-h); }
+.pv-catalog .pv-other { display: inline-flex; align-items: center; flex: 0 0 auto; gap: var(--cc-gap-inline-tight); }
+.settings-dialog .pv-format { display: flex; flex-wrap: wrap; gap: var(--cc-space-4) var(--cc-gap-field); margin: 0; padding: 0; border: 0; }
+.pv-format legend { float: left; width: 100%; padding: 0; font-size: var(--cc-type-md); font-weight: var(--cc-weight-strong); }
+.settings-dialog .settings-content .pv-format label { display: inline-flex; flex-direction: row; align-items: center; gap: var(--cc-gap-inline); min-height: var(--cc-row-h); margin: 0; font-size: var(--cc-type-md); font-weight: var(--cc-weight-regular); }
 .pv-catalog li > button { display: flex; align-items: center; justify-content: flex-start; width: 100%; min-height: var(--cc-control-h-lg); padding: 0 var(--cc-space-8); border: 0; border-radius: var(--cc-radius-md); color: var(--cc-text); background: none; font: inherit; font-size: var(--cc-type-base); text-align: start; cursor: pointer; }
 .pv-catalog li > button:hover { background: var(--cc-hover); }
 .pv-catalog li > button:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2px; }
@@ -114,6 +121,8 @@
 }
 :where(:root[data-narrow]) .models-overview .pv-default .secondary,
 :where(:root[data-narrow]) .pv-section-head .secondary,
+:where(:root[data-narrow]) .pv-catalog .primary,
+:where(:root[data-narrow]) .pv-catalog .secondary,
 :where(:root[data-narrow]) .pv-list .primary,
 :where(:root[data-narrow]) .pv-list .secondary,
 :where(:root[data-narrow]) .models-overview .text-button { min-height: var(--cc-control-h-lg); }

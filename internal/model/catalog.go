@@ -1,14 +1,18 @@
 package model
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/nemuio-o/createcode/internal/config"
 )
 
 type Status string
@@ -111,7 +115,7 @@ func All() []Model { return append([]Model(nil), catalog...) }
 
 func Resolve(nameOrID string) (Model, bool) {
 	want := strings.TrimSpace(nameOrID)
-	if want == "" {
+	if want == "" || strings.Contains(want, "::") {
 		return Model{}, false
 	}
 	for _, m := range catalog {
@@ -168,76 +172,197 @@ func Entries(live map[string]bool) []Entry {
 	return out
 }
 
+type Listed struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	ContextWindow int    `json:"contextWindow,omitempty"`
+	Vision        bool   `json:"vision"`
+	VisionKnown   bool   `json:"visionKnown"`
+	Free          bool   `json:"free"`
+}
+
+func FetchModels(ctx context.Context, baseURL, apiKey, modelID string) ([]Listed, error) {
+	protocol := config.ProtocolForBaseURL(baseURL)
+	if protocol == "" {
+		modelID = strings.ToLower(strings.TrimSpace(modelID))
+		switch {
+		case strings.HasPrefix(modelID, "claude"):
+			protocol = "anthropic"
+		case strings.HasPrefix(modelID, "gemini"):
+			protocol = "gemini"
+		default:
+			protocol = "openai"
+		}
+	}
+	switch protocol {
+	case "anthropic":
+		return fetchAnthropicModels(ctx, baseURL, apiKey)
+	case "gemini":
+		return fetchGeminiModels(ctx, baseURL, apiKey)
+	default:
+		return fetchOpenAIModels(ctx, baseURL, apiKey)
+	}
+}
+
 func FetchIDs(ctx context.Context, baseURL, apiKey string) ([]string, error) {
-	if strings.TrimSpace(baseURL) == "" {
+	models, err := FetchModels(ctx, baseURL, apiKey, "")
+	return listedIDs(models), err
+}
+
+func FetchIDsForModel(ctx context.Context, baseURL, apiKey, modelID string) ([]string, error) {
+	models, err := FetchModels(ctx, baseURL, apiKey, modelID)
+	return listedIDs(models), err
+}
+
+func listedIDs(models []Listed) []string {
+	ids := make([]string, 0, len(models))
+	for _, m := range models {
+		if m.ID != "" {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
+}
+
+func fetchOpenAIModels(ctx context.Context, baseURL, apiKey string) ([]Listed, error) {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if baseURL == "" {
 		return nil, fmt.Errorf("base URL is empty")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/models", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/models", nil)
 	if err != nil {
 		return nil, err
 	}
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	client := &http.Client{Timeout: 20 * time.Second}
-	resp, err := client.Do(req)
+	body, err := doModelList(req)
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	items, err := decodeModelListItems(body)
 	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("models endpoint returned %d", resp.StatusCode)
-	}
-	var parsed struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, fmt.Errorf("decode models: %w", err)
 	}
-	ids := make([]string, 0, len(parsed.Data))
-	for _, d := range parsed.Data {
-		if d.ID != "" {
-			ids = append(ids, d.ID)
+	out := make([]Listed, 0, len(items))
+	for _, item := range items {
+		if entry, ok := parseOpenAIListed(item); ok {
+			out = append(out, entry)
 		}
 	}
-	return ids, nil
+	return out, nil
 }
 
-func FetchIDsForModel(ctx context.Context, baseURL, apiKey, modelID string) ([]string, error) {
-	modelID = strings.ToLower(strings.TrimSpace(modelID))
-	switch {
-	case strings.HasPrefix(modelID, "claude"):
-		return fetchNativeIDs(ctx, baseURL, "/v1/models", apiKey, "anthropic")
-	case strings.HasPrefix(modelID, "gemini"):
-		return fetchNativeIDs(ctx, baseURL, "/v1beta/models", apiKey, "gemini")
-	default:
-		return FetchIDs(ctx, baseURL, apiKey)
-	}
-}
-
-func fetchNativeIDs(ctx context.Context, baseURL, path, apiKey, protocol string) ([]string, error) {
+func fetchAnthropicModels(ctx context.Context, baseURL, apiKey string) ([]Listed, error) {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" {
 		return nil, fmt.Errorf("base URL is empty")
 	}
-	endpoint := baseURL + path
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/v1/models", nil)
 	if err != nil {
 		return nil, err
 	}
-	switch protocol {
-	case "anthropic":
-		req.Header.Set("x-api-key", apiKey)
-		req.Header.Set("anthropic-version", "2023-06-01")
-	case "gemini":
-		req.Header.Set("x-goog-api-key", apiKey)
+	req.Header.Set("x-api-key", apiKey)
+	req.Header.Set("anthropic-version", "2023-06-01")
+	body, err := doModelList(req)
+	if err != nil {
+		return nil, err
 	}
+	var parsed struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil, fmt.Errorf("decode models: %w", err)
+	}
+	if len(parsed.Data) == 0 || string(parsed.Data) == "null" {
+		return []Listed{}, nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(parsed.Data, &items); err != nil {
+		return nil, fmt.Errorf("decode models: %w", err)
+	}
+	out := make([]Listed, 0, len(items))
+	for _, item := range items {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(item, &fields) != nil {
+			continue
+		}
+		id := rawString(fields["id"])
+		if id == "" {
+			continue
+		}
+		name := rawString(fields["display_name"])
+		if name == "" {
+			name = id
+		}
+		out = append(out, Listed{
+			ID:            id,
+			Name:          name,
+			ContextWindow: rawInt(fields["max_input_tokens"]),
+			Vision:        true,
+			VisionKnown:   true,
+		})
+	}
+	return out, nil
+}
+
+func fetchGeminiModels(ctx context.Context, baseURL, apiKey string) ([]Listed, error) {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if baseURL == "" {
+		return nil, fmt.Errorf("base URL is empty")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/v1beta/models", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("x-goog-api-key", apiKey)
+	body, err := doModelList(req)
+	if err != nil {
+		return nil, err
+	}
+	var parsed struct {
+		Models json.RawMessage `json:"models"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil, fmt.Errorf("decode models: %w", err)
+	}
+	if len(parsed.Models) == 0 || string(parsed.Models) == "null" {
+		return []Listed{}, nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(parsed.Models, &items); err != nil {
+		return nil, fmt.Errorf("decode models: %w", err)
+	}
+	out := make([]Listed, 0, len(items))
+	for _, item := range items {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(item, &fields) != nil {
+			continue
+		}
+		id := strings.TrimPrefix(rawString(fields["name"]), "models/")
+		if id == "" {
+			continue
+		}
+		methods, _ := rawStringSlice(fields["supportedGenerationMethods"])
+		if !contains(methods, "generateContent") {
+			continue
+		}
+		name := rawString(fields["displayName"])
+		if name == "" {
+			name = id
+		}
+		out = append(out, Listed{
+			ID:            id,
+			Name:          name,
+			ContextWindow: rawInt(fields["inputTokenLimit"]),
+			Vision:        true,
+			VisionKnown:   true,
+		})
+	}
+	return out, nil
+}
+
+func doModelList(req *http.Request) ([]byte, error) {
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -251,47 +376,259 @@ func fetchNativeIDs(ctx context.Context, baseURL, path, apiKey, protocol string)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("models endpoint returned %d", resp.StatusCode)
 	}
-	switch protocol {
-	case "anthropic":
-		var parsed struct {
-			Data []struct {
-				ID string `json:"id"`
-			} `json:"data"`
+	return body, nil
+}
+
+func decodeModelListItems(body []byte) ([]json.RawMessage, error) {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		var items []json.RawMessage
+		if err := json.Unmarshal(trimmed, &items); err != nil {
+			return nil, err
 		}
-		if err := json.Unmarshal(body, &parsed); err != nil {
-			return nil, fmt.Errorf("decode models: %w", err)
-		}
-		ids := make([]string, 0, len(parsed.Data))
-		for _, item := range parsed.Data {
-			if item.ID != "" {
-				ids = append(ids, item.ID)
-			}
-		}
-		return ids, nil
-	case "gemini":
-		var parsed struct {
-			Models []struct {
-				Name                       string   `json:"name"`
-				SupportedGenerationMethods []string `json:"supportedGenerationMethods"`
-			} `json:"models"`
-		}
-		if err := json.Unmarshal(body, &parsed); err != nil {
-			return nil, fmt.Errorf("decode models: %w", err)
-		}
-		ids := make([]string, 0, len(parsed.Models))
-		for _, item := range parsed.Models {
-			if !contains(item.SupportedGenerationMethods, "generateContent") {
-				continue
-			}
-			id := strings.TrimPrefix(item.Name, "models/")
-			if id != "" {
-				ids = append(ids, id)
-			}
-		}
-		return ids, nil
-	default:
-		return nil, fmt.Errorf("unsupported model-list protocol %q", protocol)
+		return items, nil
 	}
+	var parsed struct {
+		Data   json.RawMessage `json:"data"`
+		Models json.RawMessage `json:"models"`
+	}
+	if err := json.Unmarshal(trimmed, &parsed); err != nil {
+		return nil, err
+	}
+	raw := parsed.Data
+	if len(raw) == 0 || string(raw) == "null" {
+		raw = parsed.Models
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		return []json.RawMessage{}, nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+var nonChatModelTypes = map[string]bool{
+	"image": true, "video": true, "embedding": true, "rerank": true,
+	"audio": true, "speech": true, "transcription": true, "moderation": true,
+}
+
+func parseOpenAIListed(raw json.RawMessage) (Listed, bool) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return Listed{}, false
+	}
+	id := rawString(fields["id"])
+	if id == "" {
+		return Listed{}, false
+	}
+	if typ := strings.ToLower(strings.TrimSpace(rawString(fields["type"]))); nonChatModelTypes[typ] {
+		return Listed{}, false
+	}
+	name := rawString(fields["name"])
+	if name == "" {
+		name = id
+	}
+	contextWindow := firstPositive(
+		rawInt(fields["context_length"]),
+		rawInt(fields["context_window"]),
+		rawInt(fields["max_context_length"]),
+		rawInt(fields["max_model_len"]),
+		metadataContextWindow(fields["metadata"]),
+	)
+	vision, visionKnown := entryVision(fields)
+	return Listed{
+		ID:            id,
+		Name:          name,
+		ContextWindow: contextWindow,
+		Vision:        vision,
+		VisionKnown:   visionKnown,
+		Free:          entryFree(id, fields),
+	}, true
+}
+
+func firstPositive(values ...int) int {
+	for _, value := range values {
+		if value > 0 {
+			return value
+		}
+	}
+	return 0
+}
+
+func metadataContextWindow(raw json.RawMessage) int {
+	var metadata map[string]json.RawMessage
+	if len(raw) == 0 || json.Unmarshal(raw, &metadata) != nil {
+		return 0
+	}
+	return rawInt(metadata["context_length"])
+}
+
+func entryVision(fields map[string]json.RawMessage) (bool, bool) {
+	vision, known := false, false
+	if architecture := rawObject(fields["architecture"]); architecture != nil {
+		if modalities, ok := rawStringSlice(architecture["input_modalities"]); ok {
+			known = true
+			if containsVisionWord(modalities) {
+				vision = true
+			}
+		}
+	}
+	if modalities := rawObject(fields["modalities"]); modalities != nil {
+		if input, ok := rawStringSlice(modalities["input"]); ok {
+			known = true
+			if containsVisionWord(input) {
+				vision = true
+			}
+		}
+	}
+	if capabilities := rawObject(fields["capabilities"]); capabilities != nil {
+		if flag, ok := rawBool(capabilities["vision"]); ok {
+			known = true
+			if flag {
+				vision = true
+			}
+		}
+	}
+	for _, tags := range [][]string{
+		mustStringSlice(fields["tags"]),
+		mustStringSlice(rawObjectField(fields["metadata"], "tags")),
+	} {
+		for _, tag := range tags {
+			lower := strings.ToLower(strings.TrimSpace(tag))
+			if strings.Contains(lower, "vision") || strings.Contains(lower, "vlm") {
+				vision = true
+				known = true
+			}
+		}
+	}
+	return vision, known
+}
+
+func entryFree(id string, fields map[string]json.RawMessage) bool {
+	if strings.HasSuffix(strings.ToLower(id), ":free") {
+		return true
+	}
+	pricing := rawObject(fields["pricing"])
+	if pricing == nil {
+		return false
+	}
+	prompt := rawScalarString(pricing["prompt"])
+	completion := rawScalarString(pricing["completion"])
+	return prompt != "" && completion != "" && prompt == "0" && completion == "0"
+}
+
+func rawString(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '"' {
+		return ""
+	}
+	var out string
+	if json.Unmarshal(raw, &out) != nil {
+		return ""
+	}
+	return out
+}
+
+func rawScalarString(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	if raw[0] == '"' {
+		return strings.TrimSpace(rawString(raw))
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+func rawInt(raw json.RawMessage) int {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || string(raw) == "null" {
+		return 0
+	}
+	if raw[0] == '"' {
+		value := strings.TrimSpace(rawString(raw))
+		if n, err := strconv.Atoi(value); err == nil {
+			return n
+		}
+		if f, err := strconv.ParseFloat(value, 64); err == nil {
+			return int(f)
+		}
+		return 0
+	}
+	if n, err := strconv.Atoi(string(raw)); err == nil {
+		return n
+	}
+	if f, err := strconv.ParseFloat(string(raw), 64); err == nil {
+		return int(f)
+	}
+	return 0
+}
+
+func rawBool(raw json.RawMessage) (bool, bool) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return false, false
+	}
+	var value bool
+	if json.Unmarshal(raw, &value) == nil {
+		return value, true
+	}
+	return false, false
+}
+
+func rawObject(raw json.RawMessage) map[string]json.RawMessage {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '{' {
+		return nil
+	}
+	var out map[string]json.RawMessage
+	if json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	return out
+}
+
+func rawObjectField(raw json.RawMessage, key string) json.RawMessage {
+	obj := rawObject(raw)
+	if obj == nil {
+		return nil
+	}
+	return obj[key]
+}
+
+func rawStringSlice(raw json.RawMessage) ([]string, bool) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '[' {
+		return nil, false
+	}
+	var values []json.RawMessage
+	if json.Unmarshal(raw, &values) != nil {
+		return nil, false
+	}
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if s := rawString(value); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out, true
+}
+
+func mustStringSlice(raw json.RawMessage) []string {
+	values, _ := rawStringSlice(raw)
+	return values
+}
+
+func containsVisionWord(values []string) bool {
+	for _, value := range values {
+		lower := strings.ToLower(strings.TrimSpace(value))
+		if strings.Contains(lower, "image") || strings.Contains(lower, "vision") || strings.Contains(lower, "vlm") {
+			return true
+		}
+	}
+	return false
 }
 
 func contains(values []string, want string) bool {

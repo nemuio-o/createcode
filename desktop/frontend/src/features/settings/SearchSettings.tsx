@@ -96,7 +96,7 @@ export function SearchSettings() {
       <div className="search-head">
         <p className="search-state">{service}{usesSearxng && <small>{override
           ? t("Set by the SEARXNG_URL environment variable", "環境変数 SEARXNG_URL で指定")
-          : box.managed ? t("Runs in a container on this server", "このサーバーのコンテナで動作") : savedURL}</small>}</p>
+          : box.managed ? (box.method === "native" ? t("Runs on this server", "このサーバーで動作") : t("Runs in a container on this server", "このサーバーのコンテナで動作")) : savedURL}</small>}</p>
         <span className="pv-state" data-tone={stopped ? "warn" : undefined}>{stopped ? t("Stopped", "停止中") : t("In use", "使用中")}</span>
       </div>
       {!usesSearxng && <p className="pv-note">{t("Chosen in the server's environment or tools configuration.", "サーバーの環境変数かツール設定で選ばれています。")}</p>}
@@ -106,7 +106,7 @@ export function SearchSettings() {
       </div>}
       {box.state === "failed" && <p className="pv-result" role="alert">{t("Setup did not finish.", "準備が完了しませんでした。")} {box.error}</p>}
       {removing && <div className="pv-confirm" role="group" aria-label={t("Stop using SearXNG", "SearXNG を使うのをやめる")}>
-        <p>{t("Web search stops working and the SearXNG container is deleted. You can set it up again at any time.", "ウェブ検索が使えなくなり、SearXNG のコンテナを削除します。あとからもう一度準備できます。")}</p>
+        <p>{t("Web search stops working and SearXNG is deleted from this server. You can set it up again at any time.", "ウェブ検索が使えなくなり、SearXNG をこのサーバーから削除します。あとからもう一度準備できます。")}</p>
         <div className="pv-actions">
           <button type="button" className="danger" disabled={busy} onClick={() => void change("DELETE")}>{t("Delete", "削除する")}</button>
           <button ref={(node) => node?.focus()} type="button" className="secondary" disabled={busy} onClick={() => setRemoving(false)}>{t("Cancel", "キャンセル")}</button>
@@ -118,21 +118,15 @@ export function SearchSettings() {
       <p className="search-state">{t("Web search is off", "ウェブ検索はまだ使えません")}</p>
       {box.state === "failed" && <p className="pv-result" role="alert">{t("Setup did not finish.", "準備が完了しませんでした。")} {box.error}</p>}
       <p className="pv-note">{t("The default is SearXNG, a free search program that needs no API key.", "標準では、APIキーのいらない無料の検索ソフト SearXNG を使います。")}</p>
-      {box.runtimeReady ? <>
+      {box.canSetUp ? <>
         <ul className="pv-note search-consent">
-          <li>{t("Downloads SearXNG and runs it in a container on this server. Other computers cannot reach it.", "SearXNG をダウンロードし、このサーバーのコンテナで動かします。ほかのPCからは使えません。")}</li>
+          <li>{box.method === "native"
+            ? t("Downloads SearXNG and the Python it needs (about 170 MB) into CreateCode's own folder on this server, and runs it only while CreateCode's server runs. Other computers cannot reach it.", "SearXNG と、動かすのに必要な Python（合わせて約170MB）を、このサーバーの CreateCode 専用フォルダーに入れます。CreateCode のサーバーが動いている間だけ動き、ほかのPCからは使えません。")
+            : t("Downloads SearXNG and runs it in a container on this server. Other computers cannot reach it.", "SearXNG をダウンロードし、このサーバーのコンテナで動かします。ほかのPCからは使えません。")}</li>
           <li>{t("Search terms go from SearXNG to outside search sites.", "検索する言葉は、SearXNG から外部の検索サイトへ送られます。")}</li>
         </ul>
         <div className="pv-actions">{consent(box.state === "failed" ? t("Try again", "もう一度試す") : t("Agree and turn on", "同意して使い始める"))}</div>
-      </> : <>
-        <p className="pv-result" role="status">{box.runtime
-          ? t("Docker is installed but not running. Start it, then check again.", "Docker が起動していません。起動してから、もう一度確認してください。")
-          : t("It runs in Docker, which was not found on this server.", "動かすには Docker が必要ですが、このサーバーに見つかりません。")}</p>
-        <div className="pv-actions">
-          <button type="button" className="secondary" disabled={busy} onClick={() => void change("GET")}>{busy ? t("Checking…", "確認中…") : t("Check again", "もう一度確認")}</button>
-          {!box.runtime && <a href="https://docs.docker.com/get-started/get-docker/" target="_blank" rel="noreferrer">{t("Get Docker", "Docker を入手")}</a>}
-        </div>
-      </>}
+      </> : <p className="pv-result" role="status">{t("It cannot be set up automatically on this kind of system. Use your own SearXNG server below.", "この種類のサーバーでは自動で準備できません。下の「自分の SearXNG サーバーを使う」で指定してください。")}</p>}
     </>;
   }
 

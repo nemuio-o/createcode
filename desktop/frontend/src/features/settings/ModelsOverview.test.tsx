@@ -14,9 +14,9 @@ type Reply = { status?: number; body: unknown } | undefined;
 const COMMANDCODE = "https://api.commandcode.ai/provider/v1";
 const DEEPSEEK = "https://api.deepseek.com";
 const catalog = [
-  { id: "deepseek/deepseek-v4.1-flash", name: "V4.1 Flash", group: "deepseek", free: false, vision: false },
-  { id: "poolside/laguna-s-2.1-free", name: "Laguna S 2.1", group: "free", free: true, vision: false },
-  { id: "deepseek-flash", name: "DeepSeek V4.1 Flash", group: "deepseek", free: false, vision: true },
+  { id: "deepseek/deepseek-v4.1-flash", name: "V4.1 Flash", group: "deepseek", free: false, vision: false, provider: "commandcode", providerName: "CreateCode" },
+  { id: "poolside/laguna-s-2.1-free", name: "Laguna S 2.1", group: "free", free: true, vision: false, provider: "commandcode", providerName: "CreateCode" },
+  { id: "deepseek::deepseek-flash", name: "DeepSeek V4.1 Flash", group: "DeepSeek", free: false, vision: true, provider: "deepseek", providerName: "DeepSeek" },
 ];
 
 /** A small stand-in for the server: keys, settings with an ETag, and one scripted override. */
@@ -25,7 +25,7 @@ function fakeServer(options: { keys?: string[]; settings?: Record<string, unknow
   const keys = new Set(options.keys ?? []);
   let version = 1;
   let settings: Record<string, unknown> & { baseURL: string; model: string } = { baseURL: COMMANDCODE, model: "deepseek/deepseek-v4.1-flash", profile: "", userConfig: {}, canEditUserConfig: true, configSources: {}, ...options.settings };
-  const presets = [
+  const presets: Array<Record<string, unknown> & { id: string; baseURL: string }> = [
     { id: "commandcode", name: "CreateCode", baseURL: COMMANDCODE, model: "deepseek/deepseek-v4.1-flash", modelName: "V4.1 Flash", keyURL: "https://commandcode.ai/studio/" },
     { id: "deepseek", name: "DeepSeek", baseURL: DEEPSEEK, model: "deepseek-flash", modelName: "DeepSeek V4.1 Flash", keyURL: "https://platform.deepseek.com/api_keys" },
     { id: "groq", name: "Groq", baseURL: "https://api.groq.com/openai/v1", model: "", modelName: "", keyURL: "https://console.groq.com/keys" },
@@ -35,7 +35,17 @@ function fakeServer(options: { keys?: string[]; settings?: Record<string, unknow
     if (scripted) return scripted;
     const path = call.path.replace("/api/v1", "");
     if (path === "/models") return { body: { items: catalog } };
-    if (path === "/providers") return { body: { items: presets.map((item) => ({ ...item, keyConfigured: keys.has(item.id) })) } };
+    if (path === "/providers" && call.method === "GET") return { body: { items: presets.map((item) => ({ ...item, keyConfigured: keys.has(item.id) })) } };
+    if (path.startsWith("/providers") && path.split("/").length <= 3 && call.method !== "GET") {
+      const id = path.split("/")[2] || "my-server";
+      const at = presets.findIndex((item) => item.id === id);
+      if (call.method === "DELETE") { presets.splice(at, 1); return { body: {} }; }
+      const { apiKey, ...rest } = JSON.parse(call.body || "{}");
+      if (apiKey) keys.add(id);
+      const item = { id, model: "", modelName: "", custom: true, connected: true, ...rest };
+      if (at < 0) presets.push(item); else presets[at] = item;
+      return { status: at < 0 ? 201 : 200, body: { ...item, keyConfigured: keys.has(id) } };
+    }
     if (path === "/settings") {
       if (call.method === "PUT") {
         version += 1;
@@ -351,10 +361,9 @@ test("only connected providers are listed; the rest are found by name", async ()
     await view.click("Add provider");
     assert.equal(document.activeElement?.getAttribute("aria-label"), "Find a provider");
     await view.type("Find a provider", "gro");
-    assert.deepEqual([...view.container.querySelectorAll("[data-add]")].map((item) => item.getAttribute("data-add")), ["groq", "other"]);
-    await view.click("Another address (OpenAI-compatible)");
-    assert.equal(view.container.querySelector<HTMLDetailsElement>(".pv-advanced")!.open, true);
-    assert.equal(document.activeElement?.getAttribute("aria-label"), "Provider endpoint");
+    assert.deepEqual([...view.container.querySelectorAll("[data-add]")].map((item) => item.getAttribute("data-add")), ["other", "groq"]);
+    await view.click("Add by address");
+    assert.equal(view.container.querySelector<HTMLInputElement>('input[aria-label="Provider name"]')!.value, "gro", "what was searched for is kept");
   } finally { view.close(); }
 });
 
@@ -392,5 +401,71 @@ test("a provider that does not answer is not called a rejected key", async () =>
     await view.toggle("commandcode");
     await view.click("Check");
     assert.match(view.row("commandcode").textContent || "", /Check failed.*did not answer/);
+  } finally { view.close(); }
+});
+
+test("a server on the user's own machine is added without a key and can start right away", async () => {
+  const server = fakeServer({ ids: ["qwen3-coder:30b"] });
+  let changed = 0;
+  const view = await open(server, { onProvidersChanged: () => { changed += 1; } });
+  try {
+    await view.add("Ollama");
+    assert.equal(view.container.querySelector<HTMLInputElement>('input[aria-label="Provider address"]')!.value, "http://localhost:11434/v1");
+    await view.submit();
+    assert.deepEqual(JSON.parse(server.sent("POST", "/providers")[0].body || "{}"), { name: "Ollama", baseURL: "http://localhost:11434/v1", protocol: "openai" });
+    assert.match(view.row("my-server").textContent || "", /Ollama.*localhost:11434.*Connected/);
+    assert.ok(changed > 0, "model lists elsewhere are told");
+    await act(async () => { view.container.querySelector<HTMLButtonElement>(".pv-models li button")!.click(); await settle(); });
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/settings")[0].body || "{}"), { baseURL: "http://localhost:11434/v1", model: "qwen3-coder:30b" });
+  } finally { view.close(); }
+});
+
+test("a refused address keeps the form and what was typed", async () => {
+  const server = fakeServer({ keys: ["commandcode"], override: (call) => (call.method === "POST" && call.path.endsWith("/providers") ? { status: 409, body: { title: "already listed", detail: "This address is already listed as Groq." } } : undefined) });
+  const view = await open(server);
+  try {
+    await view.click("Add provider");
+    await view.click("Add by address");
+    await view.type("Provider name", "Mine");
+    await view.type("Provider address", "https://api.groq.com/openai/v1");
+    await view.type("Provider API key", "sample-key-value");
+    await view.submit();
+    assert.match(view.container.querySelector('.pv-catalog [role="alert"]')?.textContent || "", /already listed as Groq/);
+    assert.equal(view.container.querySelector<HTMLInputElement>('input[aria-label="Provider name"]')!.value, "Mine");
+  } finally { view.close(); }
+});
+
+test("an added provider can be edited and removed, and says that its key goes with the address", async () => {
+  const server = fakeServer({ keys: ["commandcode"] });
+  const view = await open(server);
+  try {
+    await view.click("Add provider");
+    await view.click("Add by address");
+    await view.type("Provider name", "Mine");
+    await view.type("Provider address", "https://llm.example/v1");
+    await view.submit();
+    assert.equal(server.sent("PUT", "/settings").length, 0, "the default stays");
+    const row = view.row("my-server");
+    await view.click("Edit", row);
+    await view.type("Provider address", "https://other.example/v1");
+    assert.match(view.text(), /belongs to the old address and will be removed/);
+    await view.submit();
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/providers/my-server")[0].body || "{}"), { name: "Mine", baseURL: "https://other.example/v1", protocol: "openai" });
+    await view.click("Remove provider");
+    assert.equal(server.sent("DELETE", "/providers/my-server").length, 0);
+    await view.click("Remove provider", view.container.querySelector(".pv-confirm")!);
+    assert.equal(server.sent("DELETE", "/providers/my-server").length, 1);
+    assert.equal(view.row("my-server"), null);
+  } finally { view.close(); }
+});
+
+test("a list anyone can read does not prove the key", async () => {
+  const server = fakeServer({ keys: ["commandcode"], override: (call) => (call.path.endsWith("/check") ? { body: { ok: true, ids: ["a"], keyVerified: false } } : undefined) });
+  const view = await open(server);
+  try {
+    await view.toggle("commandcode");
+    await view.click("Check");
+    assert.match(view.row("commandcode").textContent || "", /Key saved.*only proven by the first message/);
+    assert.doesNotMatch(view.row("commandcode").textContent || "", /Connected/);
   } finally { view.close(); }
 });

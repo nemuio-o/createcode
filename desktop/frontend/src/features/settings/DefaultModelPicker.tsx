@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n";
+import { contextLabel } from "./modelSettings";
 import type { ModelEntry, ProviderCheck } from "./modelSettings";
 
 export type ModelGroup = { id: string; name: string; models: ModelEntry[]; blocked: boolean };
@@ -39,7 +40,7 @@ export function DefaultModelPicker({ groups, currentGroup, currentModel, checks,
             const current = group.id === currentGroup && model.id === currentModel;
             return <li key={model.id}><button type="button" aria-current={current || undefined} disabled={busy || group.blocked} onClick={() => (current ? onClose() : onPick(group.id, model))}>
               <span className="pv-model-name">{model.name}{model.name !== model.id && <small>{model.id}</small>}</span>
-              <span className="pv-model-facts">{[model.free && t("Free tier", "無料枠"), model.vision && t("Reads images", "画像対応"), current && t("Default", "既定")].filter(Boolean).join(" · ")}</span>
+              <span className="pv-model-facts">{[contextLabel(model.contextWindow), model.free && t("Free tier", "無料枠"), model.vision && t("Reads images", "画像対応"), current && t("Default", "既定")].filter(Boolean).join(" · ")}</span>
             </button></li>;
           })}</ul>
         </section>;

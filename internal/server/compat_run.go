@@ -218,11 +218,41 @@ func normalizeSessionModel(raw string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("model is required")
 	}
-	if entry, ok := modelcatalog.Resolve(name); ok {
-		return entry.ID, nil
+	if provider, rest, ok := strings.Cut(name, "::"); ok {
+		if provider == "" {
+			return "", fmt.Errorf("model must be a provider/model identifier")
+		}
+		for _, r := range provider {
+			switch {
+			case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-':
+			default:
+				return "", fmt.Errorf("model provider must match [a-z0-9-]+")
+			}
+		}
+		normalized, err := normalizeModelPart(rest, provider != "commandcode")
+		if err != nil {
+			return "", err
+		}
+		return provider + "::" + normalized, nil
+	}
+	return normalizeModelPart(name, false)
+}
+
+// normalizeModelPart checks a model name. Only the default provider uses the
+// catalog; the names of the others are their own and stay as they are.
+func normalizeModelPart(name string, own bool) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", fmt.Errorf("model is required")
+	}
+	if _, ok := modelcatalog.Resolve(name); ok && !own {
+		return modelcatalog.ResolveID(name), nil
 	}
 	if len(name) > 200 {
 		return "", fmt.Errorf("model must be at most 200 characters")
+	}
+	if strings.Contains(name, "::") {
+		return "", fmt.Errorf("model must be a provider/model identifier")
 	}
 	if strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") ||
 		strings.HasPrefix(name, ":") || strings.HasSuffix(name, ":") ||

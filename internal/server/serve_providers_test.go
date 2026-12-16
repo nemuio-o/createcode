@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nemuio-o/createcode/internal/config"
+	"github.com/nemuio-o/createcode/internal/model"
 )
 
 func TestProviderSetupSavesPresetAndSecretWithoutReturningKey(t *testing.T) {
@@ -283,9 +284,9 @@ func TestProviderCheckUsesThatProvidersKey(t *testing.T) {
 	original := fetchProviderModels
 	t.Cleanup(func() { fetchProviderModels = original })
 	var gotURL, gotKey string
-	fetchProviderModels = func(_ context.Context, baseURL, key, _ string) ([]string, error) {
+	fetchProviderModels = func(_ context.Context, baseURL, key, _ string) ([]model.Listed, error) {
 		gotURL, gotKey = baseURL, key
-		return []string{"claude-sonnet-5"}, nil
+		return []model.Listed{{ID: "claude-sonnet-5", Name: "Claude Sonnet 5"}}, nil
 	}
 	if _, err := config.ReplaceSecretKey(config.DefaultSecretName, "default-for-test"); err != nil {
 		t.Fatal(err)

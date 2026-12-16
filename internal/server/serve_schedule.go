@@ -13,6 +13,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/model"
 	"github.com/nemuio-o/createcode/internal/plugin"
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/providerpreset"
 	"github.com/nemuio-o/createcode/internal/run"
 	"github.com/nemuio-o/createcode/internal/schedule"
 	"github.com/nemuio-o/createcode/internal/session"
@@ -71,12 +72,19 @@ func runDueSchedulesWith(ctx context.Context, st *session.Store) (int, error) {
 				return
 			}
 			defer unlock()
-			cfg, err := config.LoadFor(cwd)
-			if err != nil {
+			cfg := config.ResolveFor(cwd)
+			cfg.Model = model.ResolveID(cfg.Model)
+			unappliedModel := cfg.Model
+			applied, applyErr := providerpreset.Apply(cfg)
+			if applyErr != nil {
 				_ = sch.SetStatus(ctx, item.ID, "failed")
 				return
 			}
-			cfg.Model = model.ResolveID(cfg.Model)
+			cfg, keyErr := config.RequireKey(applied)
+			if keyErr != nil {
+				_ = sch.SetStatus(ctx, item.ID, "failed")
+				return
+			}
 			ws, err := tool.NewWorkspace(cwd)
 			if err != nil {
 				_ = sch.SetStatus(ctx, item.ID, "failed")
@@ -85,7 +93,7 @@ func runDueSchedulesWith(ctx context.Context, st *session.Store) (int, error) {
 			ws.Profile = cfg.Profile
 			sessionID := item.SessionID
 			if sessionID == "" {
-				sessionID, err = st.CreateProjectSession(ctx, "scheduled: "+item.Prompt, ws.Root, cfg.Model)
+				sessionID, err = st.CreateProjectSession(ctx, "scheduled: "+item.Prompt, ws.Root, unappliedModel)
 				if err != nil {
 					_ = sch.SetStatus(ctx, item.ID, "failed")
 					return
@@ -96,7 +104,7 @@ func runDueSchedulesWith(ctx context.Context, st *session.Store) (int, error) {
 				_ = sch.SetStatus(ctx, item.ID, "failed")
 				return
 			}
-			client := provider.New(cfg.BaseURL, cfg.APIKey)
+			client := provider.ForModelWithKeys(cfg.BaseURL, configKeyPool(cfg), cfg.Model)
 			registry := tool.DefaultRegistry(ws)
 			registry.Add(&tool.TaskTool{WS: ws, Runner: func(ctx context.Context, req tool.TaskRequest) (string, error) {
 				return agentrun.SubAgentRunner(cfg, ws)(ctx, req.Prompt)

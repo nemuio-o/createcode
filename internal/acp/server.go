@@ -29,6 +29,9 @@ const (
 type Options struct {
 	Client        agent.Completer
 	ClientFactory func(cwd string) agent.Completer
+	// PrepareModel resolves a session model and its client together. When set,
+	// it overrides ClientFactory and the returned model is used by the agent.
+	PrepareModel func(cwd, model string) (string, agent.Completer, error)
 
 	BudgetFactory func(cwd string) (tokens, steps int)
 	Model         string
@@ -268,15 +271,24 @@ func (s *Server) newSession(cwd, model string) (*session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid params: %w", err)
 	}
+	if strings.TrimSpace(model) == "" {
+		model = s.opts.Model
+	}
 	client := s.opts.Client
-	if s.opts.ClientFactory != nil {
+	if s.opts.PrepareModel != nil {
+		preparedModel, preparedClient, err := s.opts.PrepareModel(cwd, model)
+		if err != nil {
+			return nil, err
+		}
+		model = preparedModel
+		if preparedClient != nil {
+			client = preparedClient
+		}
+	} else if s.opts.ClientFactory != nil {
 		client = s.opts.ClientFactory(cwd)
 	}
 	if client == nil {
 		return nil, errors.New("no provider client configured")
-	}
-	if strings.TrimSpace(model) == "" {
-		model = s.opts.Model
 	}
 	registry := tool.DefaultRegistry(ws)
 	if s.opts.Registry != nil {

@@ -32,6 +32,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/parallel"
 	"github.com/nemuio-o/createcode/internal/plugin"
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/providerpreset"
 	"github.com/nemuio-o/createcode/internal/release"
 	"github.com/nemuio-o/createcode/internal/session"
 	"github.com/nemuio-o/createcode/internal/setup"
@@ -313,7 +314,15 @@ func (s *server) handleOpinion(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	results := opinion.Ask(ctx, provider.NewWithKeys(cfg.BaseURL, configKeyPool(cfg)), body.Models, body.Prompt, body.System)
+	results := opinion.AskEach(ctx, func(name string) (provider.Completer, string, error) {
+		one := cfg
+		one.Model = name
+		one, err := providerpreset.Apply(one)
+		if err != nil {
+			return nil, "", err
+		}
+		return provider.ForModelWithKeys(one.BaseURL, configKeyPool(one), one.Model), one.Model, nil
+	}, body.Models, body.Prompt, body.System)
 	writeJSON(w, http.StatusOK, map[string]any{"items": results})
 }
 

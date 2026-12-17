@@ -3949,7 +3949,8 @@ export default function App() {
             <div className="composer-area">
               {runState === "loading" && sessionRuns.length === 0 && <p className="composer-connection" role="status">{t("Loading run history…", "実行履歴を読み込み中…")}</p>}
               {runState === "failed" && <p className="composer-connection" role="status">{t("Run history refresh failed", "実行履歴を更新できませんでした")}{sessionRuns.length > 0 ? t("; showing the last available data.", "。取得済みの情報を表示しています。") : t(".", "。") }</p>}
-              {!(decisionWaiting && sessionRuns.some((run) => ["pending", "queued", "running"].includes(run.Status))) && <GoalSummary goal={goalForLatestRun(sessionRuns)}/>}
+              {/* Own boundaries: without them the first load of these parts replaces the whole thread, decision box included. */}
+              {!(decisionWaiting && sessionRuns.some((run) => ["pending", "queued", "running"].includes(run.Status))) && <Suspense fallback={null}><GoalSummary goal={goalForLatestRun(sessionRuns)}/></Suspense>}
               {unresolvedFirstPromptRecovery?.record.warning && <div role="alert" className="field-error">
                 <p>{unresolvedFirstPromptRecovery.record.warning === "First-message status expired. It will not be submitted again automatically."
                   ? t("The first message’s status has expired. Its result is still unknown; verify whether it ran before sending again.", "最初のメッセージの確認期限が切れました。結果は未確認です。実行済みか確認するまで再送しないでください。")
@@ -3973,7 +3974,7 @@ export default function App() {
                 </div>;
               })()}
               <PlanStepsCard steps={planEventData.steps ?? []} folded={windowShape.height < PLAN_STEPS_FOLD_HEIGHT} runStatus={latestSessionRunStatus} />
-              {sessionRuns.some((run) => ["pending", "queued", "running"].includes(run.Status)) && <TodoCard key={`${conn.baseURL}:${activeSessionId}`} runs={sessionRuns} expanded={!!prefs.todoExpandedBySession[activeSessionId]} onExpandedChange={(expanded) => updatePrefs({ todoExpandedBySession: { ...prefs.todoExpandedBySession, [activeSessionId]: expanded } })} onLoadRunDetail={loadRunDetail} compact={decisionWaiting} goal={goalForLatestRun(sessionRuns)} />}
+              {sessionRuns.some((run) => ["pending", "queued", "running"].includes(run.Status)) && <Suspense fallback={null}><TodoCard key={`${conn.baseURL}:${activeSessionId}`} runs={sessionRuns} expanded={!!prefs.todoExpandedBySession[activeSessionId]} onExpandedChange={(expanded) => updatePrefs({ todoExpandedBySession: { ...prefs.todoExpandedBySession, [activeSessionId]: expanded } })} onLoadRunDetail={loadRunDetail} compact={decisionWaiting} goal={goalForLatestRun(sessionRuns)} /></Suspense>}
               {workspaceRestricted === true && <RestrictedModeNotice onReview={() => { setSettingsCategory("Memory and folder modes"); setSettings(true); }} />}
               {sandbox && sandboxFallback(sandbox) && <SandboxFallbackNotice status={sandbox} onReview={() => { setSettingsCategory("Memory and folder modes"); setSettings(true); }} />}
               <DecisionDock restricted={workspaceRestricted === true} plan={sessionPlan} planBusy={planBusy} planError={planError} onPlanDecide={decidePlan} onSwitchToBuild={switchPlanToBuild} canSwitchToBuild={mode !== "build"} onAskForRevision={askPlanRevision} approvals={sessionApprovals} onApprovalDecide={decide} onApprovalVerify={verifyApproval} approvalBusyID={decidingApproval} approvalUncertainID={uncertainApproval} questions={sessionQuestions} onQuestionAnswer={answerQuestion} onApprovalRevise={stopAndReviseApproval} />

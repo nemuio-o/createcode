@@ -344,4 +344,3 @@ func providerAddCmd(args []string) error {
 	}
 	return errors.New("save provider: settings changed")
 }
-

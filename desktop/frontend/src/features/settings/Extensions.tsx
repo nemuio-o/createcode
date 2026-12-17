@@ -1,571 +1,296 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { Folder, Plus, Search } from "lucide-react";
+import { json } from "../../api";
 import { useI18n } from "../../i18n";
-import { useCallback, useEffect, useState } from "react";
-import { APIError, json } from "../../api";
-import { MCPSignIn } from "./MCPSignIn";
-import type { MCPAuth } from "./MCPSignIn";
-import { MCPTrustConsentDialog } from "./MCPTrustConsentDialog";
-
-type MCPServer = {
-  name: string;
-  source: string;
-  transport: string;
-  enabled: boolean;
-  trusted: boolean;
-  needsTrust: boolean;
-  envKeys: string[];
-  headerKeys: string[];
-  native: boolean;
-  digest?: string;
-  command?: string;
-  args?: string[];
-  url?: string;
-  auth?: MCPAuth;
-};
-
-type MCPServersResponse = { servers: Record<string, MCPServer>; warnings?: string[] };
-
-type ClaudePlugin = {
-  name: string;
-  description: string;
-  version: string;
-  dir: string;
-  trusted: boolean;
-
-  digest?: string;
-  commands: number;
-  skills: number;
-  agents: number;
-  warnings: string[];
-  hasHooks: boolean;
-  hasMCPServers: boolean;
-};
-
-type MarketplacePlugin = {
-  id: string;
-  name: string;
-  version: string;
-  description: string;
-  installed: boolean;
-  enabled: boolean;
-  installedVersion?: string;
-  updateAvailable: boolean;
-};
-
-type PluginsResponse = { items: unknown[]; claude: ClaudePlugin[] };
+import { AddServerPage, OfferPage, ServerPage, useConnections } from "./connections";
+import { AddButton, ExtensionItem, ExtensionPage, Fold, MoreMenu, Switch, Warnings } from "./ExtensionParts";
+import { OFFICIAL, PluginOfferPage, PluginPage, SourcesPage, pluginLogo, usePluginContents, usePlugins } from "./plugins";
+import type { InstalledPlugin } from "./plugins";
+import { PublicResults, RegistryServerPage, RepoPage, ServerRepoPage, usePublicSearch } from "./found";
+import type { FoundKind } from "./found";
+import { RECOMMENDED_SERVERS, errorText, inFolder, isInside, knownService, matches } from "./extensionsModel";
+import type { ExtensionView, MCPServer } from "./extensionsModel";
 
 type HookEntry = { matcher: string; command: string; plugin: string };
+type Hooks = { pre_tool: string[]; post_tool: string[]; pre_tool_hooks: HookEntry[]; post_tool_hooks: HookEntry[] };
+type Skill = { Name: string; Description: string; Body: string; Path: string; origin: string; plugin: string };
+type Filter = "all" | "connections" | "plugins" | "skills";
+type Item = { id: string; node: ReactNode };
 
-type HooksResponse = {
-  pre_tool: string[];
-  post_tool: string[];
-  pre_tool_hooks: HookEntry[];
-  post_tool_hooks: HookEntry[];
-  events: string[];
-  warnings: string[];
-};
+const FILTERS: Filter[] = ["all", "connections", "plugins", "skills"];
+/** In "All", each group starts with this many; the rest opens under its own filter. */
+const FEW = 6;
+const PAGE = 24;
+/** Anthropic's own skills, offered like the official plugin list. */
+const OFFICIAL_SKILLS = { id: "anthropics~skills", repo: "anthropics/skills" };
+/** Shown first of the official list, which is in order of name. */
+const FEATURED = ["github", "figma", "code-review", "superpowers", "vercel", "stripe"];
+const featured = (source: string, name: string) => source === OFFICIAL.id && FEATURED.includes(name);
 
-type WebhookSettings = { configured: boolean; source: "environment" | "secret-store" | "none" };
-
-type HookGroup = { plugin: string; matcher: string; commands: string[] };
-
-function messageOf(reason: unknown) {
-  return reason instanceof Error ? reason.message : String(reason);
-}
-
-function truncate(value: string, max = 80) {
-  return value.length > max ? `${value.slice(0, max)}…` : value;
-}
-
-function groupHooks(entries: HookEntry[]): HookGroup[] {
-  const groups = new Map<string, HookGroup>();
-  for (const entry of entries) {
-    const key = `${entry.plugin}\u0000${entry.matcher}`;
-    const group = groups.get(key);
-    if (group) group.commands.push(entry.command);
-    else groups.set(key, { plugin: entry.plugin, matcher: entry.matcher, commands: [entry.command] });
-  }
-  return [...groups.values()];
-}
-
-function hasHookConfiguration(hooks: HooksResponse) {
-  return hooks.pre_tool.length > 0 || hooks.post_tool.length > 0 || hooks.pre_tool_hooks.length > 0
-    || hooks.post_tool_hooks.length > 0 || hooks.events.length > 0 || hooks.warnings.length > 0;
-}
-
-export function Extensions() {
-  const { t, language } = useI18n();
+/** Everything the agent can use besides its own tools: one list, and a page for each thing in it. */
+export function Extensions({ cwd = "", onTry }: {
+  /** The folder the settings are for; empty for the server's own. */
+  cwd?: string;
+  /** Writes a request into a new thread. */
+  onTry?: (text: string) => void;
+}) {
+  const { t } = useI18n();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState<ExtensionView>();
+  const [limit, setLimit] = useState(PAGE);
   const [servers, setServers] = useState<MCPServer[]>([]);
-  const [serverWarnings, setServerWarnings] = useState<string[]>([]);
-  const [plugins, setPlugins] = useState<ClaudePlugin[]>([]);
-  const [marketplace, setMarketplace] = useState<MarketplacePlugin[]>([]);
-  const [marketplaceConfigured, setMarketplaceConfigured] = useState<boolean | null>(null);
-  const [marketplaceQuery, setMarketplaceQuery] = useState("");
-  const [marketplaceLoading, setMarketplaceLoading] = useState(false);
-  const [marketplaceBusy, setMarketplaceBusy] = useState("");
-  const [marketplaceError, setMarketplaceError] = useState("");
-  const [hooks, setHooks] = useState<HooksResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [canManage, setCanManage] = useState<boolean | null>(null);
-  const [manageAccessError, setManageAccessError] = useState("");
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [installed, setInstalled] = useState<InstalledPlugin[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [hooks, setHooks] = useState<Hooks>();
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [consent, setConsent] = useState<MCPServer | null>(null);
-  const [webhook, setWebhook] = useState<WebhookSettings | null>(null);
-  const [webhookSecret, setWebhookSecret] = useState("");
-  const [webhookBusy, setWebhookBusy] = useState(false);
-  const [webhookError, setWebhookError] = useState("");
-  const [webhookNotice, setWebhookNotice] = useState("");
-
-  const reloadWebhook = useCallback(async () => {
-    try {
-      setWebhook(await json<WebhookSettings>("/notify/webhook"));
-      setWebhookError("");
-    } catch (reason) {
-      setWebhookError(messageOf(reason));
-    }
-  }, []);
-
-  const checkManageAccess = useCallback(async () => {
-    setCanManage(null);
-    setManageAccessError("");
-    try {
-      const settings = await json<{ canEditUserConfig?: boolean }>("/settings");
-      setCanManage(settings.canEditUserConfig === true);
-    } catch (reason) {
-      setCanManage(false);
-      setManageAccessError(messageOf(reason));
-    }
-  }, []);
+  const [canManage, setCanManage] = useState(false);
+  const page = useRef<HTMLElement>(null);
+  const from = useRef("");
+  const folder = useRef(cwd);
+  folder.current = cwd;
 
   const reload = useCallback(async () => {
-    setLoading(true);
-    setLoadError("");
     try {
-      const [mcp, pluginList, hookConfig] = await Promise.all([
-        json<MCPServersResponse>("/mcp"),
-        json<PluginsResponse>("/plugins"),
-        json<HooksResponse>("/hooks"),
+      const [mcp, list, skillList, hookList, settings] = await Promise.all([
+        json<{ servers: Record<string, MCPServer>; warnings?: string[] }>(inFolder("/mcp", cwd)),
+        json<{ claude: InstalledPlugin[] }>(inFolder("/plugins", cwd)),
+        json<{ items: Skill[] }>(inFolder("/skills", cwd)),
+        json<Hooks>(inFolder("/hooks", cwd)),
+        json<{ canEditUserConfig?: boolean }>("/settings"),
       ]);
+      if (folder.current !== cwd) return;
       setServers(Object.values(mcp.servers || {}).sort((a, b) => a.name.localeCompare(b.name)));
-      setServerWarnings(mcp.warnings || []);
-      setPlugins([...(pluginList.claude || [])].sort((a, b) => a.name.localeCompare(b.name) || a.dir.localeCompare(b.dir)));
-      setHooks(hookConfig);
+      setWarnings(mcp.warnings || []);
+      setInstalled([...(list.claude || [])].sort((a, b) => a.name.localeCompare(b.name) || a.dir.localeCompare(b.dir)));
+      setSkills(skillList.items || []);
+      setHooks(hookList);
+      setCanManage(settings.canEditUserConfig === true);
+      setError("");
+      setLoaded(true);
     } catch (reason) {
-      setLoadError(messageOf(reason));
-    } finally {
-      setLoading(false);
+      if (folder.current === cwd) setError(errorText(reason));
     }
-  }, []);
-
+  }, [cwd]);
   useEffect(() => { void reload(); }, [reload]);
-  useEffect(() => { void reloadWebhook(); }, [reloadWebhook]);
-  useEffect(() => { void checkManageAccess(); }, [checkManageAccess]);
 
-  const searchMarketplace = useCallback(async (queryText: string) => {
-    setMarketplaceLoading(true);
-    setMarketplaceError("");
-    try {
-      const response = await json<{ items: MarketplacePlugin[]; catalogConfigured: boolean }>(`/plugins/marketplace?q=${encodeURIComponent(queryText.trim())}`);
-      setMarketplace(response.items || []);
-      setMarketplaceConfigured(response.catalogConfigured);
-      return response.items || [];
-    } catch (reason) {
-      setMarketplaceError(messageOf(reason));
-      setMarketplaceConfigured(null);
-      return null;
-    } finally {
-      setMarketplaceLoading(false);
+  const show = useCallback((next?: ExtensionView) => setView(next), []);
+  const connections = useConnections({ cwd, servers, reload, show });
+  const plugins = usePlugins({ cwd, reload, show });
+  const contents = usePluginContents();
+  const outside = usePublicSearch();
+
+  const open = (id: string, next: ExtensionView) => { from.current = id; connections.clearError(); plugins.clear(); setView(next); };
+  const back = () => { connections.clearError(); plugins.clear(); setView(undefined); };
+  // Back in the list, the focus returns to the thing that was open.
+  const listed = !view;
+  useEffect(() => {
+    if (!listed || !from.current) return;
+    const id = from.current;
+    from.current = "";
+    [...(page.current?.querySelectorAll<HTMLElement>("[data-ext-id]") ?? [])].find((item) => item.dataset.extId === id)?.focus();
+  }, [listed]);
+  const choose = (next: Filter) => { setFilter(next); setLimit(PAGE); };
+
+  const searching = query.trim() !== "";
+  const wants = (kind: Filter) => filter === "all" || filter === kind;
+  const origin = (skill: Skill) => skill.plugin ? t(`Plugin ${skill.plugin}`, `プラグイン ${skill.plugin}`)
+    : skill.origin === "native" ? "CreateCode" : skill.origin === "opencode" ? "opencode" : "Claude Code";
+  const inProject = (server: MCPServer) => server.source === "createcode" || server.source === "claude-project";
+
+  const serverItem = (server: MCPServer): Item => {
+    const id = `server:${server.name}`;
+    const known = knownService(server);
+    const state = connections.state(server);
+    const on = server.enabled && server.trusted;
+    return { id, node: <ExtensionItem key={id} id={id} kind="connection" logo={known?.logo} name={server.name} tone={state.tone}
+      detail={[state.text, known && t(`By ${known.maker}`, `提供元：${known.maker}`)].filter(Boolean).join(" · ")}
+      onOpen={() => open(id, { page: "server", name: server.name })}
+      action={canManage && <MoreMenu name={server.name} items={[
+        { id: "use", label: on ? t("Turn off", "オフにする") : t("Turn on", "オンにする"), disabled: connections.busy, onSelect: () => void connections.toggle(server, !on) },
+        ...(on ? [{ id: "check", label: t("Check connection", "接続を確認"), disabled: connections.busy, onSelect: () => void connections.check(server.name) }] : []),
+        ...(server.native ? [{ id: "remove", label: t("Remove…", "削除…"), disabled: connections.busy, onSelect: () => open(id, { page: "server", name: server.name, ask: true }) }] : []),
+      ]} />} /> };
+  };
+  const pluginItem = (plugin: InstalledPlugin): Item => {
+    const id = `plugin:${plugin.name}`;
+    return { id: `${id}:${plugin.dir}`, node: <ExtensionItem key={`${id}:${plugin.dir}`} id={id} kind="plugin" logo={pluginLogo(plugin.source, plugin.name)} name={plugin.name}
+      detail={`${plugin.trusted ? t("On", "オン") : t("Off", "オフ")} · ${contents(plugin)}`}
+      onOpen={() => open(id, { page: "plugin", name: plugin.name })}
+      action={canManage && <MoreMenu name={plugin.name} items={[
+        { id: "use", label: plugin.trusted ? t("Turn off", "オフにする") : t("Turn on", "オンにする"), disabled: !!plugins.working, onSelect: () => { from.current = id; void plugins.toggle(plugin, !plugin.trusted, false); } },
+        ...(plugin.source ? [{ id: "remove", label: t("Remove…", "削除…"), disabled: !!plugins.working, onSelect: () => open(id, { page: "plugin", name: plugin.name, ask: true }) }] : []),
+      ]} />} /> };
+  };
+  const skillItem = (skill: Skill): Item => {
+    const id = `skill:${skill.Path}`;
+    return { id, node: <ExtensionItem key={id} id={id} kind="skill" name={skill.Name} detail={skill.Description || origin(skill)} onOpen={() => open(id, { page: "skill", path: skill.Path })} /> };
+  };
+
+  const foundServers = wants("connections") ? servers.filter((server) => matches(query, server.name, server.url, server.command, knownService(server)?.maker)) : [];
+  const foundPlugins = wants("plugins") ? installed.filter((plugin) => matches(query, plugin.name, plugin.description)) : [];
+  const foundSkills = wants("skills") ? skills.filter((skill) => matches(query, skill.Name, skill.Description)) : [];
+  const project = [
+    ...foundServers.filter(inProject).map(serverItem),
+    ...foundPlugins.filter((plugin) => isInside(plugin.dir, cwd)).map(pluginItem),
+    ...foundSkills.filter((skill) => !skill.plugin && isInside(skill.Path, cwd)).map(skillItem),
+  ];
+  const added: { kind: Filter; title: string; items: Item[] }[] = [
+    { kind: "connections" as const, title: t("Connections", "接続"), items: foundServers.filter((server) => !inProject(server)).map(serverItem) },
+    { kind: "plugins" as const, title: t("Plugins", "プラグイン"), items: foundPlugins.filter((plugin) => !isInside(plugin.dir, cwd)).map(pluginItem) },
+    { kind: "skills" as const, title: t("Skills", "スキル"), items: foundSkills.filter((skill) => skill.plugin || !isInside(skill.Path, cwd)).map(skillItem) },
+  ].filter((group) => group.items.length > 0);
+
+  const offers = canManage && wants("connections") ? connections.offers.filter((offer) => matches(query, offer.name, offer.maker, ...offer.description)).map((offer): Item => {
+    const id = `known:${offer.name}`;
+    return { id, node: <ExtensionItem key={id} id={id} kind="connection" logo={offer.logo} name={offer.name} detail={t(...offer.description)} onOpen={() => open(id, { page: "known", name: offer.name })}
+      action={<AddButton name={offer.name} disabled={connections.busy} onAdd={() => { from.current = id; connections.choose(offer); }} />} /> };
+  }) : [];
+  const offered = (skill: boolean) => canManage && wants(skill ? "skills" : "plugins") ? plugins.sources.flatMap((source) => source.plugins.filter((item) => !item.installed && (item.kind === "skill") === skill && matches(query, item.name, item.description, item.category, item.author)).sort((a, b) => Number(featured(source.id, b.name)) - Number(featured(source.id, a.name))).map((item): Item => {
+    const id = `offer:${source.id}/${item.name}`;
+    return { id, node: <ExtensionItem key={id} id={id} kind={skill ? "skill" : "plugin"} logo={skill ? undefined : pluginLogo(source.id, item.name)} name={item.name} detail={item.installable ? item.description || source.name : t("Cannot be added here", "ここでは追加できません")} onOpen={() => open(id, { page: "offer", source: source.id, name: item.name })}
+      action={item.installable && <AddButton name={item.name} busy={plugins.working === `${source.id}/${item.name}`} disabled={!!plugins.working} onAdd={() => void plugins.install(source, item)} />} /> };
+  })) : [];
+  const market = offered(false);
+  const marketSkills = offered(true);
+  const skillsShown = plugins.sources.some((source) => source.id === OFFICIAL_SKILLS.id);
+  const kinds: FoundKind[] = filter === "all" ? ["connections", "servers", "plugins", "skills"] : filter === "connections" ? ["connections", "servers"] : [filter];
+  const own = wants("plugins") ? plugins.catalog.filter((item) => matches(query, item.name, item.description)) : [];
+  const officialShown = plugins.sources.some((source) => source.id === OFFICIAL.id);
+
+  const before = t("Before a tool", "ツールの前");
+  const after = t("After a tool", "ツールの後");
+  const hookRows = hooks && wants("plugins") && !searching ? [
+    ...hooks.pre_tool.map((command) => ({ when: before, from: "", command })),
+    ...hooks.post_tool.map((command) => ({ when: after, from: "", command })),
+    ...hooks.pre_tool_hooks.map((hook) => ({ when: before, from: hook.plugin, command: hook.command })),
+    ...hooks.post_tool_hooks.map((hook) => ({ when: after, from: hook.plugin, command: hook.command })),
+  ] : [];
+
+  /** One group: a few of it under "All", more with each press under its own filter. */
+  const group = (kind: Filter, title: string, items: Item[], action?: ReactNode) => {
+    const short = filter === "all" && !searching;
+    const count = short ? FEW : limit;
+    return <div className="ext-group" key={`${kind}-${title}`} role="group" aria-label={title}>
+      {filter === "all" && <div className="ext-group-head"><h5>{title}</h5>{action}</div>}
+      <ul className="ext-items">{items.slice(0, count).map((item) => item.node)}</ul>
+      {items.length > count && <button type="button" className="text-button ext-all" onClick={() => {
+        if (!short) { setLimit((value) => value + PAGE); return; }
+        choose(kind);
+        page.current?.querySelector<HTMLElement>(`[data-filter="${kind}"]`)?.focus();
+      }}>{short ? t(`Show all ${items.length}`, `${items.length}件をすべて表示`) : t(`Show more (${items.length - count} left)`, `もっと表示（残り${items.length - count}件）`)}</button>}
+    </div>;
+  };
+
+  const body = (): ReactNode => {
+    if (view?.page === "server") {
+      const server = servers.find((item) => item.name === view.name);
+      if (server) return <ServerPage key={server.name} server={server} ask={!!view.ask} cwd={cwd} canManage={canManage} connections={connections} onBack={back} onTry={onTry} />;
+    } else if (view?.page === "known") {
+      const offer = RECOMMENDED_SERVERS.find((item) => item.name === view.name);
+      if (offer) return <OfferPage key={offer.name} offer={offer} canManage={canManage} connections={connections} onBack={back} />;
+    } else if (view?.page === "add") {
+      return <AddServerPage key={view.known ?? ""} known={RECOMMENDED_SERVERS.find((item) => item.name === view.known)} connections={connections} onBack={back} />;
+    } else if (view?.page === "plugin") {
+      const plugin = installed.find((item) => item.name === view.name);
+      if (plugin) return <PluginPage key={plugin.name} plugin={plugin} ask={!!view.ask} canManage={canManage} plugins={plugins} onBack={back} />;
+    } else if (view?.page === "offer") {
+      const source = plugins.sources.find((item) => item.id === view.source);
+      const item = source?.plugins.find((entry) => entry.name === view.name);
+      if (source && item) return <PluginOfferPage key={`${source.id}/${item.name}`} source={source} item={item} canManage={canManage} plugins={plugins} onBack={back} />;
+    } else if (view?.page === "source") {
+      return <SourcesPage canManage={canManage} plugins={plugins} onBack={back} />;
+    } else if (view?.page === "found") {
+      return <RegistryServerPage key={view.server.id} server={view.server} servers={servers} canManage={canManage} connections={connections} onBack={back} />;
+    } else if (view?.page === "repo") {
+      return <RepoPage key={view.repo.repo} repo={view.repo} installed={installed.map((item) => item.name)} canManage={canManage} plugins={plugins} onBack={back} onOpenInstalled={(name) => show({ page: "plugin", name })} />;
+    } else if (view?.page === "server-repo") {
+      return <ServerRepoPage key={view.repo.repo} repo={view.repo} servers={servers} canManage={canManage} connections={connections} onBack={back} onAddOwn={() => show({ page: "add" })} />;
+    } else if (view?.page === "skill") {
+      const skill = skills.find((item) => item.Path === view.path);
+      if (skill) return <ExtensionPage key={skill.Path} title={skill.Name} kind="skill" meta={t(`Skill · ${origin(skill)}`, `スキル・${origin(skill)}`)} onBack={back}
+        action={onTry && <button type="button" className="secondary" onClick={() => onTry(t(`Use the skill ${skill.Name}: `, `スキル ${skill.Name} を使って、`))}>{t("Use in a new thread", "新しいスレッドで使う")}</button>}>
+        {skill.Description && <p className="ext-lead">{skill.Description}</p>}
+        <textarea className="ext-skill-body" readOnly rows={14} aria-label={t(`Contents of ${skill.Name}`, `${skill.Name} の内容`)} value={skill.Body} />
+        <dl className="ext-facts"><dt>{t("File", "ファイル")}</dt><dd>{skill.Path}</dd></dl>
+      </ExtensionPage>;
     }
-  }, []);
+    if (view) return <ExtensionPage title={t("Not found", "見つかりません")} onBack={back}><p className="pv-note">{t("It is no longer there.", "すでになくなっています。")}</p></ExtensionPage>;
 
-  useEffect(() => { void searchMarketplace(""); }, [searchMarketplace]);
+    const marketplaces = <button type="button" className="text-button" data-ext-id="sources" onClick={() => open("sources", { page: "source" })}>{t("Marketplaces", "入手先")}</button>;
+    const nothing = !project.length && !added.length && !offers.length && !market.length && !marketSkills.length && !own.length;
+    return <>
+      {project.length > 0 && <section aria-labelledby="ext-project"><h4 id="ext-project">{t("This project", "このプロジェクト")}</h4><ul className="ext-items">{project.map((item) => item.node)}</ul></section>}
+      {(added.length > 0 || !searching) && <section aria-labelledby="ext-added">
+        <div className="ext-group-head"><h4 id="ext-added">{t("Added", "追加済み")}</h4>
+          {canManage && wants("connections") && <button type="button" className="secondary" data-ext-id="add" onClick={() => open("add", { page: "add" })}><Plus size={14} aria-hidden="true" />{t("Add your own", "自分で追加")}</button>}</div>
+        {added.map((entry) => group(entry.kind, entry.title, entry.items))}
+        {!added.length && <p className="pv-note">{filter === "skills"
+          ? t("No skills yet. Add a plugin that has some, or put them into .claude/skills or .createcode/skills.", "スキルはまだありません。スキルを含むプラグインを追加するか、.claude/skills か .createcode/skills に置いてください。")
+          : t("Nothing yet. Choose from the list below.", "まだありません。下の一覧から選んでください。")}</p>}
+        {wants("connections") && !searching && <Warnings items={warnings} label={t("Notices about server settings", "サーバー設定についての注意")} />}
+      </section>}
+      {(offers.length > 0 || own.length > 0 || market.length > 0 || marketSkills.length > 0 || (canManage && (wants("plugins") || wants("skills")) && !searching)) && <section aria-labelledby="ext-find">
+        <div className="ext-group-head"><h4 id="ext-find">{t("Find more", "見つける")}</h4>{(filter === "plugins" || filter === "skills") && canManage && marketplaces}</div>
+        {offers.length > 0 && group("connections", t("Connections", "接続"), offers)}
+        {own.length > 0 && <div className="ext-group" role="group" aria-label={t("Your own list", "自分の一覧")}><div className="ext-group-head"><h5>{t("Your own list", "自分の一覧")}</h5></div><ul className="ext-items">
+          {own.map((item) => <li className="ext-item" key={item.id}>
+            <span className="pv-name">{item.name}<small>{item.description || item.id}</small></span>
+            {item.updateAvailable && <button type="button" className="secondary" disabled={!!plugins.working || !canManage} aria-label={t(`Update ${item.name}`, `${item.name} を更新`)} onClick={() => void plugins.changeCatalog(item, "update")}>{t("Update", "更新")}</button>}
+            {item.installed
+              ? <Switch label={t(`Load ${item.name}`, `${item.name} を読み込む`)} checked={item.enabled} disabled={!!plugins.working || !canManage} onChange={(on) => plugins.changeCatalog(item, on ? "enable" : "disable")} />
+              : <AddButton name={item.name} busy={plugins.working === item.id} disabled={!!plugins.working || !canManage} onAdd={() => void plugins.changeCatalog(item, "install")} />}
+          </li>)}
+        </ul></div>}
+        {canManage && wants("plugins") && (market.length > 0 || !searching) && group("plugins", t("Plugins", "プラグイン"), market, filter === "all" && marketplaces)}
+        {canManage && wants("plugins") && !searching && !officialShown && <div className="ext-offer">
+          <p className="pv-note">{t("Anthropic publishes a list of plugins for code review, design, databases, and more. It is read from GitHub.", "Anthropic が、レビュー、デザイン、データベースなどのプラグイン一覧を公開しています。GitHub から読み込みます。")}</p>
+          <button type="button" className="secondary" disabled={!!plugins.working} onClick={() => void plugins.addSource(OFFICIAL.repo)}>{plugins.working === "source" ? t("Reading the list…", "一覧を読み込み中…") : t("Show the official list", "公式の一覧を表示")}</button>
+        </div>}
+        {marketSkills.length > 0 && group("skills", t("Skills", "スキル"), marketSkills)}
+        {canManage && filter === "skills" && !searching && !skillsShown && <div className="ext-offer">
+          <p className="pv-note">{t("Anthropic publishes skills for documents, spreadsheets, design, and more. They are read from GitHub.", "Anthropic が、文書、表計算、デザインなどのスキルを公開しています。GitHub から読み込みます。")}</p>
+          <button type="button" className="secondary" disabled={!!plugins.working} onClick={() => void plugins.addSource(OFFICIAL_SKILLS.repo)}>{plugins.working === "source" ? t("Reading the list…", "一覧を読み込み中…") : t("Show Anthropic's skills", "Anthropic のスキルを表示")}</button>
+        </div>}
+      </section>}
+      {hookRows.length > 0 && <Fold title={t(`Commands that run by themselves (${hookRows.length})`, `自動で実行されるコマンド（${hookRows.length}件）`)}>
+        <ul>{hookRows.map((hook, index) => <li key={index}>{hook.when}{hook.from && ` · ${hook.from}`}<code>{hook.command}</code></li>)}</ul>
+      </Fold>}
+      {searching && nothing && <p className="pv-note" role="status">{canManage ? t("Nothing here matches.", "この画面にあるものには、一致するものがありません。") : t("Nothing matches.", "一致するものはありません。")}</p>}
+      {searching && canManage && <PublicResults query={query} kinds={kinds} search={outside} servers={servers}
+        onOpenServer={(server) => open(`found:${server.id}`, { page: "found", server })} onOpenRepo={(repo, id, kind) => open(id, { page: kind === "servers" ? "server-repo" : "repo", repo })} />}
+    </>;
+  };
 
-  async function saveWebhook() {
-    if (webhookBusy || canManage !== true || !webhookSecret.trim()) return;
-    setWebhookBusy(true);
-    setWebhookError("");
-    setWebhookNotice("");
-    try {
-      const saved = await json<WebhookSettings>("/notify/webhook", "PUT", { webhookSecret });
-      setWebhook(saved);
-      setWebhookSecret("");
-      setWebhookNotice(t("Webhook saved to the current user's protected secret store.", "Webhookを現在のユーザーの保護されたシークレットストアに保存しました。"));
-    } catch (reason) {
-      setWebhookError(messageOf(reason));
-    } finally {
-      setWebhookBusy(false);
-    }
-  }
-
-  async function clearWebhook() {
-    if (webhookBusy || canManage !== true) return;
-    setWebhookBusy(true);
-    setWebhookError("");
-    setWebhookNotice("");
-    try {
-      const next = await json<WebhookSettings>("/notify/webhook", "DELETE");
-      setWebhook(next);
-      setWebhookSecret("");
-      setWebhookNotice(next.configured
-        ? t("The saved webhook was removed. An environment setting is still active.", "保存したWebhookを削除しました。環境変数の設定は引き続き有効です。")
-        : t("The saved webhook was removed.", "保存したWebhookを削除しました。"));
-    } catch (reason) {
-      setWebhookError(messageOf(reason));
-    } finally {
-      setWebhookBusy(false);
-    }
-  }
-
-  async function updateServer(server: MCPServer, change: { trusted: boolean } | { enabled: boolean }) {
-    if (busy || canManage !== true) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const body: Record<string, unknown> = { name: server.name, source: server.source, ...change };
-      if ("trusted" in change && change.trusted && server.digest) body.digest = server.digest;
-      const updated = await json<MCPServer>("/mcp", "PUT", body);
-      setServers((current) => current.map((item) => item.name === server.name ? { ...item, ...updated } : item));
-      setNotice(`${server.name} ${"trusted" in change ? "trust updated" : "enabled state updated"}.`);
-    } catch (reason) {
-      if (reason instanceof APIError && reason.status === 409) {
-        setError(t("MCP server definitions changed on the server. The list was reloaded; review it before retrying.", "サーバー上のMCP定義が変更されたため、一覧を再読み込みしました。内容を確認してください。"));
-        await reload();
-      } else {
-        setError(`Could not update ${server.name}. ${messageOf(reason)}`);
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function updatePlugin(plugin: ClaudePlugin, trusted: boolean) {
-    if (busy || canManage !== true) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const body: Record<string, unknown> = { name: plugin.name, trusted };
-
-      if (trusted && plugin.digest) body.digest = plugin.digest;
-      await json<{ name: string; trusted: boolean }>("/plugins", "PUT", body);
-      setNotice(t(`${plugin.name} ${trusted ? "trusted" : "untrusted"}.`, `${plugin.name}の信頼設定を${trusted ? "有効" : "解除"}しました。`));
-      await reload();
-    } catch (reason) {
-      if (reason instanceof APIError && reason.status === 409) {
-        setError(t(`${plugin.name} changed after the list loaded. The list was reloaded; review it before trusting it.`, `一覧の読み込み後に${plugin.name}が変更されたため、一覧を再読み込みしました。内容を確認してから信頼してください。`));
-        await reload();
-        return;
-      }
-      setError(`Could not update ${plugin.name}. ${messageOf(reason)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function installMarketplacePlugin(item: MarketplacePlugin, update: boolean) {
-    if (marketplaceBusy || canManage !== true) return;
-    setMarketplaceBusy(item.id);
-    setMarketplaceError("");
-    setNotice("");
-    try {
-      await json(`/plugins/marketplace/${encodeURIComponent(item.id)}/${update ? "update" : "install"}`, "POST", undefined, { "Idempotency-Key": crypto.randomUUID() });
-      setNotice(update
-        ? t(`${item.name} was updated.`, `${item.name}を更新しました。`)
-        : t(`${item.name} was installed and remains disabled until you enable it.`, `${item.name}をインストールしました。有効化するまで無効のままです。`));
-      await searchMarketplace(marketplaceQuery);
-    } catch (reason) {
-      const refreshed = await searchMarketplace(marketplaceQuery);
-      const current = refreshed?.find((candidate) => candidate.id === item.id);
-      if (current?.installed && (!update || !current.updateAvailable)) {
-        setNotice(update
-          ? t(`${item.name} is up to date. The server now reports the current version as installed.`, `${item.name}は最新です。サーバー上では最新バージョンが導入済みです。`)
-          : t(`${item.name} is installed and remains disabled. The server reports it as installed.`, `${item.name}はインストール済みで無効です。サーバー上では導入済みです。`));
-        setMarketplaceError("");
-      } else if (refreshed === null) {
-        setMarketplaceError(t(`${item.name}: the result could not be confirmed. Search the catalog again before retrying.`, `${item.name}：結果を確認できませんでした。再試行する前にカタログを再検索してください。`));
-      } else {
-        setMarketplaceError(`${item.name}: ${messageOf(reason)} ${update ? t("The server still reports an update available.", "サーバー上では更新がまだ必要と表示されています。") : t("The server does not report this plugin as installed.", "サーバー上では未インストールと表示されています。")}`);
-      }
-    } finally {
-      setMarketplaceBusy("");
-    }
-  }
-
-  async function setMarketplacePluginEnabled(item: MarketplacePlugin, enabled: boolean) {
-    if (marketplaceBusy || canManage !== true) return;
-    setMarketplaceBusy(item.id);
-    setMarketplaceError("");
-    try {
-      await json(`/plugins/marketplace/${encodeURIComponent(item.id)}/${enabled ? "enable" : "disable"}`, "POST", undefined, { "Idempotency-Key": crypto.randomUUID() });
-      setMarketplace((items) => items.map((candidate) => candidate.id === item.id ? { ...candidate, enabled } : candidate));
-      setNotice(enabled
-        ? t(`${item.name} was enabled. The catalog does not declare its permissions; use it only after reviewing it through a trusted source.`, `${item.name}を有効化しました。このカタログは権限を宣言していません。信頼できる情報源で内容を確認してから使用してください。`)
-        : t(`${item.name} was disabled.`, `${item.name}を無効化しました。`));
-    } catch (reason) {
-      const refreshed = await searchMarketplace(marketplaceQuery);
-      const current = refreshed?.find((candidate) => candidate.id === item.id);
-      if (current?.enabled === enabled) {
-        setNotice(t(`${item.name} is ${enabled ? "enabled" : "disabled"}. The server reports this state.`, `${item.name}は${enabled ? "有効" : "無効"}です。サーバー上ではこの状態です。`));
-        setMarketplaceError("");
-      } else if (refreshed === null || !current) {
-        setMarketplaceError(t(`${item.name}: the result could not be confirmed. Search the catalog again before retrying.`, `${item.name}：結果を確認できませんでした。再試行する前にカタログを再検索してください。`));
-      } else {
-        setMarketplaceError(`${item.name}: ${messageOf(reason)} ${t("The server still reports the previous state.", "サーバー上では変更前の状態が表示されています。")}`);
-      }
-    } finally {
-      setMarketplaceBusy("");
-    }
-  }
-
-  return (
-    <section className="extensions" aria-label={t("Extensions", "拡張機能")}>
-      {loading && <p role="status">{t('Loading extensions…', '拡張機能を読み込み中…')}</p>}
-      {loadError && (
-        <div role="alert" className="session-management-load-error">
-          <p>{t("Could not load MCP servers, plugins, and hooks.", "MCPサーバー、プラグイン、フックを読み込めませんでした。")} {loadError}</p>
-          <button type="button" disabled={loading} onClick={() => void reload()}>{t("Retry loading", "再読み込み")}</button>
-        </div>
-      )}
-      {error && <p role="alert" aria-live="assertive" className="field-error">{error}</p>}
-      {notice && <p role="status" aria-live="polite" className="session-management-notice">{notice}</p>}
-      {canManage === null ? (
-        <p role="status">{t("Checking extension management access…", "拡張機能の管理権限を確認中…")}</p>
-      ) : !canManage ? (
-        <div role={manageAccessError ? "alert" : "status"} className="extensions-warnings">
-          <p>{manageAccessError
-            ? t("Could not confirm management access. Changes are disabled until access can be checked again.", "管理権限を確認できません。再確認できるまで変更操作を無効にしています。")
-            : t("This server requires admin access to install, update, enable, or trust extensions and MCP servers. Ask the server administrator.", "このサーバーで拡張機能やMCPサーバーを導入・更新・有効化・信頼するには管理者権限が必要です。サーバー管理者に依頼してください。")}
-            {manageAccessError && <> {manageAccessError} <button type="button" onClick={() => void checkManageAccess()}>{t("Retry", "再試行")}</button></>}
-          </p>
-        </div>
-      ) : null}
-
-      <section aria-labelledby="mcp-servers-title">
-        <h3 id="mcp-servers-title">{t("MCP servers", "MCPサーバー")}</h3>
-        {consent && <MCPTrustConsentDialog
-          server={consent}
-          busy={busy}
-          onCancel={() => setConsent(null)}
-          onConfirm={() => { const target = consent; void updateServer(target, { trusted: true }).finally(() => setConsent(null)); }}
-        />}
-        {serverWarnings.length > 0 && (
-          <ul className="extensions-warnings" aria-label={t("MCP warnings", "MCPの警告")}>
-            {serverWarnings.map((warning, index) => <li key={`${warning}-${index}`}>{warning}</li>)}
-          </ul>
-        )}
-        {!loading && !loadError && (servers.length ? (
-          <div>
-            {servers.map((server) => (
-              <article className="session-management-row" key={server.name}>
-                <div className="session-management-copy">
-                  <strong>{server.name}</strong>
-                  <small>
-                    {server.source} · {server.transport || "unknown"}
-                    {server.command ? ` · ${server.command}` : ""}
-                    {server.url ? ` · ${server.url}` : ""}
-                  </small>
-                  <small>
-                    {server.envKeys.length} {t("env keys", "環境変数キー")} · {server.headerKeys.length} {t("header keys", "ヘッダーキー")} ·{" "}
-                    {server.trusted ? t("Trusted", "信頼済み") : t("Untrusted", "未信頼")} · {server.enabled ? t("Enabled", "有効") : t("Disabled", "無効")}
-                  </small>
-                  <MCPSignIn server={server} canManage={canManage === true} onChanged={() => void reload()} />
-                </div>
-                <div className="session-management-actions">
-                  <label className="extensions-toggle">
-                    <input
-                      type="checkbox"
-                      aria-label={t(`Trusted ${server.name}`, `${server.name}を信頼`)}
-                      checked={server.trusted}
-                      disabled={busy || canManage !== true}
-
-                      onChange={(event) => event.target.checked ? setConsent(server) : void updateServer(server, { trusted: false })}
-                    />
-                    {t("Trusted", "信頼済み")}
-                  </label>
-                  <label className="extensions-toggle">
-                    <input
-                      type="checkbox"
-                      aria-label={t(`Enabled ${server.name}`, `${server.name}を有効化`)}
-                      checked={server.enabled}
-                      disabled={busy || canManage !== true}
-                      onChange={(event) => void updateServer(server, { enabled: event.target.checked })}
-                    />
-                    {t("Enabled", "有効")}
-                  </label>
-                  {!server.native && <small className="extensions-toggle-note">{t("Saved in your settings; the source file is not changed.", "設定に保存され、定義元のファイルは変更しません。")}</small>}
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : <p className="session-management-empty">{t("No MCP servers configured.", "MCPサーバーは設定されていません。")}</p>)}
-      </section>
-
-      <section aria-labelledby="marketplace-title">
-        <h3 id="marketplace-title">{t("Extension marketplace", "拡張機能マーケット")}</h3>
-        <p className="extensions-note">{t("Search the configured catalog. New installations stay disabled; review and enable them separately.", "設定済みカタログを検索します。新規インストールは無効のままなので、内容を確認して別途有効化してください。")}</p>
-        <p className="extensions-warnings" role="note">{t("Catalog entries do not declare plugin permissions or capabilities. Review a plugin through a trusted source before enabling it.", "カタログ項目にはプラグインの権限や機能の宣言がありません。有効化する前に信頼できる情報源で内容を確認してください。")}</p>
-        <form className="extensions-marketplace-search" onSubmit={(event) => { event.preventDefault(); void searchMarketplace(marketplaceQuery); }}>
-          <input aria-label={t("Search extensions", "拡張機能を検索")} value={marketplaceQuery} maxLength={120} onChange={(event) => setMarketplaceQuery(event.target.value)} placeholder={t("Search by name or description", "名前や説明で検索")} />
-          <button type="submit" disabled={marketplaceLoading}>{marketplaceLoading ? t("Searching…", "検索中…") : t("Search", "検索")}</button>
-        </form>
-        {marketplaceError && <p className="field-error" role="alert">{marketplaceError}</p>}
-        {marketplaceLoading ? <p role="status">{t("Loading catalog…", "カタログを読み込み中…")}</p> : marketplace.length ? (
-          <div className="extensions-marketplace-list">
-            {marketplace.map((item) => <article className="session-management-row" key={item.id}>
-              <div className="session-management-copy">
-                <strong>{item.name} <small>{item.version}</small></strong>
-                <small>{item.description || item.id}</small>
-                {item.installed && <small>{t("Installed", "インストール済み")}: {item.installedVersion || t("unknown version", "バージョン不明")}</small>}
-              </div>
-              <div className="session-management-actions">
-                {item.installed && <label className="extensions-toggle"><input type="checkbox" checked={item.enabled} disabled={!!marketplaceBusy || canManage !== true} onChange={(event) => void setMarketplacePluginEnabled(item, event.target.checked)} aria-label={t(`${item.enabled ? "Disable" : "Enable"} ${item.name}`, `${item.name}を${item.enabled ? "無効化" : "有効化"}`)} />{item.enabled ? t("Enabled", "有効") : t("Disabled", "無効")}</label>}
-                {!item.installed ? <button type="button" disabled={!!marketplaceBusy || canManage !== true} onClick={() => void installMarketplacePlugin(item, false)}>{marketplaceBusy === item.id ? t("Installing…", "インストール中…") : t("Install", "インストール")}</button>
-                  : item.updateAvailable ? <button type="button" disabled={!!marketplaceBusy || canManage !== true} onClick={() => void installMarketplacePlugin(item, true)}>{marketplaceBusy === item.id ? t("Updating…", "更新中…") : t("Update", "更新")}</button>
-                    : <span className="extensions-marketplace-current">{t("Up to date", "最新")}</span>}
-              </div>
-            </article>)}
-          </div>
-        ) : !marketplaceError && marketplaceConfigured === false ? (
-          <div className="extensions-catalog-empty" role="status">
-            <strong>{t("No catalog configured", "カタログが未設定です")}</strong>
-            <p>{t(
-              "A server admin must add a trusted catalog. For a server you manage, set CREATECODE_PLUGIN_CATALOG or add valid entries under the server user's ~/.createcode/plugins/catalog.",
-              "サーバー管理者が信頼できるカタログを設定する必要があります。自分で管理するサーバーでは、CREATECODE_PLUGIN_CATALOGを設定するか、サーバー実行ユーザーの~/.createcode/plugins/catalogに有効な項目を追加してください。",
-            )}</p>
-            <p>{t("If you don't manage this server, ask its admin.", "このサーバーを管理していない場合は、管理者に依頼してください。")}</p>
-          </div>
-        ) : !marketplaceError ? <p className="session-management-empty">{t("No matching catalog extensions.", "検索に一致するカタログ拡張機能はありません。")}</p> : null}
-      </section>
-
-      <section aria-labelledby="claude-plugins-title">
-        <h3 id="claude-plugins-title">{t("Claude plugins", "Claudeプラグイン")}</h3>
-        <p className="extensions-note">{t("Hooks and MCP servers only run for trusted plugins. Each MCP server still needs its own trust.", "フックとMCPサーバーは信頼済みプラグインでのみ動作します。各サーバーにも信頼設定が必要です。")}</p>
-        {!loading && !loadError && (plugins.length ? (
-          <div>
-            {plugins.map((plugin) => (
-              <article className="session-management-row" key={`${plugin.name}-${plugin.dir}`}>
-                <div className="session-management-copy">
-                  <strong>{plugin.name}{plugin.version ? ` ${plugin.version}` : ""}</strong>
-                  {plugin.description && <small>{plugin.description}</small>}
-                  <small>{plugin.dir}</small>
-                  <small>{plugin.commands} {t("commands", "コマンド")} · {plugin.skills} {t("skills", "スキル")} · {plugin.agents} {t("agents", "エージェント")}</small>
-                  {(plugin.hasHooks || plugin.hasMCPServers) && (
-                    <div className="extensions-badges">
-                      {plugin.hasHooks && <span>{t("Hooks", "フック")}</span>}
-                      {plugin.hasMCPServers && <span>{t("MCP servers", "MCPサーバー")}</span>}
-                    </div>
-                  )}
-                  {plugin.warnings.length > 0 && (
-                    <ul className="extensions-warnings" aria-label={t(`Warnings for ${plugin.name}`, `${plugin.name}の警告`)}>
-                      {plugin.warnings.map((warning, index) => <li key={`${warning}-${index}`}>{warning}</li>)}
-                    </ul>
-                  )}
-                </div>
-                <div className="session-management-actions">
-                  <label className="extensions-toggle">
-                    <input
-                      type="checkbox"
-                      aria-label={t(`Trusted plugin ${plugin.name}`, `プラグイン ${plugin.name}を信頼`)}
-                      checked={plugin.trusted}
-                      disabled={busy || canManage !== true}
-                      onChange={(event) => void updatePlugin(plugin, event.target.checked)}
-                    />
-                    {t("Trusted", "信頼済み")}
-                  </label>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : <p className="session-management-empty">{t("No Claude plugins configured.", "Claudeプラグインは設定されていません。")}</p>)}
-      </section>
-
-      <section aria-labelledby="hooks-title">
-        <h3 id="hooks-title">{t("Hooks", "フック")}</h3>
-        {!loading && !loadError && hooks && (hasHookConfiguration(hooks) ? (
-          <div>
-            {(hooks.pre_tool.length > 0 || hooks.post_tool.length > 0) && (
-              <div>
-                <h4>{t("Legacy commands", "従来のコマンド")}</h4>
-                <ul className="extensions-hook-list">
-                  {hooks.pre_tool.map((command, index) => <li key={`pre-${index}`}>{t("Pre-tool:", "ツール実行前:")} <span>{truncate(command)}</span></li>)}
-                  {hooks.post_tool.map((command, index) => <li key={`post-${index}`}>{t("Post-tool:", "ツール実行後:")} <span>{truncate(command)}</span></li>)}
-                </ul>
-              </div>
-            )}
-            {(["pre_tool_hooks", "post_tool_hooks"] as const).map((phase) => {
-              const groups = groupHooks(hooks[phase]);
-              if (!groups.length) return null;
-              return (
-                <div key={phase}>
-                  <h4>{phase === "pre_tool_hooks" ? t("Plugin pre-tool hooks", "プラグインのツール実行前フック") : t("Plugin post-tool hooks", "プラグインのツール実行後フック")}</h4>
-                  <ul className="extensions-hook-list">
-                    {groups.map((group) => (
-                      <li key={`${group.plugin}-${group.matcher}`}>
-                        {group.plugin || "Local"} · {group.matcher || "all tools"} · {group.commands.length} hook{group.commands.length === 1 ? "" : "s"}
-                        <small>{group.commands.map((command) => truncate(command)).join(" | ")}</small>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-            {hooks.events.length > 0 && (
-              <div>
-                <h4>{t("Unsupported events", "未対応のイベント")}</h4>
-                <ul className="extensions-hook-list" aria-label={t("Unsupported hook events", "未対応のフックイベント")}>
-                  {hooks.events.map((event, index) => <li key={`${event}-${index}`}>{event}</li>)}
-                </ul>
-              </div>
-            )}
-            {hooks.warnings.length > 0 && (
-              <div>
-                <h4>{t("Warnings", "警告")}</h4>
-                <ul className="extensions-warnings" aria-label={t("Hook warnings", "フックの警告")}>
-                  {hooks.warnings.map((warning, index) => <li key={`${warning}-${index}`}>{warning}</li>)}
-                </ul>
-              </div>
-            )}
-          </div>
-        ) : <p className="session-management-empty">{t("No hooks configured.", "フックは設定されていません。")}</p>)}
-      </section>
-
-      <section aria-labelledby="slack-webhook-title">
-        <h3 id="slack-webhook-title">{t("Slack-compatible notifications", "Slack互換通知")}</h3>
-        <p className="extensions-note">
-          {t("Save an HTTPS incoming webhook for approved notify tool calls. Saving this setting does not send a message. A project's .createcode/notify.json can override this default.", "承認されたnotifyツール実行で使うHTTPS incoming webhookを保存します。設定の保存だけではメッセージを送信しません。プロジェクトの.createcode/notify.jsonでこの既定値を上書きできます。")}
-        </p>
-        {webhookError && <p role="alert" className="field-error">{webhookError}</p>}
-        {webhookNotice && <p role="status" className="session-management-notice">{webhookNotice}</p>}
-        <p role="status">
-          {webhook?.source === "environment"
-            ? t("A webhook is managed by CREATECODE_NOTIFY_WEBHOOK.", "WebhookはCREATECODE_NOTIFY_WEBHOOKで管理されています。")
-            : webhook?.source === "secret-store"
-              ? t("A webhook is saved in the current user's secret store. Its URL is never returned to the UI.", "Webhookは現在のユーザーのシークレットストアに保存済みです。URLは画面へ返しません。")
-              : t("No default webhook is saved.", "既定Webhookは保存されていません。")}
-        </p>
-        <label>
-          {t("HTTPS incoming webhook URL", "HTTPS incoming webhook URL")}
-          <input
-            type="password"
-            autoComplete="new-password"
-            spellCheck={false}
-            value={webhookSecret}
-            disabled={webhookBusy || canManage !== true || webhook?.source === "environment"}
-            onChange={(event) => setWebhookSecret(event.target.value)}
-            placeholder="https://hooks.slack.com/services/..."
-          />
-        </label>
-        <div className="session-management-actions">
-          <button type="button" className="primary" disabled={webhookBusy || canManage !== true || !webhookSecret.trim() || webhook?.source === "environment"} onClick={() => void saveWebhook()}>
-            {webhookBusy ? t("Saving…", "保存中…") : t("Save webhook", "Webhookを保存")}
-          </button>
-          {webhook?.source === "secret-store" && <button type="button" className="secondary" disabled={webhookBusy || canManage !== true} onClick={() => void clearWebhook()}>{t("Remove saved webhook", "保存したWebhookを削除")}</button>}
-        </div>
-      </section>
-    </section>
-  );
+  const labels: Record<Filter, string> = { all: t("All", "すべて"), connections: t("Connections", "接続"), plugins: t("Plugins", "プラグイン"), skills: t("Skills", "スキル") };
+  const folderName = cwd.split(/[\\/]/).filter(Boolean).at(-1);
+  // Things the user added hold everywhere; what a folder or another app defines is allowed per folder.
+  const everywhere = view?.page === "server" ? servers.find((item) => item.name === view.name)?.source === "createcode-user"
+    : view?.page === "plugin" ? !!installed.find((item) => item.name === view.name)?.shared : undefined;
+  const scopeNote = everywhere === undefined ? null : <p className="pv-note ext-folder" title={everywhere ? undefined : cwd || undefined}><Folder size={14} aria-hidden="true" />{everywhere
+    ? t("On and off apply in every folder.", "オンとオフは、すべてのフォルダに効きます。")
+    : folderName ? t(`On and off apply to the folder ${folderName} only.`, `オンとオフは、フォルダ ${folderName} だけに効きます。`)
+      : t("On and off apply only to threads without a folder.", "オンとオフは、フォルダを選んでいないスレッドだけに効きます。")}</p>;
+  return <section ref={page} className="extensions" aria-label={t("MCP and plugins", "MCPとプラグイン")}>
+    {connections.dialog}
+    {!view && <div className="ext-top">
+      <label className="ext-search"><Search size={14} aria-hidden="true" />
+        <input type="search" aria-label={t("Search connections, plugins, and skills", "接続・プラグイン・スキルを検索")} placeholder={t("Search", "検索")} value={query} maxLength={120} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && canManage && loaded) void outside.search(query, kinds); }} />
+      </label>
+      <div className="ext-filters" role="group" aria-label={t("Kind", "種類")}>
+        {FILTERS.map((item) => <button key={item} type="button" data-filter={item} aria-pressed={filter === item} onClick={() => choose(item)}>{labels[item]}</button>)}
+      </div>
+    </div>}
+    {error && <div className="pv-actions" role="alert"><p className="pv-result">{t("Could not load this page.", "この画面を読み込めませんでした。")} {error}</p><button type="button" className="secondary" onClick={() => void reload()}>{t("Try again", "もう一度")}</button></div>}
+    {loaded && !canManage && <p className="pv-note" role="status">{t("Only an administrator of this server can make changes here.", "変更できるのは、このサーバーの管理者だけです。")}</p>}
+    {connections.error && <p className="pv-result" role="alert">{connections.error}</p>}
+    {plugins.error && <p className="pv-result" role="alert">{plugins.error}</p>}
+    {plugins.notice && <p className="pv-result" role="status">{plugins.notice}</p>}
+    {loaded ? body() : !error && <p className="pv-note" role="status">{t("Loading…", "読み込み中…")}</p>}
+    {scopeNote}
+  </section>;
 }
-

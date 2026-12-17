@@ -1,57 +1,45 @@
-import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../../../i18n";
-import type { WidgetSize } from "./gridLayout";
+import type { Cells } from "./gridLayout";
+import type { WidgetView } from "./widgetTypes";
 
-export type WidgetState = "loading" | "ready" | "empty" | "unavailable" | "failed";
+export type { WidgetState } from "./widgetTypes";
 
-export type WidgetFrameProps = {
+export type WidgetFrameProps = WidgetView & {
   id: string;
   name: string;
-
-  detail?: string;
-
-  answer?: string;
-
-  answerLabel?: string;
-
-  answerTone?: "needs" | "muted";
-
-  answerNote?: string;
-  size: WidgetSize;
-  state: WidgetState;
-
-  message?: string;
-  partial?: string;
-  action?: { label: string; onClick: () => void };
-  retry?: () => void;
-  children?: ReactNode;
-
-  edit?: ReactNode;
-
-  bare?: boolean;
+  icon: LucideIcon;
+  cells: Cells;
+  /** Edit mode: the card is a thing to move, so nothing inside it can be pressed. */
+  editing?: boolean;
 };
 
-export default function WidgetFrame({ id, name, detail, answer, answerLabel, answerTone, answerNote, size, state, message, partial, action, retry, children, edit, bare }: WidgetFrameProps) {
+/**
+ * A neutral card: icon chip + name + answer. State colour lives only on the
+ * chip and the words. At 1x1 the name takes the chip's place, so a lone number always says what it counts.
+ */
+export default function WidgetFrame({ id, name, icon: Icon, cells, detail, answer, answerLabel, answerTone, answerNote, tone, state, message, partial, action, retry, updated, children, editing }: WidgetFrameProps) {
   const { t } = useI18n();
   const headingId = `nh-${id}-title`;
-
   const failed = state === "failed";
+  const compact = cells.w === 1 && cells.h === 1;
   const shownAnswer = failed && answer === undefined ? t("Could not read", "読めませんでした") : answer;
   const headAction = failed && retry ? { label: t("Try again", "もう一度"), onClick: retry } : action;
-  return <section className="nh-widget" data-bare={bare || undefined} data-size={size} data-state={state} aria-labelledby={headingId} aria-busy={state === "loading" || undefined}>
-    <header className={bare && !edit ? "nh-widget-head sr-only" : "nh-widget-head"}>
-      <h2 id={headingId}>{name}{detail && <small className="nh-widget-detail" title={detail}>{detail}</small>}</h2>
+  const chipTone = tone ?? (failed ? "failed" : "neutral");
+  return <section className="nh-widget" data-w={cells.w} data-h={cells.h} data-compact={compact || undefined} data-state={state} aria-labelledby={headingId} aria-busy={state === "loading" || undefined}>
+    <header className="nh-widget-head">
+      {!compact && <span className="nh-chip" data-chip={chipTone} aria-hidden="true"><Icon size={14} strokeWidth={2} /></span>}
+      <h2 id={headingId} title={compact ? name : undefined}>{name}{detail && <small className="nh-widget-detail" title={detail}>{detail}</small>}</h2>
       {shownAnswer !== undefined && state !== "loading" && <span className="nh-widget-answer" data-tone={failed ? "error" : answerTone} aria-label={failed ? undefined : answerLabel} title={shownAnswer}>{shownAnswer}</span>}
       {answerNote && state !== "loading" && <small className="nh-widget-answer-note">{answerNote}</small>}
       {partial && <span className="nh-widget-partial" title={partial}>{t("Partial", "一部だけ")}<span className="sr-only">: {partial}</span></span>}
-      {headAction && !edit && <button type="button" className="nh-widget-action" onClick={headAction.onClick}>{headAction.label}</button>}
+      {headAction && !editing && (!compact || failed) && <button type="button" className="nh-widget-action" onClick={headAction.onClick}>{headAction.label}</button>}
     </header>
-    {edit}
-    <div className="nh-widget-body">
+    <div className="nh-widget-body" inert={editing}>
       {state === "loading" ? <div className="nh-skeleton" aria-hidden="true"><i /><i /><i /></div>
         : state === "ready" ? children
           : <p className="nh-widget-message" role={failed ? "alert" : undefined} title={failed ? message : undefined}>{message}</p>}
     </div>
+    {updated && state === "ready" && !compact && <p className="nh-widget-updated">{updated}</p>}
   </section>;
 }
-

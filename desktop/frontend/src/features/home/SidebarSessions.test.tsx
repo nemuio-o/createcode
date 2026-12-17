@@ -51,7 +51,7 @@ test("the same folder spelled with different slashes is one group and one folder
   assert.deepEqual(groups[0].folders.get("C:/x/mainhome/ws")?.map((session) => session.id), ["a", "b"]);
 });
 
-test("empty unnamed groups are dropped while named projects without sessions remain", () => {
+test("empty unnamed groups are dropped while named projects without threads remain", () => {
   const projects = [{ path: "/empty-auto", name: "", sessions: 0 }, { path: "/named", name: "Named", sessions: 0 }];
   const groups = groupProjectSessions([], projects, {});
   assert.deepEqual(groups.map((group) => group.path), ["/named"]);
@@ -76,57 +76,13 @@ function renderSidebar(overrides: Partial<Parameters<typeof SidebarSessions>[0]>
   document.body.append(container);
   const root = createRoot(container);
   const props = {
-    sessions: [], projects: [], associations: {}, runs: [], notices: [], approvals: [], show: "all" as const, activeSessionID: "",
-    onOpenSession: () => {}, onOpenProject: () => {}, onPin: () => {},
+    sessions: [], projects: [], associations: {}, runs: [], notices: [], approvals: [], activeSessionID: "",
+    onOpenSession: () => {}, onOpenProject: () => {}, onPin: () => {}, onTrash: () => {},
     ...overrides,
   };
   act(() => root.render(createElement(SidebarSessions, props)));
   return { container, cleanup: () => { act(() => root.unmount()); container.remove(); } };
 }
-
-test("the approval filter hides sections and projects that are not waiting", () => {
-  const view = renderSidebar({
-    sessions: [sidebarSession("waiting", "/waiting"), sidebarSession("busy", "/busy")],
-    projects: [{ path: "/waiting", name: "Waiting project", sessions: 1 }, { path: "/busy", name: "Busy project", sessions: 1 }],
-    runs: [runFor("run-busy", "busy", "running", 1)],
-    approvals: [{ id: "approval", run_id: "run-waiting", session: "waiting", tool: "bash", args: "", status: "pending" } as Approval],
-    show: "approval",
-  });
-  try {
-    const text = view.container.textContent || "";
-    assert.match(text, /waiting/);
-    assert.match(text, /Waiting project/);
-    assert.doesNotMatch(text, /busy/);
-    assert.doesNotMatch(text, /Busy project/);
-  } finally {
-    view.cleanup();
-  }
-});
-
-test("the running filter includes queued sections", () => {
-  const view = renderSidebar({
-    sessions: [sidebarSession("queued", "/queued"), sidebarSession("idle", "/idle")],
-    projects: [{ path: "/queued", name: "Queued project", sessions: 1 }, { path: "/idle", name: "Idle project", sessions: 1 }],
-    runs: [runFor("run", "queued", "queued", 1)],
-    show: "running",
-  });
-  try {
-    assert.match(view.container.textContent || "", /queued/);
-    assert.doesNotMatch(view.container.textContent || "", /idle/);
-  } finally {
-    view.cleanup();
-  }
-});
-
-test("an active filter with no matches shows one empty message", () => {
-  const view = renderSidebar({ sessions: [sidebarSession("idle", "/idle")], projects: [{ path: "/idle", name: "Idle", sessions: 1 }], show: "unread" });
-  try {
-    const message = view.container.querySelector('[role="status"]');
-    assert.equal(message?.textContent, "No sections have unread updates.");
-  } finally {
-    view.cleanup();
-  }
-});
 
 test("the sidebar renders the shared status icon with an accessible name", () => {
   const view = renderSidebar({
@@ -142,4 +98,21 @@ test("the sidebar renders the shared status icon with an accessible name", () =>
   } finally {
     view.cleanup();
   }
+});
+
+test("each thread has a trash button beside its pin; a running thread cannot be moved", () => {
+  const moved: string[] = [];
+  const view = renderSidebar({
+    sessions: [sidebarSession("idle", "/work"), sidebarSession("busy", "/work")],
+    projects: [{ path: "/work", name: "Work", sessions: 2 }],
+    runs: [runFor("r", "busy", "running", 1)],
+    onTrash: (session) => { moved.push(session.id); },
+  });
+  try {
+    const button = (id: string) => view.container.querySelector<HTMLButtonElement>(`[aria-label="Move ${id} to the trash"]`)!;
+    assert.ok(button("idle").previousElementSibling?.classList.contains("session-pin"));
+    act(() => { button("busy").click(); button("idle").click(); });
+    assert.equal(button("busy").disabled, true);
+    assert.deepEqual(moved, ["idle"]);
+  } finally { view.cleanup(); }
 });

@@ -52,10 +52,12 @@ import (
 	"github.com/nemuio-o/createcode/internal/model"
 	"github.com/nemuio-o/createcode/internal/plugin"
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/providerpreset"
 	"github.com/nemuio-o/createcode/internal/release"
 	"github.com/nemuio-o/createcode/internal/run"
 	"github.com/nemuio-o/createcode/internal/sandboxmode"
 	"github.com/nemuio-o/createcode/internal/schedule"
+	"github.com/nemuio-o/createcode/internal/searxng"
 	"github.com/nemuio-o/createcode/internal/session"
 	"github.com/nemuio-o/createcode/internal/share"
 	"github.com/nemuio-o/createcode/internal/skill"
@@ -335,6 +337,7 @@ func (r *agentRegistry) pending() map[string]int {
 }
 
 type server struct {
+	searxng  *searxng.Manager
 	st       *session.Store
 	token    string
 	localIPC bool
@@ -372,6 +375,8 @@ type server struct {
 	triggerWatchClose bool
 
 	runLocks sync.Map
+
+	interruptedNoticeMu sync.Mutex
 
 	keepAwake *keepawake.Controller
 
@@ -456,6 +461,7 @@ func newServer(st *session.Store, token string, ledger *run.Store, max int, wait
 	asks := newAskBroker()
 	asks.st = st
 	s := &server{
+		searxng:           newSearchManager(),
 		st:                st,
 		token:             token,
 		ledger:            ledger,
@@ -819,10 +825,20 @@ func (s *server) registerRoutes(mux *apiroutes.Mux) {
 	mux.HandleFunc("/api/v1/keymap", s.handleKeymap)
 	mux.HandleFunc("/api/v1/hooks", s.handleHooks)
 	mux.HandleFunc("/api/v1/mcp", s.handleMCP)
+	mux.HandleFunc("/api/v1/mcp/check", s.handleMCPCheck)
+	mux.HandleFunc("/api/v1/mcp/{name}", s.handleMCPItem)
 	mux.HandleFunc("/api/v1/mcp/auth", s.handleMCPAuth)
 	mux.HandleFunc("/api/v1/rules", s.handleRules)
 	mux.HandleFunc("/api/v1/memory", s.handleMemory)
 	mux.HandleFunc("/api/v1/plugins", s.handlePlugins)
+	mux.HandleFunc("/api/v1/plugins/github", s.handlePluginGitHubSearch)
+	mux.HandleFunc("/api/v1/plugins/github/{owner}/{repo}", s.handlePluginGitHubRepo)
+	mux.HandleFunc("/api/v1/mcp-registry", s.handleMCPRegistry)
+	mux.HandleFunc("/api/v1/mcp-github/{owner}/{repo}", s.handleMCPGitHubRepo)
+	mux.HandleFunc("/api/v1/plugins/sources", s.handlePluginSources)
+	mux.HandleFunc("/api/v1/plugins/sources/{source}", s.handlePluginSource)
+	mux.HandleFunc("/api/v1/plugins/sources/{source}/refresh", s.handlePluginSourceRefresh)
+	mux.HandleFunc("/api/v1/plugins/sources/{source}/plugins/{plugin}/install", s.handlePluginSourceInstall)
 	mux.HandleFunc("/api/v1/workspace/trust", s.handleWorkspaceTrust)
 	mux.HandleFunc("/api/v1/sandbox/status", s.handleSandboxStatus)
 	mux.HandleFunc("/api/v1/plugins/marketplace", s.handlePluginMarketplace)
@@ -839,6 +855,9 @@ func (s *server) registerRoutes(mux *apiroutes.Mux) {
 	mux.HandleFunc("/api/v1/models/refresh", s.handleModelsRefresh)
 	mux.HandleFunc("/api/v1/providers", s.handleProviderPresets)
 	mux.HandleFunc("/api/v1/providers/setup", s.handleProviderSetup)
+	mux.HandleFunc("/api/v1/providers/{provider}", s.handleProviderItem)
+	mux.HandleFunc("/api/v1/providers/{provider}/key", s.handleProviderKey)
+	mux.HandleFunc("/api/v1/providers/{provider}/check", s.handleProviderCheck)
 	mux.HandleFunc("/api/v1/settings", s.handleSettings)
 	mux.HandleFunc("/api/v1/settings/external-directories", s.handleExternalDirectories)
 	mux.HandleFunc("/api/v1/credentials", s.handleCredentials)
@@ -1909,6 +1928,8 @@ func Serve(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	s.startSearch(ctx)
+	defer s.searxng.Close()
 
 	if webEnabled {
 		webRoot, rootErr := webui.Resolve(webRootFlag)
@@ -1998,6 +2019,7 @@ func Serve(args []string) error {
 		log.Printf("marked interrupted: %d run(s), %d intent(s), %d job(s)",
 			res.Runs, res.Intents, res.Jobs)
 	}
+	go s.notifyInterruptedRuns(context.Background())
 
 	if n, err := st.ExpireAllPending(ctx); err != nil {
 		log.Printf("warning: pending question sweep: %v", err)
@@ -2349,6 +2371,13 @@ func (s *server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 			writeProblem(w, http.StatusNotImplemented, "async unavailable", "async prompts require a run ledger")
 			return
 		}
+		// Refuse before accepting: the sender keeps the text and can pick another model.
+		if selectedAgent == nil || selectedAgent.Model == "" {
+			if err := s.sessionProviderReady(r.Context(), body.SessionID, body.Cwd); err != nil {
+				writeProblem(w, http.StatusConflict, "provider unavailable", err.Error())
+				return
+			}
+		}
 		select {
 		case s.sem <- struct{}{}:
 		case <-time.After(s.wait):
@@ -2483,6 +2512,22 @@ func (s *server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 	s.drainQueued()
 }
 
+// sessionProviderReady reports why the thread's model cannot be used when it
+// names a provider that is no longer connected.
+func (s *server) sessionProviderReady(ctx context.Context, sessionID, cwd string) error {
+	if s.st == nil || sessionID == "" {
+		return nil
+	}
+	stored, err := s.st.GetSession(ctx, sessionID)
+	if err != nil || stored == nil {
+		return nil
+	}
+	cfg := config.ResolveFor(cwd)
+	cfg.Model = resolveConfiguredModel(model.ResolveID(cfg.Model), stored.Model).Model
+	_, err = providerpreset.Apply(cfg)
+	return err
+}
+
 func (s *server) startAsyncRun(runID, sessionID, cwd, prompt string, imagePaths []string, inlineImages, displayPreviews []attach.Image, mode, effort string, plan promptPlan, actor string, persistedPrompt bool, selectedAgent *session.AgentDef, release func()) {
 	ctx := s.backgroundCtx
 	if ctx == nil {
@@ -2605,6 +2650,12 @@ func (s *server) runAsync(ctx context.Context, runID, sessionID, cwd, prompt str
 		s.finalizeWallClock(ctx, runID, runTimeoutFromContext(ctx))
 	}
 	if err != nil {
+		if s.ledger != nil && !wall {
+			// Stopped before the agent took the run over (no provider, no key): the
+			// run is still pending and nobody else will end it. Any other run has
+			// already left pending and is not changed here.
+			_ = s.ledger.FailPendingAgentRun(context.WithoutCancel(ctx), runID, err.Error())
+		}
 		if s.st != nil {
 			persistCtx := context.WithoutCancel(ctx)
 			errText := err.Error()
@@ -2686,19 +2737,13 @@ func (b approvalBackend) Status(ctx context.Context, id string) (string, error) 
 	return ap.Status, nil
 }
 
-func deriveTitleFromPrompt(prompt string) string {
-	for _, line := range strings.Split(prompt, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		runes := []rune(line)
-		if len(runes) > 60 {
-			return string(runes[:60]) + "…"
-		}
-		return line
+func isPlaceholderThreadTitle(title string) bool {
+	switch strings.ToLower(strings.TrimSpace(title)) {
+	case "", "(chat)", "new section", "new session", "new thread", "untitled":
+		return true
+	default:
+		return false
 	}
-	return ""
 }
 
 func (s *server) autoTitleSession(ctx context.Context, sessionID, prompt string) {
@@ -2706,14 +2751,17 @@ func (s *server) autoTitleSession(ctx context.Context, sessionID, prompt string)
 		return
 	}
 	sess, err := s.st.GetSession(ctx, sessionID)
-	if err != nil || sess == nil || strings.TrimSpace(sess.Title) != "" {
+	if err != nil || sess == nil || !isPlaceholderThreadTitle(sess.Title) {
 		return
 	}
-	title := deriveTitleFromPrompt(prompt)
+	title := deriveThreadTitle(prompt)
 	if title == "" {
 		return
 	}
-	_ = s.st.UpdateSessionMeta(ctx, sessionID, &title, nil, nil, nil)
+	if err := s.st.UpdateSessionMeta(ctx, sessionID, &title, nil, nil, nil); err != nil {
+		return
+	}
+	s.emitSession(sessionID, "session", map[string]any{"id": sessionID, "title": title})
 }
 
 func (s *server) execute(ctx context.Context, sessionID, cwd, prompt, mode string) (string, string, error) {
@@ -2876,7 +2924,7 @@ func (s *server) writeSessionModel(w http.ResponseWriter, sess *session.Session)
 	resolved := resolveModelChoice(cfg.Model, "", sess.Model, "", os.Getenv("CREATECODE_MODEL"))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sessionID": sess.ID,
-		"model":     resolved.Model,
+		"model":     providerpreset.Plain(cfg, resolved.Model),
 		"source":    resolved.Source,
 		"stored":    sess.Model,
 	})
@@ -3646,33 +3694,56 @@ func (s *server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		s.listMCP(w, r)
 	case http.MethodPut:
 		s.updateMCP(w, r)
+	case http.MethodPost:
+		s.createMCP(w, r)
 	default:
-		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use GET or PUT")
+		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use GET, PUT or POST")
 	}
 }
 
 func mcpServerView(e mcp.Entry) map[string]any {
-	keys := make([]string, 0, len(e.Config.Env))
+	envSet := map[string]bool{}
 	for k := range e.Config.Env {
+		envSet[k] = true
+	}
+	if e.Source == mcp.SourceCreateCodeGen {
+		for _, k := range e.Config.SecretEnv {
+			envSet[k] = true
+		}
+	}
+	keys := make([]string, 0, len(envSet))
+	for k := range envSet {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	headerKeys := make([]string, 0, len(e.Config.Headers))
+	headerSet := map[string]bool{}
 	for k := range e.Config.Headers {
+		headerSet[k] = true
+	}
+	if e.Source == mcp.SourceCreateCodeGen {
+		for _, k := range e.Config.SecretHeaders {
+			headerSet[k] = true
+		}
+	}
+	headerKeys := make([]string, 0, len(headerSet))
+	for k := range headerSet {
 		headerKeys = append(headerKeys, k)
 	}
 	sort.Strings(headerKeys)
+	disabledTools := make([]string, 0, len(e.Config.DisabledTools))
+	disabledTools = append(disabledTools, e.Config.DisabledTools...)
 	view := map[string]any{
-		"name":       e.Name,
-		"source":     e.Source,
-		"transport":  e.Transport(),
-		"enabled":    e.Enabled,
-		"trusted":    e.Trusted,
-		"needsTrust": !e.Trusted,
-		"envKeys":    keys,
-		"headerKeys": headerKeys,
-		"native":     e.Source == mcp.SourceCreateCode || e.Source == mcp.SourceCreateCodeGen,
-		"digest":     mcp.DefinitionDigest(e.Config),
+		"name":          e.Name,
+		"source":        e.Source,
+		"transport":     e.Transport(),
+		"enabled":       e.Enabled,
+		"trusted":       e.Trusted,
+		"needsTrust":    !e.Trusted,
+		"envKeys":       keys,
+		"headerKeys":    headerKeys,
+		"disabledTools": disabledTools,
+		"native":        e.Source == mcp.SourceCreateCode || e.Source == mcp.SourceCreateCodeGen,
+		"digest":        mcp.DefinitionDigest(e.Config),
 	}
 	command, args, url := e.Config.Command, e.Config.Args, e.Config.URL
 	if e.Config.RawCommand != "" {
@@ -3710,11 +3781,12 @@ func (s *server) updateMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Name    string `json:"name"`
-		Source  string `json:"source"`
-		Digest  string `json:"digest"`
-		Enabled *bool  `json:"enabled"`
-		Trusted *bool  `json:"trusted"`
+		Name          string    `json:"name"`
+		Source        string    `json:"source"`
+		Digest        string    `json:"digest"`
+		Enabled       *bool     `json:"enabled"`
+		Trusted       *bool     `json:"trusted"`
+		DisabledTools *[]string `json:"disabledTools"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
 		writeProblem(w, http.StatusBadRequest, "invalid body", err.Error())
@@ -3730,12 +3802,24 @@ func (s *server) updateMCP(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusConflict, "source mismatch", "server definition changed; reload and retry")
 		return
 	}
+	native := entry.Source == mcp.SourceCreateCode || entry.Source == mcp.SourceCreateCodeGen
+	if body.DisabledTools != nil {
+		if !native {
+			writeProblem(w, http.StatusConflict, "not a native server", "disabledTools can be changed only for createcode and createcode-user definitions")
+			return
+		}
+		cleaned, err := normalizeDisabledTools(*body.DisabledTools)
+		if err != nil {
+			writeProblem(w, http.StatusBadRequest, "invalid disabledTools", err.Error())
+			return
+		}
+		body.DisabledTools = &cleaned
+	}
 
 	if body.Trusted != nil && *body.Trusted && body.Digest != "" && body.Digest != mcp.DefinitionDigest(entry.Config) {
 		writeProblem(w, http.StatusConflict, "definition changed", "server definition changed; reload and retry")
 		return
 	}
-	native := entry.Source == mcp.SourceCreateCode || entry.Source == mcp.SourceCreateCodeGen
 	if !native && body.Trusted != nil && body.Enabled != nil {
 
 		writeProblem(w, http.StatusBadRequest, "one change at a time", "change trusted or enabled in separate requests for definitions from "+entry.Source)
@@ -3761,6 +3845,12 @@ func (s *server) updateMCP(w http.ResponseWriter, r *http.Request) {
 			err = mcp.SetExternalEnabled(root, entry.Source, body.Name, *body.Enabled)
 		}
 		if err != nil {
+			writeProblem(w, http.StatusInternalServerError, "update failed", err.Error())
+			return
+		}
+	}
+	if body.DisabledTools != nil {
+		if err := mcp.SetDisabledTools(root, entry.Source, body.Name, *body.DisabledTools); err != nil {
 			writeProblem(w, http.StatusInternalServerError, "update failed", err.Error())
 			return
 		}
@@ -4077,6 +4167,7 @@ func claudePluginView(p plugin.ClaudePlugin) map[string]any {
 		"dir":           p.Dir,
 		"enabled":       p.Enabled,
 		"trusted":       p.Trusted,
+		"shared":        p.Shared,
 		"digest":        digest,
 		"commands":      p.Commands,
 		"skills":        p.Skills,
@@ -4084,7 +4175,20 @@ func claudePluginView(p plugin.ClaudePlugin) map[string]any {
 		"warnings":      warnings,
 		"hasHooks":      isRegularFile(p.HooksPath),
 		"hasMCPServers": isRegularFile(p.MCPServersPath),
+		"source":        p.Source,
+		"commandNames":  stringSliceOrEmpty(p.CommandNames),
+		"skillNames":    stringSliceOrEmpty(p.SkillNames),
+		"agentNames":    stringSliceOrEmpty(p.AgentNames),
+		"hookCommands":  stringSliceOrEmpty(p.HookCommands),
+		"mcpServers":    stringSliceOrEmpty(p.MCPServers),
 	}
+}
+
+func stringSliceOrEmpty(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }
 
 func isRegularFile(path string) bool {
@@ -4342,10 +4446,19 @@ func (s *server) handleModelsRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := config.ResolveProfileFor(workspaceRoot(r), "")
-	ids, err := model.FetchIDsForModel(r.Context(), cfg.BaseURL, cfg.APIKey, cfg.Model)
+	listed, err := model.FetchModels(r.Context(), cfg.BaseURL, cfg.APIKey, cfg.Model)
 	if err != nil {
 		writeProblem(w, http.StatusBadGateway, "model refresh failed", err.Error())
 		return
+	}
+	if preset, ok := providerpreset.InUse(cfg); ok {
+		_ = model.SaveList(preset.ID, listed)
+	}
+	ids := make([]string, 0, len(listed))
+	for _, entry := range listed {
+		if entry.ID != "" {
+			ids = append(ids, entry.ID)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ids": ids})
 }
@@ -4379,7 +4492,8 @@ func (s *server) handleModels(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use GET")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": model.All()})
+	cfg := config.ResolveProfileFor(workspaceRoot(r), "")
+	writeJSON(w, http.StatusOK, map[string]any{"items": providerModelItems(cfg)})
 }
 
 func (s *server) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -4812,13 +4926,19 @@ func (s *server) handleSessionCompact(w http.ResponseWriter, r *http.Request) {
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	cfg, err := config.LoadFor(cwd)
-	if err != nil {
-		writeProblem(w, http.StatusInternalServerError, "provider unavailable", err.Error())
+	cfg := config.ResolveFor(cwd)
+	cfg.Model = resolveConfiguredModel(cfg.Model, sess.Model).Model
+	applied, applyErr := providerpreset.Apply(cfg)
+	if applyErr != nil {
+		writeProblem(w, http.StatusConflict, "provider unavailable", applyErr.Error())
 		return
 	}
-	cfg.Model = resolveConfiguredModel(cfg.Model, sess.Model).Model
-	resp, err := provider.NewWithKeys(cfg.BaseURL, configKeyPool(cfg)).Chat(ctx, cfg.Model,
+	cfg, keyErr := config.RequireKey(applied)
+	if keyErr != nil {
+		writeProblem(w, http.StatusInternalServerError, "provider unavailable", keyErr.Error())
+		return
+	}
+	resp, err := provider.ForModelWithKeys(cfg.BaseURL, configKeyPool(cfg), cfg.Model).Chat(ctx, cfg.Model,
 		[]provider.Message{{Role: provider.RoleUser, Content: compactionPrompt(body.Focus, history)}}, nil)
 	if err != nil || resp == nil || len(resp.Choices) == 0 {
 		writeProblem(w, http.StatusBadGateway, "compaction failed", "the provider did not return a summary")
@@ -7335,17 +7455,24 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 	}
 	mode = normMode
 	plan := promptPlanFromContext(ctx)
-	cfg, err := config.LoadFor(cwd)
-	if err != nil {
-		return sessionID, "", promptFail(http.StatusInternalServerError, err)
-	}
+	cfg := config.ResolveFor(cwd)
 	cfg.Model = model.ResolveID(cfg.Model)
+	unappliedModel := cfg.Model
 	if sessionID != "" {
 		stored, getErr := st.GetSession(ctx, sessionID)
 		if getErr != nil {
 			return sessionID, "", promptFail(http.StatusNotFound, getErr)
 		}
 		cfg.Model = resolveConfiguredModel(cfg.Model, stored.Model).Model
+		unappliedModel = cfg.Model
+	}
+	applied, applyErr := providerpreset.Apply(cfg)
+	if applyErr != nil {
+		return sessionID, "", promptFail(http.StatusConflict, applyErr)
+	}
+	cfg, keyErr := config.RequireKey(applied)
+	if keyErr != nil {
+		return sessionID, "", promptFail(http.StatusInternalServerError, keyErr)
 	}
 	ws, err := tool.NewWorkspace(cwd)
 	if err != nil {
@@ -7372,7 +7499,7 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 		return sessionID, "", promptFail(http.StatusInternalServerError, err)
 	}
 	if sessionID == "" {
-		sessionID, err = st.CreateProjectSession(ctx, core.TruncateRunes(prompt, 60), ws.Root, cfg.Model)
+		sessionID, err = st.CreateProjectSession(ctx, core.TruncateRunes(prompt, 60), ws.Root, unappliedModel)
 		if err != nil {
 			return "", "", promptFail(http.StatusInternalServerError, err)
 		}
@@ -7400,18 +7527,6 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 	}
 	if err := hydratePromptHistoryImages(ctx, st, sessionID, cwd, history); err != nil {
 		return sessionID, "", promptFail(http.StatusBadRequest, err)
-	}
-	var workspaceSuggestion string
-	temporarySession, err := st.IsTemporarySession(ctx, sessionID)
-	if err != nil {
-		return sessionID, "", promptFail(http.StatusInternalServerError, err)
-	}
-	if temporarySession && !hasAssistantMessage(history) {
-		projects, projectErr := st.ListProjects(ctx)
-		if projectErr != nil {
-			return sessionID, "", promptFail(http.StatusInternalServerError, projectErr)
-		}
-		workspaceSuggestion = firstWorkspaceSuggestionPrompt(projects)
 	}
 	foundPersistedPrompt := false
 	if ctx.Value(persistedPromptKey{}) == true {
@@ -7499,12 +7614,9 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 			return p.Version, nil
 		},
 	})
-	system := agentrun.ProjectRulesForSession(ws, sessionID)
+	system := baseServerSystemPrompt(agentrun.ProjectRulesForSession(ws, sessionID))
 	if selected, ok := ctx.Value(selectedAgentKey{}).(session.AgentDef); ok {
 		system = agentSystemInstructions(system, selected)
-	}
-	if workspaceSuggestion != "" {
-		system = strings.TrimSpace(system + "\n\n" + workspaceSuggestion)
 	}
 	if mp := agent.ModePrompt(mode); mp != "" {
 		system = strings.TrimSpace(mp + "\n\n" + system)

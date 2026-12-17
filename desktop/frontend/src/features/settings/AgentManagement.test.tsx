@@ -104,7 +104,7 @@ test("agent creation preserves the form when its result cannot be confirmed and 
     assert.equal(optional.open, false, "optional fields should not crowd the name-only creation flow");
     assert.equal((view.container.querySelector('[aria-label="Agent model"]') as HTMLInputElement).value, "");
     assert.match(view.container.textContent || "", /Leave blank to inherit the model selected for each conversation/);
-    assert.match(view.container.textContent || "", /Desktop sessions always stay in their selected workspace/);
+    assert.match(view.container.textContent || "", /Desktop threads always stay in their selected workspace/);
     await act(async () => { optional.querySelector("summary")!.click(); });
     await change(view.container, "Agent name", "tester");
     await change(view.container, "Agent model", "model-test");

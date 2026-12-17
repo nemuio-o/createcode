@@ -16,7 +16,7 @@ const run = (id: string, status: string, updated: number, extra: Partial<Run> = 
 
 const approval = (id: string, session: string, status = "pending"): Approval => ({ id, run_id: "", session, tool: "shell", args: "{}", status });
 
-test("idle sessions with nothing to report produce no strip", () => {
+test("idle threads with nothing to report produce no strip", () => {
   assert.deepEqual(deriveStatusEntries({ runs: [], approvals: [], sessionID: "s1" }), []);
   assert.deepEqual(deriveStatusEntries({ runs: [], approvals: [], sessionID: "home" }), []);
   assert.deepEqual(deriveStatusEntries({ runs: [run("r", "completed", 1)], approvals: [], sessionID: "other" }), []);
@@ -33,7 +33,7 @@ test("an active run is summarised and hides the previous outcome", () => {
   assert.deepEqual(deriveStatusEntries({ runs: [run("p", "pending", 1)], approvals: [], sessionID: "s1" }), [{ kind: "queued" }]);
 });
 
-test("pending approvals for this session are counted alongside the run", () => {
+test("pending approvals for this thread are counted alongside the run", () => {
   const entries = deriveStatusEntries({
     runs: [run("now", "running", 2)],
     approvals: [approval("a", "s1"), approval("b", "s1"), approval("c", "s2")],

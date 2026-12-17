@@ -1123,6 +1123,18 @@ func LoadClientRegistration(serverName string) (*ClientRegistration, error) {
 	return &reg, nil
 }
 
+// DeleteClientRegistration removes a saved dynamic client registration.
+func DeleteClientRegistration(serverName string) error {
+	path, err := savePrivateJSONFile("mcp-clients", tokenFileKey(serverName))
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 var tokenKeyPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
 func tokenFileKey(serverName string) string {

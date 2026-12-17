@@ -50,6 +50,9 @@ test("Workspace blocks checkpoint restore while an editor has unsaved changes", 
     return new Response("Not found", { status: 404 });
   };
 
+  // These tests start with the panels already open; an unsaved layout is read from the empty key.
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: dom.window.localStorage });
+  localStorage.setItem("", JSON.stringify({ panels: ["Files", "Git", "Shell", "Diff:*"], tab: "Files" }));
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -86,13 +89,13 @@ test("Workspace blocks checkpoint restore while an editor has unsaved changes", 
     assert.ok(props?.onChange, "editor exposes its React change handler");
     await act(async () => { props.onChange!({ target: { value: "unsaved edit" } }); });
 
-    assert.equal(container.querySelector('[aria-label="Restore files to before this session"]'), null,
+    assert.equal(container.querySelector('[aria-label="Restore files to before this thread"]'), null,
       "the irreversible restore is not a tool button next to Refresh");
     const more = container.querySelector<HTMLButtonElement>('[aria-label="More workspace actions"]');
     assert.ok(more, "the caption has a menu for further actions");
     await act(async () => { more.click(); });
     assert.equal(more.getAttribute("aria-expanded"), "true");
-    const restore = container.querySelector<HTMLButtonElement>('[role="menuitem"][aria-label="Restore files to before this session"]');
+    const restore = container.querySelector<HTMLButtonElement>('[role="menuitem"][aria-label="Restore files to before this thread"]');
     assert.ok(restore, "checkpoint restore is a menu item");
     assert.ok(restore.classList.contains("danger"), "the restore item uses the danger colour");
     await act(async () => { restore.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });

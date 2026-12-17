@@ -185,18 +185,6 @@
   min-height: 24px;
 }
 
-.app-notify .check-label input[type="checkbox"],
-.settings-dialog .settings-content .app-notify .check-label input[type="checkbox"] {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  accent-color: var(--cc-accent);
-}
-
 .settings-dialog .settings-content .app-notify-options .check-label {
   margin: var(--cc-space-2) 0;
 }
@@ -216,6 +204,7 @@
 }
 
 .app-away {
+  cursor: pointer;
   position: fixed;
   right: 16px;
   bottom: 16px;
@@ -264,12 +253,6 @@
 
 .app-away-close:hover {
   background: var(--cc-hover);
-}
-
-.app-away-empty {
-  margin: var(--cc-space-8) 0 0;
-  color: var(--cc-muted);
-  font-size: var(--cc-type-md);
 }
 
 .app-away-body {

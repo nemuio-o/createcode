@@ -1,7 +1,7 @@
 import type { Session } from "../../api";
 
 export function quotedBlock(fromTitle: string, text: string): string {
-  const header = `From ${fromTitle.trim() || "untitled session"}:`;
+  const header = `From ${fromTitle.trim() || "untitled thread"}:`;
   const body = text
     .replace(/\r\n/g, "\n")
     .replace(/\n+$/, "")

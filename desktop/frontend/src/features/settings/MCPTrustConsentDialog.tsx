@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import { ShieldAlert, X } from "lucide-react";
 import { useI18n } from "../../i18n";
+import { sourceLabel } from "./extensionsModel";
 
 export type MCPTrustSubject = {
   name: string;
@@ -74,7 +75,7 @@ export function MCPTrustConsentDialog({ server, busy, onConfirm, onCancel }: {
         )}</p>}
         <dl className="mcp-consent-facts">
           <dt>{t("Defined in", "定義元")}</dt>
-          <dd>{server.source}</dd>
+          <dd>{sourceLabel(server.source, t)}</dd>
           <dt>{t("Environment variables", "環境変数")}</dt>
           <dd>{server.envKeys.length ? server.envKeys.join(", ") : t("None", "なし")}</dd>
           {!local && <>

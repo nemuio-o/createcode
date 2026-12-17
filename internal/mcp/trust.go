@@ -134,6 +134,34 @@ func (t *TrustList) Remove(root, name string) error {
 	return t.save(root, next)
 }
 
+// ForgetTrust drops any trust entry for one source and server name.
+func ForgetTrust(root, source, name string) error {
+	return withConfigLock(root, nil, func() error {
+		tl, err := loadTrustStrict(root)
+		if err != nil {
+			return err
+		}
+		allowed := make([]Trust, 0, len(tl.Allowed))
+		for _, a := range tl.Allowed {
+			if a.Source == source && a.Name == name {
+				continue
+			}
+			allowed = append(allowed, a)
+		}
+		if len(tl.Disabled) > 0 {
+			disabled := make([]Trust, 0, len(tl.Disabled))
+			for _, d := range tl.Disabled {
+				if d.Source == source && d.Name == name {
+					continue
+				}
+				disabled = append(disabled, d)
+			}
+			tl.Disabled = disabled
+		}
+		return tl.save(root, allowed)
+	})
+}
+
 func (t *TrustList) save(root string, next []Trust) error {
 	sort.Slice(next, func(i, j int) bool {
 		if next[i].Source != next[j].Source {

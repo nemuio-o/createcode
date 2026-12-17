@@ -59,6 +59,9 @@ func (t MCPTool) Run(ctx context.Context, raw json.RawMessage) (Result, error) {
 			client.Close()
 			var toolNames []string
 			for _, tl := range tools {
+				if e.Config.ToolDisabled(tl.Name) {
+					continue
+				}
 				toolNames = append(toolNames, tl.Name)
 			}
 			lines = append(lines, fmt.Sprintf("%s: %s", e.Name, strings.Join(toolNames, ", ")))
@@ -72,6 +75,9 @@ func (t MCPTool) Run(ctx context.Context, raw json.RawMessage) (Result, error) {
 	}
 	if err := entry.Runnable(); err != nil {
 		return Result{}, err
+	}
+	if entry.Config.ToolDisabled(a.Tool) {
+		return Result{}, fmt.Errorf("MCP tool %q on server %q is disabled", a.Tool, a.Server)
 	}
 	client, err := mcp.Start(ctx, entry.Config)
 	if err != nil {
@@ -124,6 +130,9 @@ func (t MCPNativeTool) Run(ctx context.Context, args json.RawMessage) (Result, e
 	}
 	if err := entry.Runnable(); err != nil {
 		return Result{}, err
+	}
+	if entry.Config.ToolDisabled(t.ToolName) {
+		return Result{}, fmt.Errorf("MCP tool %q on server %q is disabled", t.ToolName, t.Server)
 	}
 	sess, err := mcp.Start(ctx, entry.Config)
 	if err != nil {

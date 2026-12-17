@@ -55,14 +55,14 @@ test("collectAway reports every pending approval and skips decided ones", () => 
   assert.deepEqual(result.approvals.map((item) => item.id).sort(), ["1", "3"]);
 });
 
-test("collectAway falls back to the session title when the run has no prompt", () => {
+test("collectAway falls back to the thread title when the run has no prompt", () => {
   const result = collectAway({
     since: 0,
     runs: [run({ ID: "a", SessionID: "s1", Status: "completed", UpdatedAt: 10 })],
     approvals: [],
-    titleOf: (id) => `Session ${id}`,
+    titleOf: (id) => `Thread ${id}`,
   });
-  assert.equal(result.completed[0].title, "Session s1");
+  assert.equal(result.completed[0].title, "Thread s1");
 });
 
 test("awayDue compares the gap against the threshold", () => {

@@ -89,7 +89,7 @@ export default function CheckpointRestoreDialog({
       const status = reason instanceof APIError ? reason.status : undefined;
       setPreview(null);
       setError(status === 409
-        ? t("The workspace changed or this session is still active. The latest preview is being reloaded.", "作業フォルダーが変更されたか、このセッションが実行中です。最新のプレビューを再読み込みします。")
+        ? t("The workspace changed or this thread is still active. The latest preview is being reloaded.", "作業フォルダーが変更されたか、このスレッドが実行中です。最新のプレビューを再読み込みします。")
         : errorMessage(reason));
       if (status === undefined || status === 0 || status >= 500) {
         setNotice(t(
@@ -114,9 +114,9 @@ export default function CheckpointRestoreDialog({
   const allSelected = changes.length > 0 && changes.every((item) => selectedSet.has(item.path));
   const actionLabel = (action: CheckpointItem["action"]) => {
     switch (action) {
-      case "restored": return t("Recreate from before the session", "セッション開始前の内容で再作成");
-      case "modified": return t("Replace with before-session contents", "セッション開始前の内容に置き換え");
-      case "deleted": return t("Delete file created by this session", "このセッションで作成されたファイルを削除");
+      case "restored": return t("Recreate from before the thread", "スレッド開始前の内容で再作成");
+      case "modified": return t("Replace with before-thread contents", "スレッド開始前の内容に置き換え");
+      case "deleted": return t("Delete file created by this thread", "このスレッドで作成されたファイルを削除");
       default: return "";
     }
   };
@@ -124,12 +124,12 @@ export default function CheckpointRestoreDialog({
   return <dialog
     ref={dialog}
     className="dialog checkpoint-restore-dialog"
-    aria-label={t("Restore session files", "セッションのファイルを復元")}
+    aria-label={t("Restore thread files", "スレッドのファイルを復元")}
     onCancel={(event) => { event.preventDefault(); if (!submitting) onClose(); }}
     onClick={(event) => { if (!submitting && event.target === event.currentTarget) onClose(); }}
   >
     <div className="dialog-header">
-      <h2>{t("Restore files to before this session", "ファイルをセッション開始前に戻す")}</h2>
+      <h2>{t("Restore files to before this thread", "ファイルをスレッド開始前に戻す")}</h2>
       <button type="button" className="icon" aria-label={t("Close dialog", "ダイアログを閉じる")} disabled={submitting} onClick={onClose}><X size={18} /></button>
     </div>
     <div className="dialog-body checkpoint-restore-body">
@@ -155,7 +155,7 @@ export default function CheckpointRestoreDialog({
       ) : loading ? (
         <p role="status">{t("Reviewing saved files…", "保存済みファイルを確認中…")}</p>
       ) : preview && changes.length === 0 ? (
-        <p className="subtle" role="status">{t("No saved file changes need restoring for this session.", "このセッションで復元が必要な保存済みファイルはありません。")}</p>
+        <p className="subtle" role="status">{t("No saved file changes need restoring for this thread.", "このスレッドで復元が必要な保存済みファイルはありません。")}</p>
       ) : preview ? (
         <>
           <div className="checkpoint-restore-selection">

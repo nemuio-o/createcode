@@ -54,7 +54,7 @@ test("setup detection is read-only and stages a command without sending it", asy
   }
 });
 
-test("setup detection does not query the server without a session workspace", async () => {
+test("setup detection does not query the server without a thread workspace", async () => {
   const originalFetch = globalThis.fetch;
   const container = document.createElement("div");
   document.body.append(container);
@@ -64,7 +64,7 @@ test("setup detection does not query the server without a session workspace", as
   try {
     await act(async () => root.render(createElement(EnvironmentSetupPanel, { cwd: "", sessionID: "", canUseCommand: false, shellInput: "", onUseCommand() {} })));
     assert.equal(calls, 0);
-    assert.match(container.textContent || "", /after this section has a workspace/i);
+    assert.match(container.textContent || "", /after this thread has a workspace/i);
   } finally {
     globalThis.fetch = originalFetch;
     await act(async () => root.unmount());

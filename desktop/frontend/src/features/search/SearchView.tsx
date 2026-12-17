@@ -57,7 +57,7 @@ function searchURL(values: Record<string, string>, types: SearchKind[]) {
 export function SearchView({ sessions, projects, currentSessionId, currentProjectPath, initialQuery, initialScope, initialKind, initialPeriod, notice, scopeRequest, onClose, onOpenHit }: SearchViewProps) {
   const { language, t } = useI18n();
   const translatedFilter: Record<string, string> = { "24h": "過去24時間", "7d": "過去7日間", "30d": "過去30日間", user: "ユーザー", assistant: "アシスタント", running: "実行中", in_progress: "進行中", waiting: "要確認", completed: "完了", error: "エラー", oldest: "古い順", relevance: "関連度順" };
-  const kindLabel = (kind: SearchKind) => ({ message: t("Messages", "メッセージ"), log: t("Logs", "ログ"), session: t("Sessions", "セッション"), project: t("Projects", "プロジェクト") })[kind];
+  const kindLabel = (kind: SearchKind) => ({ message: t("Messages", "メッセージ"), log: t("Logs", "ログ"), session: t("Threads", "スレッド"), project: t("Projects", "プロジェクト") })[kind];
   const requestedScope = scopeRequest?.revision ? scopeRequest.scope : initialScope ?? (currentSessionId ? "session" : "all");
   const [term, setTerm] = useState(initialQuery || "");
   const [scope, setScope] = useState<"all" | "project" | "session">(requestedScope);
@@ -91,7 +91,7 @@ export function SearchView({ sessions, projects, currentSessionId, currentProjec
   const customRangeInvalid = period === "custom" && !!customFrom && !!customUntil && customFrom > customUntil;
   const customRangeEmpty = period === "custom" && !customFrom && !customUntil;
   const availableFilters = useMemo(() => [
-    ...(scope !== "all" ? [{ key: "scope", label: scope === "session" ? t("Current session", "現在のセッション") : t("Current project", "現在のプロジェクト"), remove: () => setScope("all" as const) }] : []),
+    ...(scope !== "all" ? [{ key: "scope", label: scope === "session" ? t("Current thread", "現在のスレッド") : t("Current project", "現在のプロジェクト"), remove: () => setScope("all" as const) }] : []),
     ...selectedKinds.length !== kinds.length ? selectedKinds.map((value) => ({ key: `type:${value}`, label: kindLabel(value), remove: () => setSelectedKinds((current) => current.filter((item) => item !== value)) })) : [],
     ...(period !== "all" ? [{ key: "period", label: period === "custom" ? t("Custom dates", "期間を指定") : t(period, translatedFilter[period] || period), remove: () => { setPeriod("all"); setCustomFrom(""); setCustomUntil(""); } }] : []),
     ...(speaker !== "all" ? [{ key: "speaker", label: t(speaker, translatedFilter[speaker] || speaker), remove: () => setSpeaker("all") }] : []),
@@ -213,14 +213,14 @@ export function SearchView({ sessions, projects, currentSessionId, currentProjec
     </header>
     {notice && <p className="search-context-notice" role="status">{notice}</p>}
     <div className="search-view-controls">
-      <label className="search-query"><span>{t("Search query","検索キーワード")}</span><input ref={input} value={term} onChange={(event) => setTerm(event.target.value)} placeholder={t("Search messages, logs, sessions, and projects","メッセージ、ログ、セッション、プロジェクトを検索")} onKeyDown={(event) => {
+      <label className="search-query"><span>{t("Search query","検索キーワード")}</span><input ref={input} value={term} onChange={(event) => setTerm(event.target.value)} placeholder={t("Search messages, logs, threads, and projects","メッセージ、ログ、スレッド、プロジェクトを検索")} onKeyDown={(event) => {
         if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); moveResult(1); }
         if (event.key === "F3") { event.preventDefault(); moveResult(event.shiftKey ? -1 : 1); }
       }} /></label>
       <details className="search-refinements">
         <summary>{t("Filters", "絞り込み")}{availableFilters.length > 0 ? ` · ${availableFilters.length}${t(" active", "件")}` : ""}</summary>
         <div className="search-filter-grid">
-        <label>{t("Scope","範囲")}<select value={scope} onChange={(event) => setScope(event.target.value as typeof scope)}><option value="all">{t("All projects","すべてのプロジェクト")}</option><option value="project" disabled={!projectPath}>{t("Current project","現在のプロジェクト")}</option><option value="session" disabled={!currentSessionId}>{t("Current session","現在のセッション")}</option></select></label>
+        <label>{t("Scope","範囲")}<select value={scope} onChange={(event) => setScope(event.target.value as typeof scope)}><option value="all">{t("All projects","すべてのプロジェクト")}</option><option value="project" disabled={!projectPath}>{t("Current project","現在のプロジェクト")}</option><option value="session" disabled={!currentSessionId}>{t("Current thread","現在のスレッド")}</option></select></label>
         <label>{t("Period","期間")}<select value={period} onChange={(event) => setPeriod(event.target.value)}><option value="all">{t("Any time","すべての期間")}</option><option value="24h">{t("Past 24 hours","過去24時間")}</option><option value="7d">{t("Past 7 days","過去7日間")}</option><option value="30d">{t("Past 30 days","過去30日間")}</option><option value="custom">{t("Custom dates","期間を指定")}</option></select></label>
         {period === "custom" && <><label>{t("From","開始日")}<input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} /></label><label>{t("Until","終了日")}<input type="date" value={customUntil} onChange={(event) => setCustomUntil(event.target.value)} /></label></>}
         <label>{t("Speaker","発言者")}<select value={speaker} onChange={(event) => setSpeaker(event.target.value)}><option value="all">{t("Any speaker","すべての発言者")}</option><option value="user">{t("User","ユーザー")}</option><option value="assistant">{t("Assistant","アシスタント")}</option></select></label>
@@ -252,7 +252,7 @@ export function SearchView({ sessions, projects, currentSessionId, currentProjec
         return <button className={`search-result ${selectedIndex === index ? "active" : ""}`} aria-current={selectedIndex === index ? "true" : undefined} data-search-result={index} onFocus={() => setActiveIndex(index)} key={hit.id} onClick={() => onOpenHit(hit, term.trim())} onKeyDown={(event) => {
           if (event.key === "F3") { event.preventDefault(); moveResult(event.shiftKey ? -1 : 1); }
         }}>
-          <span className="search-result-meta"><strong>{hit.intentId ? t("Tool intent", "ツール操作") : ({ message: t("Message", "メッセージ"), log: t("Log", "ログ"), session: t("Session", "セッション"), project: t("Project", "プロジェクト") })[hit.kind]}</strong>{hit.role && <span>{hit.role === "user" ? t("User", "ユーザー") : hit.role === "assistant" ? t("Assistant", "アシスタント") : hit.role}</span>}<time dateTime={hit.updatedAt ? new Date(hit.updatedAt).toISOString() : undefined} title={formatSearchTimeFull(hit.updatedAt, language)}>{formatSearchTime(hit.updatedAt, language)}</time></span>
+          <span className="search-result-meta"><strong>{hit.intentId ? t("Tool intent", "ツール操作") : ({ message: t("Message", "メッセージ"), log: t("Log", "ログ"), session: t("Thread", "スレッド"), project: t("Project", "プロジェクト") })[hit.kind]}</strong>{hit.role && <span>{hit.role === "user" ? t("User", "ユーザー") : hit.role === "assistant" ? t("Assistant", "アシスタント") : hit.role}</span>}<time dateTime={hit.updatedAt ? new Date(hit.updatedAt).toISOString() : undefined} title={formatSearchTimeFull(hit.updatedAt, language)}>{formatSearchTime(hit.updatedAt, language)}</time></span>
           <strong className="search-result-title" title={title}>{title}</strong>
           <span className="search-result-context"><SearchHighlight text={hit.snippet} term={term.trim()} /></span>
           <small className="search-result-detail" title={[hit.projectPath || projectLabel, sessionName, hit.matchCount > 1 ? t(`${hit.matchCount} matches`, `${hit.matchCount}件一致`) : ""].filter(Boolean).join(" · ")}><span className="search-result-project"><bdi dir="ltr">{projectLabel}</bdi></span>{showSession && <span className="search-result-session">{sessionName}</span>}{hit.matchCount > 1 && <span className="search-result-count">{t(`${hit.matchCount} matches`, `${hit.matchCount}件一致`)}</span>}</small>

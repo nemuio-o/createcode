@@ -76,6 +76,7 @@ func (s *server) writeSettingsResponse(w http.ResponseWriter, r *http.Request) {
 		"devPort":            cfg.DevPort,
 		"serveAuth":          cfg.ServeAuth,
 		"apiKeySet":          cfg.APIKey != "",
+		"keyNeeded":          !cfg.NoKeyNeeded,
 		"tokenSet":           cfg.ServeToken != "",
 		"userConfig":         userValues,
 		"canEditUserConfig":  canEdit,
@@ -121,6 +122,7 @@ func (s *server) handleUserSettingsUpdate(w http.ResponseWriter, r *http.Request
 		}
 		return
 	}
+	oldCfg := config.Resolve()
 	if _, err := config.UpdateEditableUserSettingsIfMatch(expectedETag, changes); err != nil {
 		if errors.Is(err, config.ErrUserSettingsConflict) {
 			writeProblem(w, http.StatusPreconditionFailed, "settings changed", "Reload settings before saving again.")
@@ -128,6 +130,9 @@ func (s *server) handleUserSettingsUpdate(w http.ResponseWriter, r *http.Request
 		}
 		writeProblem(w, http.StatusInternalServerError, "settings unavailable", "user settings could not be saved")
 		return
+	}
+	if change, ok := changes["base_url"]; ok && (change == nil || !config.SameProviderURL(*change, oldCfg.BaseURL)) {
+		s.pinSessionsForProviderChange(r.Context(), oldCfg.BaseURL)
 	}
 	s.writeSettingsResponse(w, r)
 }

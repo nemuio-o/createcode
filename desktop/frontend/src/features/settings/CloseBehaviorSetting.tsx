@@ -26,7 +26,7 @@ export function CloseBehaviorSetting({ mode, onChange, nativeAvailable }: CloseB
           <span className="close-behavior-hint">
             {t(
               "Closing the window stops CreateCode. If a Run is still working, you are asked first.",
-              "ウィンドウを閉じるとCreateCodeを終了します。Runが実行中の場合は、先に確認します。",
+              "ウィンドウを閉じるとCreateCodeを終了します。実行が実行中の場合は、先に確認します。",
             )}
           </span>
         </span>
@@ -45,7 +45,7 @@ export function CloseBehaviorSetting({ mode, onChange, nativeAvailable }: CloseB
           <span className="close-behavior-hint">
             {t(
               "Closing the window hides it. Runs keep going and notifications still arrive. Open or quit CreateCode from the tray icon.",
-              "ウィンドウを閉じると非表示になります。Runは実行を続け、通知も届きます。トレイアイコンからCreateCodeを開くか終了できます。",
+              "ウィンドウを閉じると非表示になります。実行は実行を続け、通知も届きます。トレイアイコンからCreateCodeを開くか終了できます。",
             )}
           </span>
         </span>

@@ -25,10 +25,82 @@ CreateCode is pre-1.0. Until `1.0.0`:
 - `docs/openapi.json` is the contract for the HTTP API; a change to it that
   removes or renames a field is a breaking change.
 
-## Unreleased
+## [0.11.0] - 2026-12-17
+
+### Added
+
+- Settings > MCP and plugins is rebuilt as one list: what belongs to the
+  project, what is added, and what can be found, with a filter for connections,
+  plugins, and skills. Each entry has its own page with its tools or contents,
+  and known services have their logo and example requests. Known services are
+  added with one confirmation and go straight to sign-in; any other MCP server
+  can be added by URL or command, checked, and removed. Plugins can be installed
+  from Claude Code marketplaces on GitHub and stay off until you turn them on.
+  A plugin you added is turned on once for every folder; changed files end that
+  approval. Turning off a connection you added now stops it in every folder too.
+  What a project defines is still allowed per folder, now for the folder you
+  have open. The search there can also look outside, when asked: MCP servers in
+  the official MCP registry and on GitHub, and public GitHub repositories with
+  plugins or skills. For an MCP server on GitHub, the settings its README or
+  server.json gives are filled in for you to check. What a repository holds is
+  listed before anything is added, and a single skill can be added without the
+  rest; it stays off until you turn it on.
+  Skills with a quoted name or a description over several lines now load.
+- Home reads Git, GitHub and the other widgets again by itself when a run ends,
+  when you return to the window, and every five minutes while it is in view, so
+  its menu no longer needs "Refresh Home". "Add widget" is part of "Edit Home".
+- Web search can use Brave Search, Tavily, Exa, or Serper with a key saved in
+  Settings, besides SearXNG. Other services can be added by URL: compatible
+  with one of those, or any JSON search API.
+- Web search can be turned on with one confirmation: CreateCode downloads
+  SearXNG, runs it on a loopback port, tests it, and saves its address. It runs
+  in Docker or Podman when one is running; otherwise CreateCode installs pinned,
+  checksum-verified copies of uv, Python, and SearXNG in its own folder and runs
+  it only while the server runs (`GET`, `POST`, `DELETE /api/v1/search/setup`).
+- The work panel opens files and sites in tabs: type a file path or an address
+  in a new tab. Sites that refuse to be embedded open in the browser.
+- Threads can be moved to the trash from the sidebar, with Undo.
+- OpenRouter, xAI, Mistral AI, Groq, Cerebras, and Moonshot AI can be connected
+  with a key. They only ever receive their own key. So can NVIDIA, Hugging Face,
+  Together AI, Fireworks AI, DeepInfra, Z.AI, Alibaba Cloud, MiniMax, OpenCode,
+  Vercel AI Gateway, Cohere, SiliconFlow, Ollama Cloud, Novita AI, Baseten,
+  Nebius, and SambaNova.
+- Any other OpenAI- or Anthropic-compatible service can be added by name and
+  address, as many as needed, each with its own key or none: Ollama, LM Studio,
+  llama.cpp, or vLLM on your own machine work without a key
+  (`POST /api/v1/providers`, `PUT` and `DELETE /api/v1/providers/{provider}`,
+  `createcode provider add`).
+- A thread can use a model of any connected provider, not only the default one.
+  Such a model is written `<provider>::<model>` in the API and the CLI.
+- Context size and image support are taken from what a provider reports about
+  its models; requests adapt when an endpoint rejects `reasoning_effort` or
+  `stream_options`, or needs `reasoning_content` sent back.
+
+### Fixed
+
+- A SearXNG address saved in Settings is now used by the websearch tool. Before,
+  it was ignored unless `CREATECODE_SEARCH_PROVIDER=searxng` was also set.
+- `anthropic/...` and `google/gemini...` models work through gateways such as
+  OpenRouter; the request format now follows the provider, not the model's name.
+- "Connected" is no longer shown for providers that list models to anyone.
+- A thread whose provider was removed says so when you send, and keeps your text.
+  A run that cannot start ends as failed instead of waiting forever.
+- The search field in Settings no longer splits apart on narrow windows.
 
 ### Changed
 
+- The work panel starts with no tabs instead of Files, Shell, Git, and Diff. A
+  saved layout that was still exactly that default starts empty as well.
+- Home: wider gaps where the window has room, the menu and Done sit on the
+  board's top-right corner, and Add shows the widgets themselves at full size.
+- Lists, check boxes, and radio buttons have one look across the app.
+- The "While you were away" summary closes by itself, on a click, or when you
+  move to another tab, and is not shown when nothing happened.
+- Settings > Models lists each AI provider with its own key and state. A key can
+  be saved, checked, replaced, or removed per provider, and saving one no longer
+  changes the default model; only the first key does. New routes:
+  `PUT` and `DELETE /api/v1/providers/{provider}/key`,
+  `POST /api/v1/providers/{provider}/check`.
 - License changed from proprietary to the **GNU Affero General Public License
   v3.0 only** (`AGPL-3.0-only`). The CLI help, the desktop Settings > Updates
   page, and `desktop/frontend/package.json` state the license and the source
@@ -72,7 +144,7 @@ CreateCode is pre-1.0. Until `1.0.0`:
 - UI end-to-end scripts refuse to start CreateCode unless its home and
   app-data directories are inside the system temp directory.
 
-## [0.10.0] - Unreleased (release draft)
+## [0.10.0] - 2026-12-12
 
 First public open-source release, for Windows, macOS, and Linux (the desktop
 app, the CLI, and the web UI in a desktop browser). Android and iPhone (iOS)

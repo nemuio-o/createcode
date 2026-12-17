@@ -108,6 +108,10 @@
   --cc-weight-strong: 600;
   --cc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
+  /* Home charts: three names told apart (models, parts of a disk); checked for colour vision and 3:1 on the surface. */
+  --cc-series-1: #356ac3;
+  --cc-series-2: #e2702f;
+  --cc-series-3: #00a887;
   --cc-chart-blue-1: #3171d3;
   --cc-chart-blue-2: #62b8a3;
   --cc-chart-blue-3: #dcaa61;
@@ -223,6 +227,9 @@
   --cc-scrim: #00000066;
   --cc-shadow-pane: none;
 
+  --cc-series-1: #4d8df0;
+  --cc-series-2: #e76624;
+  --cc-series-3: #00a888;
   --cc-chart-blue-1: #86a7da;
   --cc-chart-blue-2: #a2cec3;
   --cc-chart-blue-3: #ddbf92;

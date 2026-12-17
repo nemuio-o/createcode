@@ -130,6 +130,14 @@ test("the workspace panel tablist owns only tabs while close and add buttons sit
   const app = await mountApp();
   try {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    assert.equal(app.container.querySelector(".workspace-panel-tab"), null, "no panel is open until it is asked for");
+    const field = app.container.querySelector<HTMLInputElement>(".workspace-launcher input");
+    assert.ok(field, "the empty pane offers a place to type what to open");
+    await act(async () => {
+      const key = Object.keys(field).find((name) => name.startsWith("__reactProps$"))!;
+      (field as unknown as Record<string, { onChange: (event: unknown) => void }>)[key].onChange({ target: { value: "example.com" } });
+    });
+    await act(async () => { app.container.querySelector<HTMLButtonElement>(".workspace-launcher li button")!.click(); });
     const tablist = app.container.querySelector('.workspace-tabs [role="tablist"]');
     assert.ok(tablist, "the workspace strip keeps a tablist");
     const owned = ownedNodes(tablist);
@@ -164,21 +172,15 @@ test("the settings category tablist owns only tabs and its group headings are no
   } finally { app.cleanup(); restoreFetch(); }
 });
 
-test("the sidebar Show filter is saved in the shared preferences, not the old per-server key", async () => {
+test("the sidebar lists every thread: no filter control, and a filter saved by an older version hides nothing", async () => {
   const restoreFetch = installBackend();
+  localStorage.setItem("createcode.workspace", JSON.stringify({ ...JSON.parse(localStorage.getItem("createcode.workspace") || "{}"), sidebarShow: { "http://tab-structure.test": "running" } }));
   const app = await mountApp();
   try {
-    const filter = app.container.querySelector<HTMLSelectElement>(".sidebar .show-filter select");
-    assert.ok(filter, "the sidebar has a Show filter");
-    assert.equal(filter.value, "all");
-    const onChange = Object.keys(filter).find((name) => name.startsWith("__reactProps$"));
-    const handler = (filter as unknown as Record<string, { onChange?: (event: { target: { value: string } }) => void }>)[onChange ?? ""]?.onChange;
-    assert.ok(handler);
-    await act(async () => { handler({ target: { value: "running" } }); });
-
-    const saved = JSON.parse(localStorage.getItem("createcode.workspace") || "{}");
-    assert.equal(saved.sidebarShow?.["http://tab-structure.test"], "running", "the choice lives in the shared preferences");
-    assert.equal(localStorage.getItem("createcode.show-filters.v1::http://tab-structure.test"), null, "the old key is not written");
+    const label = app.container.querySelector(".sidebar .section-label--with-count");
+    assert.ok(label, "the Threads label is there");
+    assert.equal(label.querySelector("select, button"), null, "no control beside the count");
+    assert.equal(app.container.querySelectorAll(".sidebar .session-link").length, Number(label.querySelector(".section-label-count")?.textContent), "every counted thread is listed");
   } finally { app.cleanup(); restoreFetch(); }
 });
 

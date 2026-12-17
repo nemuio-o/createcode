@@ -146,7 +146,7 @@ func (w *diagnosticResponseWriter) Flush() {
 
 func (s *server) diagnosticRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.diag == nil || !s.diag.enabledNow() || !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/v1/diagnostics" || r.URL.Path == "/api/v1/diagnostics/requests" || r.URL.Path == "/api/v1/providers/setup" || r.URL.Path == "/api/v1/web/pairings" {
+		if s.diag == nil || !s.diag.enabledNow() || !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/v1/diagnostics" || r.URL.Path == "/api/v1/diagnostics/requests" || strings.HasPrefix(r.URL.Path, "/api/v1/providers/") || r.URL.Path == "/api/v1/web/pairings" {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -1,70 +1,175 @@
-import type { SizeCells, WidgetSize } from "./gridLayout";
+import {
+  Activity, ArchiveRestore, CalendarCheck, CalendarClock, ChartBar, ChartColumn, ChartGantt, ChartNoAxesColumn, ChartPie, CircleX, ClockAlert,
+  FileDiff, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, HardDrive, History, Hourglass, Inbox, ListChecks, ListTodo,
+  Newspaper, Pin, Play, Plug, StickyNote, Tag, TriangleAlert, Diff, type LucideIcon,
+} from "lucide-react";
+import { clampCells, MAX_COLUMNS, type Cells } from "./gridLayout";
+import type { Family } from "./widgetTypes";
 
 export type WidgetKindId =
-  | "approvals" | "running" | "results" | "resume" | "projects" | "changes" | "notifications" | "github" | "notes"
-  | "commits" | "releases" | "usage" | "connections" | "restore" | "shortcuts" | "activity" | "plans" | "news"
-  | "title" | "timeline";
+  // Decisions
+  | "approvals" | "decision-wait" | "needs-check"
+  // Runs
+  | "running" | "run-silence" | "scheduled" | "results" | "outcome-mix" | "resume" | "activity" | "timeline"
+  // Code
+  | "uncommitted-files" | "changed-lines" | "branch-sync" | "recent-commits" | "open-prs" | "failing-checks" | "ci-history" | "releases"
+  // Workspace
+  | "projects" | "pinned" | "connections" | "storage-room" | "restore-points" | "usage-daily" | "usage-by-model"
+  // Personal
+  | "todos" | "week-progress" | "note" | "news";
+
+type Text = { en: string; ja: string };
 
 export type WidgetKind = {
   id: WidgetKindId;
-
-  default: boolean;
-  cells: SizeCells;
-  preferred: WidgetSize;
-  name: { en: string; ja: string };
-  question: { en: string; ja: string };
-
-  views?: readonly WidgetViewOption[];
+  family: Family;
+  /**
+   * The smallest size that still answers the widget's question in words that can be read:
+   * one cell only for a single short figure, two columns for a one-line name, three for a name with its reason beside it.
+   */
+  min: Cells;
+  max: Cells;
+  /** Default size when added from the gallery. */
+  size: Cells;
+  icon: LucideIcon;
+  name: Text;
+  /** Gallery line; starts with a verb. */
+  description: Text;
+  /** Reads one project (entry setting, else the Home's changes project). */
+  projectScoped?: boolean;
+  /** Disallows a 1-column shape taller than one row (code family rule). */
+  noNarrowTall?: boolean;
 };
 
-export type WidgetViewOption = { id: string; name: { en: string; ja: string } };
-
-export const WIDGET_VIEWS: Partial<Record<WidgetKindId, readonly WidgetViewOption[]>> = {
-  approvals: [{ id: "list", name: { en: "List", ja: "一覧" } }, { id: "ages", name: { en: "Wait time", ja: "待ち時間" } }],
-  results: [{ id: "list", name: { en: "List", ja: "一覧" } }, { id: "share", name: { en: "Share", ja: "割合" } }],
-  github: [{ id: "list", name: { en: "List", ja: "一覧" } }, { id: "signals", name: { en: "CI history", ja: "CI の並び" } }],
-  changes: [{ id: "list", name: { en: "List", ja: "一覧" } }, { id: "lines", name: { en: "Lines", ja: "行数" } }],
-  usage: [{ id: "total", name: { en: "Total", ja: "合計" } }, { id: "daily", name: { en: "Daily", ja: "日ごと" } }],
-  activity: [{ id: "week", name: { en: "7 days", ja: "7 日" } }, { id: "today", name: { en: "Today", ja: "今日" } }],
-  timeline: [{ id: "6h", name: { en: "6 hours", ja: "6 時間" } }, { id: "24h", name: { en: "24 hours", ja: "24 時間" } }],
-};
-
-export function viewFor(id: WidgetKindId, saved?: string): string | undefined {
-  const views = WIDGET_VIEWS[id];
-  if (!views) return undefined;
-  return views.some((view) => view.id === saved) ? saved : views[0].id;
-}
-
-const wide: SizeCells = { small: [2, 1], medium: [4, 2], large: [6, 3] };
-const narrow: SizeCells = { small: [2, 1], medium: [3, 2], large: [4, 3] };
+const c = (w: number, h: number): Cells => ({ w, h });
 
 export const WIDGET_KINDS: readonly WidgetKind[] = [
-  { id: "approvals", default: true, cells: wide, preferred: "medium", name: { en: "Waiting for you", ja: "判断待ち" }, question: { en: "What is waiting for your decision, and which is oldest?", ja: "今、自分の判断を待っているものは何件で、どれが古いか" } },
-  { id: "running", default: true, cells: wide, preferred: "medium", name: { en: "Running", ja: "実行中" }, question: { en: "What is running, and what runs next?", ja: "何が動いていて、次に何が動くか" } },
-  { id: "results", default: true, cells: narrow, preferred: "medium", name: { en: "Recent results", ja: "最近の結果" }, question: { en: "What finished, and what failed?", ja: "何が終わり、何が失敗したか" } },
-  { id: "resume", default: true, cells: narrow, preferred: "medium", name: { en: "Pick up", ja: "続きから" }, question: { en: "Where do you pick up again?", ja: "どこから再開するか" } },
-  { id: "projects", default: true, cells: wide, preferred: "medium", name: { en: "Projects", ja: "プロジェクト" }, question: { en: "How is each project doing?", ja: "各プロジェクトは今どうなっているか" } },
-  { id: "changes", default: true, cells: { small: [2, 1], medium: [3, 2], large: [6, 4] }, preferred: "medium", name: { en: "Changes", ja: "変更" }, question: { en: "What is changed but not committed?", ja: "まだコミットしていない変更は何か" } },
-  { id: "notifications", default: true, cells: narrow, preferred: "medium", name: { en: "Notifications", ja: "通知" }, question: { en: "What happened that you should know?", ja: "知っておくべき出来事は何か" } },
-  { id: "github", default: true, cells: wide, preferred: "medium", name: { en: "GitHub", ja: "GitHub" }, question: { en: "Which PRs, checks or reviews are stuck?", ja: "PR・CI・レビューで止まっているものは何か" } },
-  { id: "notes", default: true, cells: narrow, preferred: "medium", name: { en: "Notes", ja: "メモ" }, question: { en: "What to do today, and what to remember?", ja: "今日やること・覚えておくこと" } },
-  { id: "commits", default: false, cells: narrow, preferred: "medium", name: { en: "Commits and branches", ja: "コミットとブランチ" }, question: { en: "What went in lately, and which branch is behind?", ja: "最近何を入れ、どのブランチが遅れているか" } },
-  { id: "releases", default: false, cells: narrow, preferred: "medium", name: { en: "Releases", ja: "リリース" }, question: { en: "What was published lately, and how often?", ja: "最近の公開と、その間隔" } },
-  { id: "usage", default: false, cells: narrow, preferred: "medium", name: { en: "Usage", ja: "使用量" }, question: { en: "How much model and context did you use?", ja: "モデルとコンテキストをどれだけ使ったか" } },
-  { id: "connections", default: false, cells: narrow, preferred: "medium", name: { en: "Connections", ja: "つながり" }, question: { en: "Are the server, MCP, terminals and services working?", ja: "サーバー・MCP・端末・接続先は動いているか" } },
-  { id: "restore", default: false, cells: narrow, preferred: "medium", name: { en: "Save and restore", ja: "保存と復元" }, question: { en: "Can you go back, and is there room?", ja: "戻れる地点とバックアップはあるか、容量は足りるか" } },
-  { id: "shortcuts", default: false, cells: narrow, preferred: "medium", name: { en: "Shortcuts", ja: "よく使う操作" }, question: { en: "What do you want to open quickly?", ja: "すぐ開きたいもの" } },
-  { id: "activity", default: false, cells: narrow, preferred: "medium", name: { en: "Activity", ja: "作業の記録" }, question: { en: "When and how much did things run?", ja: "いつ、どれだけ動かしたか" } },
-  { id: "plans", default: false, cells: narrow, preferred: "medium", name: { en: "Plans and goals", ja: "予定と目標" }, question: { en: "What is planned this week, and how far is the goal?", ja: "今週の予定と目標までの距離" } },
-
-  { id: "title", default: false, cells: { small: [2, 1], medium: [6, 1], large: [12, 1] }, preferred: "large", name: { en: "Home title", ja: "見出し" }, question: { en: "Which screen is this, and is it up to date?", ja: "どの画面で、最新の状態か" } },
-  { id: "timeline", default: false, cells: wide, preferred: "medium", name: { en: "Run timeline", ja: "実行の時間帯" }, question: { en: "Over the last 6 or 24 hours, what ran in which project, and does anything look stuck?", ja: "この 6 時間・24 時間で、どのプロジェクトで何が動き、止まっていそうなものはあるか" } },
-  { id: "news", default: false, cells: narrow, preferred: "medium", name: { en: "News", ja: "ニュース" }, question: { en: "What is new in the tools you use?", ja: "使っている道具の新しい知らせは何か" } },
+  // Decisions
+  { id: "approvals", family: "decisions", min: c(3, 2), max: c(6, 4), size: c(3, 2), icon: Inbox,
+    name: { en: "Waiting for you", ja: "判断待ち" },
+    description: { en: "Lists the approvals and questions waiting for your decision.", ja: "判断を待っている承認と質問を並べます。" } },
+  { id: "decision-wait", family: "decisions", min: c(1, 1), max: c(6, 4), size: c(2, 2), icon: Hourglass,
+    name: { en: "Wait time", ja: "待ち時間" },
+    description: { en: "Shows how long each decision has waited, against its time limit.", ja: "判断待ちがそれぞれ許された時間のうちどれだけ待っているかを示します。" } },
+  { id: "needs-check", family: "decisions", min: c(3, 2), max: c(6, 4), size: c(3, 2), icon: TriangleAlert,
+    name: { en: "Needs checking", ja: "確認が必要" },
+    description: { en: "Lists failed or interrupted runs you have not marked as checked.", ja: "失敗・中断したまま確認していない実行を並べます。" } },
+  // Runs
+  { id: "running", family: "runs", min: c(2, 2), max: c(4, 3), size: c(3, 2), icon: Play, projectScoped: true,
+    name: { en: "Running", ja: "実行中" },
+    description: { en: "Lists the runs in progress and the ones queued.", ja: "動いている実行と順番待ちの実行を並べます。" } },
+  { id: "run-silence", family: "runs", min: c(2, 1), max: c(3, 3), size: c(2, 2), icon: ClockAlert,
+    name: { en: "No recent update", ja: "更新の止まった実行" },
+    description: { en: "Shows how long each running run has gone without an update.", ja: "動いている実行がどれだけ記録を更新していないかを示します。" } },
+  { id: "scheduled", family: "runs", min: c(2, 1), max: c(4, 3), size: c(2, 2), icon: CalendarClock,
+    name: { en: "Scheduled", ja: "予定された実行" },
+    description: { en: "Lists the runs scheduled next and when they start.", ja: "次に動く予定の実行とその時刻を並べます。" } },
+  { id: "results", family: "runs", min: c(2, 2), max: c(4, 4), size: c(3, 2), icon: ListChecks, projectScoped: true,
+    name: { en: "Recent results", ja: "最近の結果" },
+    description: { en: "Lists recently finished runs and how each one ended.", ja: "最近終わった実行とそれぞれの終わり方を並べます。" } },
+  { id: "outcome-mix", family: "runs", min: c(1, 1), max: c(4, 3), size: c(2, 2), icon: ChartPie,
+    name: { en: "Outcome mix", ja: "結果の割合" },
+    description: { en: "Shows how many runs in the last 24 hours finished, failed or stopped.", ja: "この 24 時間に終わった実行の完了・失敗・止めたの割合を示します。" } },
+  { id: "resume", family: "runs", min: c(2, 2), max: c(4, 4), size: c(3, 2), icon: History,
+    name: { en: "Pick up", ja: "続きから" },
+    description: { en: "Lists the idle threads you touched last, to pick one up again.", ja: "止まっているスレッドを最後に触った順に並べます。" } },
+  { id: "activity", family: "runs", min: c(1, 1), max: c(6, 4), size: c(3, 2), icon: ChartColumn,
+    name: { en: "Runs started", ja: "始めた実行の数" },
+    description: { en: "Counts the runs started per day.", ja: "1 日ごとに始めた実行の数を数えます。" } },
+  { id: "timeline", family: "runs", min: c(3, 1), max: c(6, 4), size: c(4, 2), icon: ChartGantt, projectScoped: true,
+    name: { en: "Run timeline", ja: "実行の時間帯" },
+    description: { en: "Draws when runs were active in each project over the last hours.", ja: "この数時間、どのプロジェクトでいつ実行が動いていたかを描きます。" } },
+  // Code
+  { id: "uncommitted-files", family: "code", min: c(2, 1), max: c(4, 4), size: c(2, 1), icon: FileDiff, projectScoped: true, noNarrowTall: true,
+    name: { en: "Uncommitted files", ja: "コミット前のファイル" },
+    description: { en: "Lists the files changed in a project but not committed.", ja: "プロジェクトでまだコミットしていないファイルを並べます。" } },
+  { id: "changed-lines", family: "code", min: c(3, 2), max: c(6, 4), size: c(3, 2), icon: Diff, projectScoped: true, noNarrowTall: true,
+    name: { en: "Changed lines", ja: "変更の行数" },
+    description: { en: "Shows how many lines each uncommitted file adds and removes.", ja: "コミット前の変更がファイルごとに何行かを示します。" } },
+  { id: "branch-sync", family: "code", min: c(2, 1), max: c(4, 4), size: c(2, 2), icon: GitBranch, projectScoped: true, noNarrowTall: true,
+    name: { en: "Branch sync", ja: "ブランチの遅れ" },
+    description: { en: "Shows which branches are behind or ahead of their upstream.", ja: "upstream より遅れている・未送信のブランチを示します。" } },
+  { id: "recent-commits", family: "code", min: c(3, 2), max: c(4, 4), size: c(3, 2), icon: GitCommitHorizontal, projectScoped: true, noNarrowTall: true,
+    name: { en: "Recent commits", ja: "最近のコミット" },
+    description: { en: "Lists the latest commits in a project.", ja: "プロジェクトに最近入ったコミットを並べます。" } },
+  { id: "open-prs", family: "code", min: c(3, 2), max: c(4, 4), size: c(3, 2), icon: GitPullRequest, projectScoped: true, noNarrowTall: true,
+    name: { en: "Open pull requests", ja: "開いている PR" },
+    description: { en: "Lists the open pull requests of a repository.", ja: "リポジトリで開いている PR を並べます。" } },
+  { id: "failing-checks", family: "code", min: c(2, 1), max: c(4, 4), size: c(2, 1), icon: CircleX, projectScoped: true, noNarrowTall: true,
+    name: { en: "Failing CI", ja: "失敗している CI" },
+    description: { en: "Lists the GitHub Actions runs that are still failing.", ja: "失敗したままの CI（GitHub Actions）を並べます。" } },
+  { id: "ci-history", family: "code", min: c(3, 1), max: c(6, 3), size: c(3, 2), icon: Activity, projectScoped: true, noNarrowTall: true,
+    name: { en: "CI history", ja: "CI の推移" },
+    description: { en: "Plots recent CI results on the default branch.", ja: "既定ブランチの最近の CI の結果を並べて描きます。" } },
+  { id: "releases", family: "code", min: c(2, 1), max: c(3, 3), size: c(2, 2), icon: Tag, projectScoped: true, noNarrowTall: true,
+    name: { en: "Releases", ja: "リリース" },
+    description: { en: "Lists the versions a repository published lately.", ja: "リポジトリで最近公開した版を並べます。" } },
+  // Workspace
+  { id: "projects", family: "workspace", min: c(2, 2), max: c(6, 4), size: c(2, 3), icon: FolderKanban,
+    name: { en: "Projects", ja: "プロジェクト" },
+    description: { en: "Ranks projects by what needs you first.", ja: "先に手を入れるべき順にプロジェクトを並べます。" } },
+  { id: "pinned", family: "workspace", min: c(2, 1), max: c(3, 4), size: c(2, 2), icon: Pin,
+    name: { en: "Pinned", ja: "固定したもの" },
+    description: { en: "Opens your pinned threads and projects while the sidebar is closed.", ja: "サイドバーを閉じている時に、固定したスレッドとプロジェクトを開きます。" } },
+  { id: "connections", family: "workspace", min: c(2, 1), max: c(4, 4), size: c(2, 2), icon: Plug,
+    name: { en: "Connections", ja: "つながり" },
+    description: { en: "Checks the server, diagnostics and MCP servers.", ja: "サーバー・点検項目・MCP が動いているかを確かめます。" } },
+  { id: "storage-room", family: "workspace", min: c(1, 1), max: c(4, 4), size: c(3, 2), icon: HardDrive,
+    name: { en: "Disk space", ja: "空き容量" },
+    description: { en: "Shows how much room is left on the data disk.", ja: "データを置くディスクの空きを示します。" } },
+  { id: "restore-points", family: "workspace", min: c(3, 2), max: c(4, 4), size: c(3, 2), icon: ArchiveRestore,
+    name: { en: "Restore points", ja: "戻れる地点" },
+    description: { en: "Lists recent threads whose file changes can be undone.", ja: "ファイルを戻せる最近のスレッドを並べます。" } },
+  { id: "usage-daily", family: "workspace", min: c(1, 1), max: c(6, 4), size: c(3, 2), icon: ChartNoAxesColumn,
+    name: { en: "Daily usage", ja: "日ごとの使用量" },
+    description: { en: "Counts the tokens used per day.", ja: "1 日ごとに使ったトークンを数えます。" } },
+  { id: "usage-by-model", family: "workspace", min: c(2, 1), max: c(4, 3), size: c(2, 2), icon: ChartBar,
+    name: { en: "Usage by model", ja: "モデル別の使用量" },
+    description: { en: "Splits the last 30 days of tokens by model.", ja: "直近 30 日のトークンをモデルごとに分けます。" } },
+  // Personal
+  { id: "todos", family: "personal", min: c(2, 1), max: c(4, 4), size: c(2, 1), icon: ListTodo,
+    name: { en: "To-do", ja: "やること" },
+    description: { en: "Keeps your own to-dos, nearest due date first.", ja: "自分のやることを期日の近い順に残します。" } },
+  { id: "week-progress", family: "personal", min: c(1, 1), max: c(3, 2), size: c(2, 1), icon: CalendarCheck,
+    name: { en: "This week's to-dos", ja: "今週の進み" },
+    description: { en: "Counts the to-dos due this week that are done.", ja: "今週が期日のやることのうち済んだ数を数えます。" } },
+  { id: "note", family: "personal", min: c(2, 1), max: c(4, 4), size: c(2, 2), icon: StickyNote,
+    name: { en: "Note", ja: "メモ" },
+    description: { en: "Keeps a free-text note on Home.", ja: "自由に書けるメモを Home に置きます。" } },
+  { id: "news", family: "personal", min: c(2, 2), max: c(3, 4), size: c(2, 2), icon: Newspaper,
+    name: { en: "News", ja: "ニュース" },
+    description: { en: "Lists new articles from the feeds you set.", ja: "設定したフィードの新しい記事を並べます。" } },
 ];
 
-export const DEFAULT_ORDER: readonly WidgetKindId[] = WIDGET_KINDS.filter((kind) => kind.default).map((kind) => kind.id);
+const BY_ID = new Map(WIDGET_KINDS.map((kind) => [kind.id, kind]));
 
 export function widgetKind(id: string): WidgetKind | undefined {
-  return WIDGET_KINDS.find((kind) => kind.id === id);
+  return BY_ID.get(id as WidgetKindId);
 }
 
+export const isWidgetKindId = (id: unknown): id is WidgetKindId => typeof id === "string" && BY_ID.has(id as WidgetKindId);
+
+/** Clamps a size to what this kind allows (and to the board's columns when given). */
+export function clampToKind(kind: WidgetKind, size: Cells, columns = MAX_COLUMNS): Cells {
+  const cells = clampCells(size, kind.min, kind.max, columns);
+  return kind.noNarrowTall && cells.w === 1 && cells.h > 1 ? { w: 1, h: 1 } : cells;
+}
+
+export type HomeSeed = { id: WidgetKindId; size: Cells };
+
+/** First Home: 9 widgets, exactly 8 columns x 5 rows (catalog "Default layout"). */
+export const DEFAULT_HOME: readonly HomeSeed[] = [
+  { id: "approvals", size: c(3, 2) },
+  { id: "decision-wait", size: c(2, 2) },
+  { id: "running", size: c(3, 2) },
+  { id: "resume", size: c(3, 2) },
+  { id: "needs-check", size: c(3, 2) },
+  { id: "projects", size: c(2, 3) },
+  { id: "uncommitted-files", size: c(2, 1) },
+  { id: "todos", size: c(2, 1) },
+  { id: "failing-checks", size: c(2, 1) },
+];
+
+/** Project view default order, each at its kind's default size. */
+export const PROJECT_HOME: readonly HomeSeed[] = (["approvals", "decision-wait", "running", "results", "resume", "uncommitted-files", "recent-commits", "failing-checks", "needs-check"] as const)
+  .map((id) => ({ id, size: { ...widgetKind(id)!.size } }));

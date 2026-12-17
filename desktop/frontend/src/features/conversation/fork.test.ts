@@ -3,7 +3,7 @@ import test from "node:test";
 import { APIError } from "../../api.ts";
 import { forkHeaders, forkPath, forkRequestBody, forkedSessionID, isForkConflict } from "./fork.ts";
 
-test("forkPath encodes the session id", () => {
+test("forkPath encodes the thread id", () => {
   assert.equal(forkPath("ses_abc"), "/sessions/ses_abc/fork");
   assert.equal(forkPath("a/b c"), "/sessions/a%2Fb%20c/fork");
 });

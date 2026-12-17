@@ -48,7 +48,7 @@ test("the busy line says what happened and counts down to the next try", () => {
   assert.doesNotMatch(serverBusyText(429, 3, en), /too many requests/i);
 });
 
-test("drafts are isolated by server and session", () => {
+test("drafts are isolated by server and thread", () => {
   assert.notEqual(draftKey("https://a.test", "same"), draftKey("https://b.test", "same"));
   assert.notEqual(draftKey("https://a.test", "one"), draftKey("https://a.test", "two"));
 });

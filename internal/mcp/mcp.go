@@ -29,6 +29,10 @@ type ServerConfig struct {
 	URL     string            `json:"url,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
 
+	SecretEnv     []string `json:"secretEnv,omitempty"`
+	SecretHeaders []string `json:"secretHeaders,omitempty"`
+	DisabledTools []string `json:"disabledTools,omitempty"`
+
 	TimeoutSeconds int `json:"timeout,omitempty"`
 
 	Approval string `json:"approval,omitempty"`
@@ -343,6 +347,39 @@ func SetEnabled(root, source, name string, enabled bool) error {
 	})
 }
 
+// SetDisabledTools stores the tool names a native server may not expose or execute.
+func SetDisabledTools(root, source, name string, tools []string) error {
+	configPath, err := configPathForSource(root, source)
+	if err != nil {
+		return err
+	}
+	return withConfigLock(root, []string{configPath}, func() error {
+		return setFlag(root, source, name, func(sc *ServerConfig) {
+			if len(tools) == 0 {
+				sc.DisabledTools = nil
+				return
+			}
+			sc.DisabledTools = append([]string(nil), tools...)
+		})
+	})
+}
+
+// ToolDisabled reports whether the native MCP tool name is switched off.
+func (sc ServerConfig) ToolDisabled(name string) bool {
+	for _, tool := range sc.DisabledTools {
+		if tool == name {
+			return true
+		}
+	}
+	return false
+}
+
+// SecretRef derives the secret store name for one server env or header value.
+func SecretRef(server, kind, key string) string {
+	sum := sha256.Sum256([]byte(server + "\x00" + kind + "\x00" + key))
+	return "mcp-" + hex.EncodeToString(sum[:16])
+}
+
 func DefinitionDigest(sc ServerConfig) string {
 	command := sc.Command
 	if sc.RawCommand != "" {
@@ -383,6 +420,8 @@ func DefinitionDigest(sc ServerConfig) string {
 		Headers        map[string]string `json:"headers"`
 		TimeoutSeconds int               `json:"timeout"`
 		Approval       string            `json:"approval"`
+		SecretEnv      []string          `json:"secretEnv,omitempty"`
+		SecretHeaders  []string          `json:"secretHeaders,omitempty"`
 	}{
 		Type:           sc.Type,
 		Command:        command,
@@ -392,6 +431,8 @@ func DefinitionDigest(sc ServerConfig) string {
 		Headers:        headers,
 		TimeoutSeconds: sc.TimeoutSeconds,
 		Approval:       sc.Approval,
+		SecretEnv:      sc.SecretEnv,
+		SecretHeaders:  sc.SecretHeaders,
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {

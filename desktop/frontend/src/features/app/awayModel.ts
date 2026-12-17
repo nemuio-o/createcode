@@ -1,5 +1,8 @@
 import type { Approval, Run } from "../../api";
 
+/** How long the summary stays when nobody is reading it. */
+export const AWAY_SHOW_MS = 10_000;
+
 export const AWAY_THRESHOLD_MS = 10 * 60 * 1000;
 
 const FAILED_STATUSES = new Set(["failed", "interrupted_unknown"]);

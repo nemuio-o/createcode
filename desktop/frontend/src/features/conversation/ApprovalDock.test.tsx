@@ -19,7 +19,7 @@ test("approval actions disable duplicate dispatch and unknown results require ve
   const props = { approvals: [approval], onDecide, onVerify: async () => {}, busyID: "", uncertainID: "" };
   act(() => root.render(createElement(ApprovalDock, props)));
   const allow = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Allow once"));
-  const allowSession = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Allow for this session"));
+  const allowSession = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Allow until restart"));
   const allowAlways = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Always allow this tool"));
   assert.ok(allow);
   assert.ok(allowSession);
@@ -42,7 +42,7 @@ test("allow-for-this-session calls onDecide with allow-session and stays disable
   const props = { approvals: [approval], onDecide, onVerify: async () => {}, busyID: "", uncertainID: "" };
   try {
     act(() => root.render(createElement(ApprovalDock, props)));
-    const allowSession = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Allow for this session"));
+    const allowSession = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Allow until restart"));
     assert.ok(allowSession);
     assert.match(allowSession.getAttribute("title") || "", /until CreateCode restarts/i);
     const note = document.getElementById(allowSession.getAttribute("aria-describedby") || "");
@@ -50,7 +50,7 @@ test("allow-for-this-session calls onDecide with allow-session and stays disable
     await act(async () => { allowSession.click(); });
     assert.deepEqual(calls, [["ap1", "allow-session"]]);
     act(() => root.render(createElement(ApprovalDock, { ...props, busyID: "ap1" })));
-    const busySession = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Allow for this session"));
+    const busySession = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Allow until restart"));
     assert.ok(busySession?.disabled);
   } finally { act(() => root.unmount()); container.remove(); }
 });
@@ -62,7 +62,7 @@ test("Japanese approval actions clearly distinguish allow and deny", async () =>
   try {
     act(() => { setLanguage("ja"); root.render(createElement(ApprovalDock, { approvals: [approval], onDecide: async () => {}, onVerify: async () => {}, busyID: "", uncertainID: "" })); });
     assert.match(container.textContent || "", /今回のみ許可/);
-    assert.match(container.textContent || "", /このセッションの間は許可/);
+    assert.match(container.textContent || "", /再起動まで許可/);
     assert.match(container.textContent || "", /このプロジェクトでこのツールを常に許可/);
     assert.match(container.textContent || "", /拒否/);
     assert.match(container.textContent || "", /プロジェクトのポリシーにより/);
@@ -111,7 +111,7 @@ test("restricted folder: no standing rule is offered, and the note says why", ()
   assert.match(container.textContent || "", /not trusted, so a tool cannot be always allowed here/i);
   assert.doesNotMatch(container.textContent || "", /every future call of this tool in this project/i);
   assert.equal([...container.querySelectorAll("button")].some((button) => button.textContent?.includes("Always allow")), false);
-  assert.ok([...container.querySelectorAll("button")].some((button) => button.textContent?.includes("Allow for this session")));
+  assert.ok([...container.querySelectorAll("button")].some((button) => button.textContent?.includes("Allow until restart")));
   act(() => root.unmount()); container.remove();
 });
 
@@ -148,6 +148,6 @@ test("phone order puts Deny and Allow once last, in thumb reach", () => {
   try {
     act(() => root.render(createElement(ApprovalDock, { approvals: [approval], onDecide: async () => {}, onVerify: async () => {}, onRevise: () => {}, busyID: "", uncertainID: "" })));
     const labels = [...container.querySelectorAll(".approval-dock-actions > button")].map((item) => item.textContent?.trim());
-    assert.deepEqual(labels, ["Stop and revise", "Allow for this session", "Deny", "Allow once"]);
+    assert.deepEqual(labels, ["Stop and revise", "Allow until restart", "Deny", "Allow once"]);
   } finally { act(() => root.unmount()); container.remove(); }
 });

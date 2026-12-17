@@ -31,7 +31,8 @@ func (s *server) handleSearchCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		URL string `json:"url"`
+		URL     string `json:"url"`
+		Service string `json:"service"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -39,6 +40,14 @@ func (s *server) handleSearchCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw := strings.TrimSpace(body.URL)
+	if service := strings.TrimSpace(body.Service); service != "" {
+		if raw != "" {
+			writeProblem(w, http.StatusBadRequest, "invalid body", "provide either url or service, not both")
+			return
+		}
+		s.handleSearchServiceCheck(w, r, service)
+		return
+	}
 	if raw == "" {
 		raw = search.SearxngBaseURL(workspaceRoot(r))
 		if raw == "" {

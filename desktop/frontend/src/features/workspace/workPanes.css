@@ -488,8 +488,7 @@
 }
 
 .workspace-tab-add { display: flex; flex: 0 0 auto; align-items: center; }
-.workspace-tab-add > .icon:hover,
-.workspace-tab-add > .icon[aria-expanded="true"] { background: var(--cc-hover); color: var(--cc-text); }
+.workspace-tab-add > .icon:hover { background: var(--cc-hover); color: var(--cc-text); }
 
 .workspace-tab-menu {
   position: fixed;
@@ -581,6 +580,43 @@
 .workspace-failure > svg { flex-shrink: 0; margin-top: var(--cc-space-2); }
 .workspace-failure > p { flex: 1; min-width: 0; margin: 0; }
 .workspace-failure > .text-button { flex-shrink: 0; color: var(--cc-text); }
+
+/* A new tab: one field for a file or a site, then the panels that are not open. */
+.workspace-launcher {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cc-gap-stack);
+  min-height: 0;
+  padding: var(--cc-pad-surface);
+  overflow: auto;
+}
+.workspace-launcher input { width: 100%; min-height: var(--cc-control-h-md); box-sizing: border-box; font-size: var(--cc-type-md); }
+.workspace-launcher p { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); line-height: 1.6; }
+.workspace-launcher ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.workspace-launcher li > button {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--cc-gap-inline);
+  width: 100%;
+  min-height: var(--cc-control-h-lg);
+  padding: 0 var(--cc-space-8);
+  border-radius: var(--cc-radius-md);
+  font-size: var(--cc-type-md);
+  text-align: left;
+}
+.workspace-launcher li > button > svg { flex: none; width: 15px; height: 15px; color: var(--cc-muted); }
+.workspace-launcher li > button > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.workspace-launcher li > button > small { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--cc-muted); font-size: var(--cc-type-sm); text-align: right; text-overflow: ellipsis; }
+
+.site-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.site-panel[hidden] { display: none; }
+.site-panel > form { display: flex; flex: none; align-items: center; gap: var(--cc-gap-inline-tight); padding: var(--cc-space-8) var(--cc-space-8) var(--cc-space-4); }
+.site-panel > form > input { flex: 1; min-height: var(--cc-control-h-md); padding-block: var(--cc-space-4); font-size: var(--cc-type-md); }
+.site-panel > form > input[aria-invalid] { border-color: var(--cc-error); }
+.site-panel > form > .icon { flex: none; min-width: var(--cc-control-h-md); min-height: var(--cc-control-h-md); color: var(--cc-muted); }
+.site-panel > p { flex: none; margin: 0; padding: 0 var(--cc-space-12) var(--cc-space-8); color: var(--cc-muted); font-size: var(--cc-type-xs); }
+.site-panel > iframe { flex: 1; width: 100%; min-height: 0; border: 0; border-top: 1px solid var(--cc-border); background: var(--cc-bg); }
 
 .workspace-empty {
   display: flex;

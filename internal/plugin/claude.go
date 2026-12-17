@@ -29,11 +29,19 @@ type ClaudePlugin struct {
 	HooksPath      string
 	MCPServersPath string
 	Enabled        bool
-	Trusted        bool
-	Warnings       []string
-	Commands       int
-	Skills         int
-	Agents         int
+	// Shared: added by the user to CreateCode, so trust holds in every project.
+	Shared       bool
+	Trusted      bool
+	Warnings     []string
+	Commands     int
+	Skills       int
+	Agents       int
+	Source       string
+	CommandNames []string
+	SkillNames   []string
+	AgentNames   []string
+	HookCommands []string
+	MCPServers   []string
 }
 
 func UserRoots() []string {
@@ -69,10 +77,16 @@ func DiscoverClaude(projectRoot string, userRoots ...string) []ClaudePlugin {
 		found = append(found, scanPlugins(base)...)
 	}
 	installs, marketErr := marketInstalls()
+	installedSources := loadInstalledRecordsSafe()
 	for _, inst := range installs {
-		found = append(found, loadClaudePlugin(inst.dir))
+		p := loadClaudePlugin(inst.dir)
+		if rec, ok := installedSources[inst.id]; ok && rec.Plugin == inst.id {
+			p.Source = rec.Source
+		}
+		found = append(found, p)
 	}
 	trusted, trustErr := loadTrustStrict(projectRoot)
+	sharedTrusted, sharedErr := loadSharedTrust()
 	marketByDir := make(map[string]marketInstall, len(installs))
 	for _, inst := range installs {
 		marketByDir[canonicalPath(inst.dir)] = inst
@@ -92,7 +106,8 @@ func DiscoverClaude(projectRoot string, userRoots ...string) []ClaudePlugin {
 			}
 		}
 
-		p.Trusted = p.Enabled && hasTrust(trusted, p)
+		p.Shared = inMarketRoot(p.Dir)
+		p.Trusted = p.Enabled && (hasTrust(trusted, p) || p.Shared && hasTrust(sharedTrusted, p))
 		byName[p.Name] = len(out)
 		out = append(out, p)
 	}
@@ -100,6 +115,14 @@ func DiscoverClaude(projectRoot string, userRoots ...string) []ClaudePlugin {
 		warning := fmt.Sprintf("plugin trust file unreadable; all plugins are treated as untrusted: %v", trustErr)
 		for i := range out {
 			out[i].Warnings = append(out[i].Warnings, warning)
+		}
+	}
+	if sharedErr != nil {
+		warning := fmt.Sprintf("shared plugin trust file unreadable; trust given for every folder is ignored: %v", sharedErr)
+		for i := range out {
+			if out[i].Shared {
+				out[i].Warnings = append(out[i].Warnings, warning)
+			}
 		}
 	}
 	if marketErr != nil {
@@ -252,6 +275,7 @@ func loadClaudePlugin(dir string) ClaudePlugin {
 	p.Commands = countMarkdown(p.CommandsDir)
 	p.Skills = countSkillDirs(p.SkillsDir)
 	p.Agents = countMarkdown(p.AgentsDir)
+	populatePluginContents(&p)
 	return p
 }
 
@@ -375,7 +399,7 @@ func pluginFiles(p ClaudePlugin) ([]digestFile, error) {
 		seenDirs:  map[string]bool{},
 		seenFiles: map[string]bool{},
 	}
-	if err := g.addTree(p.Dir, ""); err != nil {
+	if err := g.addTree(p.Dir, canonicalPath(p.Dir), ""); err != nil {
 		return nil, err
 	}
 	for _, extra := range []string{
@@ -410,23 +434,21 @@ func (g *digestCollector) addExtra(path string) error {
 		if g.seenDirs[canon] {
 			return nil
 		}
-		return g.addTree(path, label+"/")
+		return g.addTree(path, canon, label+"/")
 	}
-	if g.seenFiles[canon] {
-		return nil
-	}
-	return g.addFile(path, label)
+	return g.addFile(path, canon, label, info)
 }
 
-func (g *digestCollector) addTree(root, prefix string) error {
+// addTree walks root, whose canonical path is canon. Resolving links is slow on
+// Windows, so only entries that are links are resolved again.
+func (g *digestCollector) addTree(root, canon, prefix string) error {
 	info, err := os.Stat(root)
 	if err != nil {
 		return nil
 	}
 	if !info.IsDir() {
-		return g.addFile(root, strings.TrimSuffix(prefix, "/"))
+		return g.addFile(root, canon, strings.TrimSuffix(prefix, "/"), info)
 	}
-	canon := canonicalPath(root)
 	if g.seenDirs[canon] {
 		return nil
 	}
@@ -438,7 +460,19 @@ func (g *digestCollector) addTree(root, prefix string) error {
 	for _, e := range entries {
 		name := e.Name()
 		full := filepath.Join(root, name)
-		st, statErr := os.Stat(full)
+		var st os.FileInfo
+		var statErr error
+		var child string
+		if e.Type()&^os.ModeDir == 0 {
+			st, statErr = e.Info()
+			child = filepath.Join(canon, name)
+			if runtime.GOOS == "windows" {
+				child = strings.ToLower(child)
+			}
+		} else {
+			st, statErr = os.Stat(full)
+			child = canonicalPath(full)
+		}
 		if statErr != nil {
 			continue
 		}
@@ -447,28 +481,20 @@ func (g *digestCollector) addTree(root, prefix string) error {
 			case ".git", "node_modules":
 				continue
 			}
-			if err := g.addTree(full, prefix+name+"/"); err != nil {
+			if err := g.addTree(full, child, prefix+name+"/"); err != nil {
 				return err
 			}
 			continue
 		}
-		if !st.Mode().IsRegular() {
-			continue
-		}
-		if err := g.addFile(full, prefix+name); err != nil {
+		if err := g.addFile(full, child, prefix+name, st); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (g *digestCollector) addFile(path, rel string) error {
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return nil
-	}
-	canon := canonicalPath(path)
-	if g.seenFiles[canon] {
+func (g *digestCollector) addFile(path, canon, rel string, info os.FileInfo) error {
+	if !info.Mode().IsRegular() || g.seenFiles[canon] {
 		return nil
 	}
 	g.seenFiles[canon] = true
@@ -563,11 +589,40 @@ func trustPath(projectRoot string) (string, error) {
 	return filepath.Join(cfg, "createcode", "trust", hex.EncodeToString(sum[:])[:16], "plugin-trust.json"), nil
 }
 
+// sharedTrustPath holds trust for plugins in the user's own plugin folder.
+// "user" cannot collide with a project, whose folder name is 16 hex digits.
+func sharedTrustPath() (string, error) {
+	cfg, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cfg, "createcode", "trust", "user", "plugin-trust.json"), nil
+}
+
+// inMarketRoot reports whether dir is a plugin the user added to CreateCode.
+// Links are resolved, so a link to a folder elsewhere stays trusted per project.
+func inMarketRoot(dir string) bool {
+	root, err := marketRoot()
+	return err == nil && filepath.Dir(canonicalPath(dir)) == canonicalPath(root)
+}
+
+func loadSharedTrust() ([]trustEntry, error) {
+	path, err := sharedTrustPath()
+	if err != nil {
+		return nil, err
+	}
+	return loadTrustFile(path)
+}
+
 func loadTrustStrict(projectRoot string) ([]trustEntry, error) {
 	path, err := trustPath(projectRoot)
 	if err != nil {
 		return nil, err
 	}
+	return loadTrustFile(path)
+}
+
+func loadTrustFile(path string) ([]trustEntry, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -667,9 +722,10 @@ func SetTrusted(projectRoot, name string, trusted bool) error {
 	return SetTrustedExpected(projectRoot, name, trusted, "")
 }
 
+// SetTrustedExpected allows a plugin to load, or stops it. For a plugin the
+// user added to CreateCode this holds in every project; for one found in a
+// folder, only in projectRoot.
 func SetTrustedExpected(projectRoot, name string, trusted bool, expectedDigest string) error {
-	pluginTrustMu.Lock()
-	defer pluginTrustMu.Unlock()
 	if strings.TrimSpace(name) == "" {
 		return errors.New("plugin name is required")
 	}
@@ -685,7 +741,16 @@ func SetTrustedExpected(projectRoot, name string, trusted bool, expectedDigest s
 		return fmt.Errorf("unknown plugin %q", name)
 	}
 	dir := found.Dir
+	if found.Shared && !trusted {
+		// Trust given per project by earlier versions must end as well.
+		return removeTrustForDir(projectRoot, dir)
+	}
+	pluginTrustMu.Lock()
+	defer pluginTrustMu.Unlock()
 	path, err := trustPath(projectRoot)
+	if found.Shared {
+		path, err = sharedTrustPath()
+	}
 	if err != nil {
 		return err
 	}
@@ -709,7 +774,7 @@ func SetTrustedExpected(projectRoot, name string, trusted bool, expectedDigest s
 		}
 	}
 	want := canonicalPath(dir)
-	current, err := loadTrustStrict(projectRoot)
+	current, err := loadTrustFile(path)
 	if err != nil {
 		return err
 	}

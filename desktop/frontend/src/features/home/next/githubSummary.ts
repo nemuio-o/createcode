@@ -10,7 +10,7 @@ export type GithubSummary =
   | { state: "loading" }
   | { state: "setup"; hint: string }
   | { state: "failed"; message: string }
-  | { state: "ready"; repo: string; prs: GithubPullRequest[]; runs: GithubRun[]; runsFailed: boolean; truncated: boolean };
+  | { state: "ready"; repo: string; prs: GithubPullRequest[]; runs: GithubRun[]; runsFailed: boolean; truncated: boolean; fetchedAt?: number };
 
 const message = (reason: unknown) => reason instanceof Error ? reason.message : String(reason);
 
@@ -32,7 +32,7 @@ export async function readGithubSummary(cwd: string): Promise<GithubSummary> {
   }
   const prItems = prs.value?.items || [];
   const runItems = runs.status === "fulfilled" ? runs.value?.items || [] : [];
-  return { state: "ready", repo: info.repo, prs: prItems, runs: runItems, runsFailed: runs.status === "rejected", truncated: prItems.length >= LIMIT || runItems.length >= LIMIT };
+  return { state: "ready", repo: info.repo, prs: prItems, runs: runItems, runsFailed: runs.status === "rejected", truncated: prItems.length >= LIMIT || runItems.length >= LIMIT, fetchedAt: Date.now() };
 }
 
 export function useGithubSummaries(paths: readonly string[], refreshKey: number): Record<string, GithubSummary> {
@@ -41,7 +41,8 @@ export function useGithubSummaries(paths: readonly string[], refreshKey: number)
   useEffect(() => {
     const wanted = signature ? signature.split("\n") : [];
     let current = true;
-    setSummaries(Object.fromEntries(wanted.map((path) => [projectKey(path), { state: "loading" } as GithubSummary])));
+    // Keep the last value while reading again, so a refresh does not flash every widget to loading.
+    setSummaries((all) => Object.fromEntries(wanted.map((path) => [projectKey(path), all[projectKey(path)] ?? { state: "loading" } as GithubSummary])));
     for (const path of wanted) void readGithubSummary(path).then((summary) => { if (current) setSummaries((all) => ({ ...all, [projectKey(path)]: summary })); });
     return () => { current = false; };
   }, [signature, refreshKey]);

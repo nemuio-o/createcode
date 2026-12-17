@@ -75,11 +75,11 @@ test("3 failed, then continued: the failure is shown and the same conversation c
   f.done();
 });
 
-test("4 long text and empty: long answers wrap inside the window and an empty section says what to do", async ({ page }, testInfo) => {
+test("4 long text and empty: long answers wrap inside the window and an empty thread says what to do", async ({ page }, testInfo) => {
   const f = new Findings(page, testInfo, "4-long-empty");
   await openApp(page);
-  await page.getByRole("button", { name: "Create new section" }).first().click();
-  await f.inView(messageBox(page), "message box of an empty section");
+  await page.getByRole("button", { name: "Create new thread" }).first().click();
+  await f.inView(messageBox(page), "message box of an empty thread");
   await f.noSidewaysScroll();
   await f.shot("empty-section.png");
   await f.axe("empty-section");

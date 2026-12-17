@@ -129,7 +129,7 @@ test("quick switcher offers Add project at the end and when the query asks for i
   }
 });
 
-test("quick switcher shows each session's state, puts waiting sessions first and labels rows by project", async () => {
+test("quick switcher shows each thread's state, puts waiting threads first and labels rows by project", async () => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -140,11 +140,11 @@ test("quick switcher shows each session's state, puts waiting sessions first and
       onOpenSession() {}, onOpenProject() {}, onClose() {},
     })));
     const rows = [...container.querySelectorAll('[role="option"]')];
-    assert.equal(rows[0].querySelector(".app-switcher-title")?.textContent, "Add billing", "the session waiting for a decision comes first");
+    assert.equal(rows[0].querySelector(".app-switcher-title")?.textContent, "Add billing", "the thread waiting for a decision comes first");
     const mark = rows[0].querySelector(".session-status-icon.is-approval");
     assert.ok(mark, "the same needs-decision mark as the tabs");
     assert.ok(mark!.getAttribute("aria-label"), "the mark names its state");
-    assert.equal(rows[1].querySelector(".session-status-icon"), null, "an idle session keeps the plain icon");
+    assert.equal(rows[1].querySelector(".session-status-icon"), null, "an idle thread keeps the plain icon");
     const detail = rows[0].querySelector(".app-switcher-detail")!;
     assert.equal(detail.textContent, "Shop", "the column names the project");
     assert.equal(detail.getAttribute("title"), "C:\\work\\shop", "the full path is in the tooltip");

@@ -68,7 +68,7 @@ export function GoalPlanFields({ value, disabled = false, lockedByRun = false, c
     {error && <p className="goal-plan-error" role="alert">
       {error === "goal-required" ? t("Enter a goal before enabling automatic continuation.", "自動続行するには目標を入力してください。") : error === "completion-required" ? t("Enter a completion check command before enabling automatic continuation.", "自動続行するには完了判定コマンドを入力してください。") : t("Choose between 2 and 100 turns.", "ターン数は2〜100で指定してください。")}
     </p>}
-    {lockedByRun && <p className="goal-plan-note">{t("These settings apply to a new run. The current run cannot be changed.", "この設定は新しいRunから適用されます。実行中のRunは変更できません。")}</p>}
+    {lockedByRun && <p className="goal-plan-note">{t("These settings apply to a new run. The current run cannot be changed.", "この設定は新しい実行から適用されます。現在の実行は変更できません。")}</p>}
   </div>;
 
   if (!collapsible) {

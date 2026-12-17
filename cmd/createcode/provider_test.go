@@ -14,6 +14,7 @@ func TestSaveProviderSetupStoresPresetAndCredential(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CREATECODE_USER_CONFIG", filepath.Join(root, "config"))
 	t.Setenv("CREATECODE_SECRETS", filepath.Join(root, "secrets.json"))
+	t.Setenv("CREATECODE_DB", filepath.Join(root, "createcode.db"))
 
 	preset, ok := providerpreset.Find("deepseek")
 	if !ok {

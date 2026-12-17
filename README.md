@@ -211,6 +211,7 @@ Listening on a non-loopback address requires `CREATECODE_SERVE_TOKEN`. Mobile br
 ## Contributing & Security
 
 - Contributions are welcome under the Developer Certificate of Origin (DCO). See [CONTRIBUTING.md](CONTRIBUTING.md).
+- Planning, design decisions, and development: nemuio-o (using Claude, Gemini, and DeepSeek as development aids).
 - Report security vulnerabilities privately via [SECURITY.md](SECURITY.md) (initial response within 14 days).
 
 ## License
@@ -229,4 +230,5 @@ CreateCode は、ローカルのプロジェクトフォルダーで直接動作
 - **インストール**: [Releases](https://github.com/nemuio-o/createcode/releases) から各 OS 向けのバイナリ／インストーラーを取得し、`checksums.txt` / `desktop-checksums.txt` の SHA-256 と `gh attestation verify` で検証してから実行してください。`0.x` は未署名のため、macOS は「プライバシーとセキュリティ」の「このまま開く」、Windows は SmartScreen の「詳細情報」→「実行」で初回起動します。
 - **クイックスタート**: `createcode provider setup` でプロバイダーと API キーを設定し、`createcode` または `createcode chat` で開始します。
 - **対象範囲**: `v0.10.0` は Windows / macOS / Linux のデスクトップ利用が対象です。モバイル（PWA・`tsnet`・Web Push）は実験的位置づけで、正式対応は `v0.11.0` 以降です。
+- **開発**: 企画・設計判断・開発: nemuio-o（開発補助に Claude、Gemini、DeepSeek を使用）。
 - **ライセンス**: GNU AGPL-3.0-only（詳細は [LICENSE](LICENSE)）。脆弱性報告は [SECURITY.md](SECURITY.md)、貢献手順は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。

@@ -36,8 +36,8 @@ test("notification popover manually links distinct same-session failures and all
     await act(async () => document.querySelector<HTMLButtonElement>('[data-notice-id="1"] .notification-correlation-action')!.click());
     const sameSessionTarget = document.querySelector<HTMLButtonElement>('[data-notice-id="2"] .notification-correlation-action')!;
     const otherSessionTarget = document.querySelector<HTMLButtonElement>('[data-notice-id="3"] .notification-correlation-action')!;
-    assert.equal(sameSessionTarget.disabled, false, "another failure in the same session can complete the link");
-    assert.equal(otherSessionTarget.disabled, true, "a failure in a different session cannot be linked");
+    assert.equal(sameSessionTarget.disabled, false, "another failure in the same thread can complete the link");
+    assert.equal(otherSessionTarget.disabled, true, "a failure in a different thread cannot be linked");
     await act(async () => { sameSessionTarget.click(); await Promise.resolve(); });
     assert.deepEqual(linked, [[1, 2]]);
     assert.match(document.querySelector(".notification-correlation-status")?.textContent ?? "", /linked as a recurrence/i);
@@ -58,6 +58,36 @@ test("notification popover manually links distinct same-session failures and all
     assert.ok(unlink);
     await act(async () => { unlink!.click(); await Promise.resolve(); });
     assert.deepEqual(unlinked, [1]);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    dom.window.close();
+  }
+});
+
+test("notification popover shows interrupted runs with their thread title", async () => {
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  const notices: Notice[] = [
+    { id: 7, session: "s-9", type: "run.interrupted", payload: "server text", created_at: 10, read_at: 0, category: "run_failure", incident_id: "run:run_9", opened_at: 10, resolved_at: 0 },
+  ];
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(createElement(NotificationsPopover, {
+      notices,
+      onReadNotice: async () => {},
+      onReadAll: async () => {},
+      onCorrelate: async () => true,
+      onUnlink: async () => true,
+      threadTitle: (id: string) => (id === "s-9" ? "Release checklist" : undefined),
+    })));
+    await act(async () => container.querySelector<HTMLButtonElement>(".header-notifications")!.click());
+    const row = document.querySelector('[data-notice-id="7"]')!;
+    assert.match(row.textContent ?? "", /stopped before its result was saved/);
+    assert.doesNotMatch(row.textContent ?? "", /server text/);
+    assert.match(row.querySelector("small")?.textContent ?? "", /^Release checklist · /);
   } finally {
     await act(async () => root.unmount());
     container.remove();

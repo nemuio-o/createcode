@@ -161,7 +161,7 @@ func validateOutgoingParts(modelName string, messages []Message) error {
 		if err := ValidateImageParts(m.Parts); err != nil {
 			return err
 		}
-		if m.HasImages() && !SupportsImageModel(modelName) {
+		if m.HasImages() && model.RejectsImages(modelName) {
 			return fmt.Errorf("model %q does not support image input", modelName)
 		}
 	}
@@ -178,28 +178,37 @@ func (m Message) MarshalJSON() ([]byte, error) {
 		content = parts
 	}
 	type wire struct {
-		Role       Role       `json:"role"`
-		Content    any        `json:"content"`
-		ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
-		ToolCallID string     `json:"tool_call_id,omitempty"`
-		Name       string     `json:"name,omitempty"`
+		Role             Role       `json:"role"`
+		Content          any        `json:"content"`
+		ToolCalls        []ToolCall `json:"tool_calls,omitempty"`
+		ToolCallID       string     `json:"tool_call_id,omitempty"`
+		Name             string     `json:"name,omitempty"`
+		ReasoningContent *string    `json:"reasoning_content,omitempty"`
+	}
+	var reasoning *string
+	if m.includeReasoningContent && m.Role == RoleAssistant {
+		value := m.Reasoning
+		reasoning = &value
 	}
 	return json.Marshal(wire{
-		Role:       m.Role,
-		Content:    content,
-		ToolCalls:  m.ToolCalls,
-		ToolCallID: m.ToolCallID,
-		Name:       m.Name,
+		Role:             m.Role,
+		Content:          content,
+		ToolCalls:        m.ToolCalls,
+		ToolCallID:       m.ToolCallID,
+		Name:             m.Name,
+		ReasoningContent: reasoning,
 	})
 }
 
 func (m *Message) UnmarshalJSON(data []byte) error {
 	var raw struct {
-		Role       Role            `json:"role"`
-		Content    json.RawMessage `json:"content"`
-		ToolCalls  []ToolCall      `json:"tool_calls"`
-		ToolCallID string          `json:"tool_call_id"`
-		Name       string          `json:"name"`
+		Role             Role            `json:"role"`
+		Content          json.RawMessage `json:"content"`
+		ToolCalls        []ToolCall      `json:"tool_calls"`
+		ToolCallID       string          `json:"tool_call_id"`
+		Name             string          `json:"name"`
+		ReasoningContent string          `json:"reasoning_content"`
+		Reasoning        string          `json:"reasoning"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
@@ -208,8 +217,13 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 	m.ToolCalls = raw.ToolCalls
 	m.ToolCallID = raw.ToolCallID
 	m.Name = raw.Name
+	m.Reasoning = raw.ReasoningContent
+	if m.Reasoning == "" {
+		m.Reasoning = raw.Reasoning
+	}
 	m.Content = ""
 	m.Parts = nil
+	m.includeReasoningContent = false
 	content := strings.TrimSpace(string(raw.Content))
 	if content == "" || content == "null" {
 		return nil

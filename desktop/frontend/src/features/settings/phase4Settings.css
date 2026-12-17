@@ -318,19 +318,6 @@
   white-space: pre-wrap;
 }
 
-.settings-dialog .settings-content .settings-phase4 .check-label input[type="checkbox"],
-.settings-dialog .settings-content .settings-phase4 .check-label input[type="radio"],
-.settings-dialog .settings-content .settings-phase4 input[type="checkbox"],
-.settings-dialog .settings-content .settings-phase4 input[type="radio"] {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--cc-accent);
-}
-
 .settings-dialog .settings-content .settings-phase4 .check-label {
   display: flex;
   align-items: center;

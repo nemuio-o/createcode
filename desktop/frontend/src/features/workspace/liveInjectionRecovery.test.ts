@@ -17,7 +17,7 @@ const sample: LiveInjectionRecovery = {
   startedAt: "2026-11-04T00:00:00.000Z",
 };
 
-test("live injection recovery is scoped to its session, run and idempotency key", () => {
+test("live injection recovery is scoped to its thread, run and idempotency key", () => {
   const path = liveInjectionRecoveryPath(sample.key);
   assert.equal(path, "live-injections/request-1.json");
   assert.deepEqual(decodeLiveInjectionRecovery(JSON.stringify(sample), "session:session-1", path), sample);

@@ -41,7 +41,7 @@ export function TodoCard({ runs, expanded, onExpandedChange, onLoadRunDetail, co
       const detail = await onLoadRunDetail(runID);
       setDetails((current) => ({ ...current, [runID]: detail }));
     } catch (error) {
-      setDetailErrors((current) => ({ ...current, [runID]: error instanceof Error ? error.message : t("Run details could not be loaded.", "Run詳細を読み込めませんでした。") }));
+      setDetailErrors((current) => ({ ...current, [runID]: error instanceof Error ? error.message : t("Run details could not be loaded.", "実行詳細を読み込めませんでした。") }));
     } finally {
       inFlight.current.delete(runID);
       setLoadingIDs((current) => {
@@ -72,8 +72,8 @@ export function TodoCard({ runs, expanded, onExpandedChange, onLoadRunDetail, co
           <p title={run.Prompt}>{run.Prompt}</p>
           {onLoadRunDetail && <button type="button" className="todo-detail-toggle" aria-expanded={detailOpen} aria-controls={`run-detail-${run.ID}`} onClick={() => void toggleDetail(run.ID)}>{detailOpen ? t("Hide details", "詳細を閉じる") : t("Details", "詳細")}</button>}
         </div>
-        {detailOpen && <div className="todo-detail" id={`run-detail-${run.ID}`} aria-label={t("Run details", "Run詳細")}>
-          {loadingIDs.has(run.ID) ? <p role="status">{t("Loading run details…", "Run詳細を読み込み中…")}</p> : detailErrors[run.ID] ? <p role="alert">{detailErrors[run.ID]} <button type="button" className="todo-detail-retry" onClick={() => void loadDetail(run.ID)}>{t("Retry", "再試行")}</button></p> : detail ? <>
+        {detailOpen && <div className="todo-detail" id={`run-detail-${run.ID}`} aria-label={t("Run details", "実行詳細")}>
+          {loadingIDs.has(run.ID) ? <p role="status">{t("Loading run details…", "実行詳細を読み込み中…")}</p> : detailErrors[run.ID] ? <p role="alert">{detailErrors[run.ID]} <button type="button" className="todo-detail-retry" onClick={() => void loadDetail(run.ID)}>{t("Retry", "再試行")}</button></p> : detail ? <>
             <dl className="todo-detail-summary">
               <div><dt>{t("Duration", "所要時間")}</dt><dd>{detail.duration_ms} ms</dd></div>
               <div><dt>{t("Tool operations", "ツール操作")}</dt><dd>{intents.length}</dd></div>
@@ -81,15 +81,15 @@ export function TodoCard({ runs, expanded, onExpandedChange, onLoadRunDetail, co
             </dl>
             {detail.pending > 0 && <p className="todo-detail-warning" role="status">{t("Some tool outcomes need review before resuming this Run.", "再開する前に結果を確認する必要があるツール操作があります。")}</p>}
             {intents.length ? <ul className="todo-intents">{intents.map((intent) => <li key={intent.id}><strong>{intent.tool}</strong><span>{intent.outcome || stateWordLabel("unknown", t)}</span></li>)}</ul> : <p>{t("No tool operations were recorded.", "ツール操作の記録はありません。")}</p>}
-            {children.length > 0 && <section className="todo-children" aria-label={t("Delegated runs", "委任したRun")}>
-              <h4>{t("Delegated runs", "委任したRun")} <span>{children.length}</span></h4>
+            {children.length > 0 && <section className="todo-children" aria-label={t("Delegated runs", "委任した実行")}>
+              <h4>{t("Delegated runs", "委任した実行")} <span>{children.length}</span></h4>
               <ul>{children.map((child) => <li key={child.id}>
                 <div className="todo-child-heading"><strong>{child.agent_name || t("Sub-agent", "サブエージェント")}</strong><span>{runStatusLabel(child.status, t)}</span></div>
                 {child.prompt && <p className="todo-child-prompt">{child.prompt}{child.prompt_truncated ? "…" : ""}</p>}
                 {child.response && <pre>{child.response}{child.response_truncated ? "…" : ""}</pre>}
                 {child.error && <p className="todo-child-error">{child.error}{child.error_truncated ? "…" : ""}</p>}
               </li>)}</ul>
-              {detail.children_truncated && <p role="status">{t("Showing the 50 most recent delegated runs.", "新しい委任Runを50件表示しています。")}</p>}
+              {detail.children_truncated && <p role="status">{t("Showing the 50 most recent delegated runs.", "新しい委任した実行を50件表示しています。")}</p>}
             </section>}
           </> : null}
         </div>}

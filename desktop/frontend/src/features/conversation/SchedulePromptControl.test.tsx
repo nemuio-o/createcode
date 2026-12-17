@@ -146,7 +146,7 @@ test("scheduler shows uncertain outcomes and never offers cancellation for a run
         { ID: "sch_pending", SessionID: "ses_recovery", Prompt: "future", RunAt: Date.now() + 60_000, Status: "pending", Mode: "plan" },
         { ID: "sch_running", SessionID: "ses_recovery", Prompt: "active", RunAt: Date.now() - 10_000, Status: "running", Mode: "build" },
         ...(!dismissed ? [{ ID: "sch_unknown", SessionID: "ses_recovery", Prompt: "possibly already ran", RunAt: Date.now() - 20_000, Status: "interrupted_unknown", Mode: "plan" }] : []),
-        { ID: "sch_other", SessionID: "ses_other", Prompt: "private to other session", RunAt: Date.now(), Status: "interrupted_unknown", Mode: "plan" },
+        { ID: "sch_other", SessionID: "ses_other", Prompt: "private to other thread", RunAt: Date.now(), Status: "interrupted_unknown", Mode: "plan" },
       ] });
     }
     if (request.path === "/api/v1/schedules/sch_unknown/cancel" && request.method === "POST") {
@@ -164,7 +164,7 @@ test("scheduler shows uncertain outcomes and never offers cancellation for a run
     await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Schedule this prompt"]')!.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.match(container.textContent || "", /The execution lease expired before the result was saved/);
     assert.match(container.textContent || "", /This task is running and cannot be cancelled here/);
-    assert.doesNotMatch(container.textContent || "", /private to other session/);
+    assert.doesNotMatch(container.textContent || "", /private to other thread/);
     assert.equal([...container.querySelectorAll("button")].filter((button) => button.textContent === "Dismiss").length, 1);
     const active = container.querySelector(".schedule-prompt-item:nth-of-type(2)");
     assert.equal(active?.querySelector("button"), null, "a running task must not expose a cancel action");

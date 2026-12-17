@@ -135,7 +135,7 @@ export function FolderAccessSettings({ cwd, api = defaultApi }: { cwd: string; a
       setSaved(lists.user);
       setFolders(lists.user);
       setProjectFolders(lists.project);
-      setSaveNotice(t("Saved. New Runs can use these folders.", "保存しました。新しいRunはこれらのフォルダを使用できます。"));
+      setSaveNotice(t("Saved. New Runs can use these folders.", "保存しました。新しい実行はこれらのフォルダを使用できます。"));
     } catch (reason) {
       const status = errorStatus(reason);
       if (status === 403) setListError(t("Only the server owner can change folder access.", "サーバーの所有者だけがフォルダのアクセスを変更できます。"));
@@ -157,15 +157,15 @@ export function FolderAccessSettings({ cwd, api = defaultApi }: { cwd: string; a
   const count = folders.length;
   const countText = t(
     `${count} extra folder${count === 1 ? "" : "s"} will be allowed for new Runs.`,
-    `新しいRunでは追加で${count}件のフォルダが許可されます。`,
+    `新しい実行では追加で${count}件のフォルダが許可されます。`,
   );
 
   return (
     <section className="settings-folder-access" aria-label={t("Folder access", "フォルダのアクセス")}>
       <p className="folder-access-intro">
         {t(
-          "The agent can always use the session's working folder. Add other folders here when a task needs them, such as a shared library. Applies to Runs started after you save.",
-          "エージェントはセッションの作業フォルダを常に使用できます。共有ライブラリなど、タスクで必要な他のフォルダをここに追加します。保存後に開始するRunから適用されます。",
+          "The agent can always use the thread's working folder. Add other folders here when a task needs them, such as a shared library. Applies to Runs started after you save.",
+          "エージェントはスレッドの作業フォルダを常に使用できます。共有ライブラリなど、タスクで必要な他のフォルダをここに追加します。保存後に開始する実行から適用されます。",
         )}
       </p>
 

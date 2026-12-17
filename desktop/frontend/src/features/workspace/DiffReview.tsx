@@ -203,7 +203,7 @@ export default function DiffReview({
     return (
         <button
           aria-label={t(`Comment on ${line.file} ${line.side} line ${line.line}`, `${line.file} ${line.side} ${line.line}行にコメント`)}
-          title={!sessionID ? t("Open a session to comment on this change.", "コメントするにはセッションを開いてください。") : !line.line ? t("Comments attach to file content lines.", "ファイル内容の行にコメントできます。") : busy ? t("Wait for the current comment operation to finish.", "現在のコメント操作が完了するまでお待ちください。") : hashedDiff !== diff ? t("Preparing this revision…", "このリビジョンを準備中…") : t(`Comment on ${line.file}, line ${line.line}`, `${line.file} の ${line.line}行にコメント`)}
+          title={!sessionID ? t("Open a thread to comment on this change.", "コメントするにはスレッドを開いてください。") : !line.line ? t("Comments attach to file content lines.", "ファイル内容の行にコメントできます。") : busy ? t("Wait for the current comment operation to finish.", "現在のコメント操作が完了するまでお待ちください。") : hashedDiff !== diff ? t("Preparing this revision…", "このリビジョンを準備中…") : t(`Comment on ${line.file}, line ${line.line}`, `${line.file} の ${line.line}行にコメント`)}
           className="line-comment"
           disabled={!sessionID || !line.line || busy || hashedDiff !== diff}
           onClick={() => void chooseLine(line)}
@@ -229,7 +229,7 @@ export default function DiffReview({
     <div className="diff-review" ref={rootElement}>
       {!sessionID && (
         <p className="capability-note">
-          {t("Open a session to discuss specific lines with the assistant.", "特定の行についてアシスタントと話し合うには、セッションを開いてください。")}
+          {t("Open a thread to discuss specific lines with the assistant.", "特定の行についてアシスタントと話し合うには、スレッドを開いてください。")}
         </p>
       )}
       {error && (

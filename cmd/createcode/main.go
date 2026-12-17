@@ -37,6 +37,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/parallel"
 	"github.com/nemuio-o/createcode/internal/plugin"
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/providerpreset"
 	"github.com/nemuio-o/createcode/internal/run"
 	"github.com/nemuio-o/createcode/internal/sandbox"
 	"github.com/nemuio-o/createcode/internal/sandboxmode"
@@ -969,10 +970,7 @@ func runCmd(args []string) (err error) {
 		})
 	}
 
-	cfg, err := config.LoadProfileFor(cwd, profile)
-	if err != nil {
-		return err
-	}
+	cfg := config.ResolveProfileFor(cwd, profile)
 	baseModel := cfg.Model
 	ws, err := tool.NewWorkspaceFor(cwd, cfg.Profile)
 	if err != nil {
@@ -1027,6 +1025,14 @@ func runCmd(args []string) (err error) {
 	cfg.Model = resolved.Model
 
 	persistModel := resolveModelChoice(baseModel, agentModel, sessionModel, "", envModel).Model
+	applied, applyErr := providerpreset.Apply(cfg)
+	if applyErr != nil {
+		return applyErr
+	}
+	cfg, err = config.RequireKey(applied)
+	if err != nil {
+		return err
+	}
 	taskRuntime := newSubAgentRuntime(cfg, ws)
 	ctx = taskRuntime.Context(ctx)
 
@@ -3284,20 +3290,7 @@ func chatCmd(args []string) error {
 			goal:      goal,
 		})
 	}
-	cfg, err := config.LoadProfileFor(cwd, profile)
-	if err != nil && strings.HasPrefix(err.Error(), "no API key:") && providerSetupCanPrompt() {
-		fmt.Fprintln(os.Stderr, "No AI provider is configured yet. Set one up now; the key will be hidden while you type.")
-		if setupErr := providerCmd(nil); setupErr != nil {
-			return setupErr
-		}
-		cfg, err = config.LoadProfileFor(cwd, profile)
-		if err != nil && strings.HasPrefix(err.Error(), "no API key:") {
-			return fmt.Errorf("provider was saved, but project/profile settings still resolve without a key; review the active provider settings: %w", err)
-		}
-	}
-	if err != nil {
-		return err
-	}
+	cfg := config.ResolveProfileFor(cwd, profile)
 	baseModel := cfg.Model
 	ws, err := tool.NewWorkspace(cwd)
 	if err != nil {
@@ -3328,8 +3321,38 @@ func chatCmd(args []string) error {
 		}
 	}
 	envModel := os.Getenv("CREATECODE_MODEL")
-	cfg.Model = resolveModelChoice(baseModel, agentModel, sessionModel, flagModel, envModel).Model
+	resolvedModel := resolveModelChoice(baseModel, agentModel, sessionModel, flagModel, envModel).Model
 	persistModel := resolveModelChoice(baseModel, agentModel, sessionModel, "", envModel).Model
+	applyAndCheck := func() error {
+		applied, applyErr := providerpreset.Apply(cfg)
+		if applyErr != nil {
+			return applyErr
+		}
+		cfg = applied
+		var keyErr error
+		cfg, keyErr = config.RequireKey(cfg)
+		return keyErr
+	}
+	cfg.Model = resolvedModel
+	if err := applyAndCheck(); err != nil && strings.HasPrefix(err.Error(), "no API key:") && providerSetupCanPrompt() {
+		fmt.Fprintln(os.Stderr, "No AI provider is configured yet. Set one up now; the key will be hidden while you type.")
+		if setupErr := providerCmd(nil); setupErr != nil {
+			return setupErr
+		}
+		cfg = config.ResolveProfileFor(cwd, profile)
+		baseModel = cfg.Model
+		resolvedModel = resolveModelChoice(baseModel, agentModel, sessionModel, flagModel, envModel).Model
+		persistModel = resolveModelChoice(baseModel, agentModel, sessionModel, "", envModel).Model
+		cfg.Model = resolvedModel
+		if retryErr := applyAndCheck(); retryErr != nil {
+			if strings.HasPrefix(retryErr.Error(), "no API key:") {
+				return fmt.Errorf("provider was saved, but project/profile settings still resolve without a key; review the active provider settings: %w", retryErr)
+			}
+			return retryErr
+		}
+	} else if err != nil {
+		return err
+	}
 	taskRuntime := newSubAgentRuntime(cfg, ws)
 	ctx = taskRuntime.Context(ctx)
 	if sessionID == "" {
@@ -3350,7 +3373,7 @@ func chatCmd(args []string) error {
 	ws.SetBeforeWriteOp(func(rel string, existed bool, old []byte, operation string) {
 		_ = cp.SaveOpAtRoot(ctx, sessionID, ws.Root, rel, existed, old, "", operation)
 	})
-	client := provider.NewWithKeys(cfg.BaseURL, configKeyPool(cfg))
+	client := provider.ForModelWithKeys(cfg.BaseURL, configKeyPool(cfg), cfg.Model)
 	var parentAgent *agent.Agent
 	var ledger *run.Store
 	if l, lerr := run.New(st.DB()); lerr == nil {
@@ -3420,24 +3443,25 @@ func chatCmd(args []string) error {
 		return err
 	}
 	return runChatUI(chatUI{
-		ctx:        ctx,
-		st:         st,
-		ws:         ws,
-		cfg:        cfg,
-		term:       newChatTerminal(),
-		out:        os.Stdout,
-		sessionID:  sessionID,
-		mode:       mode,
-		model:      cfg.Model,
-		goal:       goal,
-		imageParts: imageParts,
-		firstTurn:  true,
-		brief:      brief,
-		noStream:   noStream,
-		timeout:    chatTimeoutFromEnv(),
-		build:      build,
-		ag:         ag,
-		history:    history,
+		ctx:          ctx,
+		st:           st,
+		ws:           ws,
+		cfg:          cfg,
+		term:         newChatTerminal(),
+		out:          os.Stdout,
+		sessionID:    sessionID,
+		mode:         mode,
+		model:        cfg.Model,
+		persistModel: persistModel,
+		goal:         goal,
+		imageParts:   imageParts,
+		firstTurn:    true,
+		brief:        brief,
+		noStream:     noStream,
+		timeout:      chatTimeoutFromEnv(),
+		build:        build,
+		ag:           ag,
+		history:      history,
 	})
 }
 
@@ -3489,7 +3513,10 @@ func (r *subAgentRuntime) Run(ctx context.Context, req tool.TaskRequest) (string
 }
 
 func (r *subAgentRuntime) run(ctx context.Context, req tool.TaskRequest) (string, error) {
-	opts, prompt := subAgentSetup(r.cfg, r.ws, req)
+	opts, prompt, err := subAgentSetupChecked(r.cfg, r.ws, req)
+	if err != nil {
+		return "", err
+	}
 	if r.ledger != nil && req.SessionID != "" && req.ParentRunID != "" {
 		opts.Ledger = r.ledger
 		opts.SessionID = req.SessionID
@@ -3509,6 +3536,11 @@ func readOnlyRegistryForMode(ws *tool.Workspace, mode string) *tool.Registry {
 }
 
 func subAgentSetup(cfg config.Config, ws *tool.Workspace, req tool.TaskRequest) (core.AgentOptions, string) {
+	opts, prompt, _ := subAgentSetupChecked(cfg, ws, req)
+	return opts, prompt
+}
+
+func subAgentSetupChecked(cfg config.Config, ws *tool.Workspace, req tool.TaskRequest) (core.AgentOptions, string, error) {
 	model := cfg.Model
 	system := "You are a focused sub-agent. Use only the tools available to you, do not claim actions you could not perform, and reply concisely."
 	registry := tool.ReadOnlyRegistry(ws)
@@ -3542,9 +3574,15 @@ func subAgentSetup(cfg config.Config, ws *tool.Workspace, req tool.TaskRequest) 
 	if req.Context == tool.ContextReference {
 		prompt = referencePrompt(req.History, prompt)
 	}
+	cfg.Model = model
+	applied, err := providerpreset.Apply(cfg)
+	if err != nil {
+		return core.AgentOptions{}, prompt, err
+	}
+	cfg = applied
 	opts := core.AgentOptions{
-		Client:       provider.NewWithKeys(cfg.BaseURL, configKeyPool(cfg)),
-		Model:        model,
+		Client:       provider.ForModelWithKeys(cfg.BaseURL, configKeyPool(cfg), cfg.Model),
+		Model:        cfg.Model,
 		System:       system,
 		Registry:     registry,
 		Approver:     nonInteractiveApprover(ws.Root, nil),
@@ -3555,7 +3593,7 @@ func subAgentSetup(cfg config.Config, ws *tool.Workspace, req tool.TaskRequest) 
 	if req.Context == tool.ContextFork {
 		opts.History = req.History
 	}
-	return opts, prompt
+	return opts, prompt, nil
 }
 
 func referencePrompt(history []provider.Message, prompt string) string {
@@ -5474,8 +5512,13 @@ func runSubagentAudited(ctx context.Context, cfg config.Config, cwd, mode, promp
 	if err != nil {
 		return "", 0, err
 	}
+	applied, applyErr := providerpreset.Apply(cfg)
+	if applyErr != nil {
+		return "", 0, applyErr
+	}
+	cfg = applied
 	ws.Profile = cfg.Profile
-	client := provider.NewWithKeys(cfg.BaseURL, configKeyPool(cfg))
+	client := provider.ForModelWithKeys(cfg.BaseURL, configKeyPool(cfg), cfg.Model)
 	registry := tool.DefaultRegistry(ws)
 	if mode != "build" {
 		registry = readOnlyRegistryForMode(ws, mode)
@@ -5631,11 +5674,16 @@ func parallelCmd(args []string) error {
 	if abs, err := filepath.Abs(cwd); err == nil {
 		cwd = abs
 	}
-	cfg, err := config.LoadFor(cwd)
+	cfg := config.ResolveFor(cwd)
+	cfg.Model = resolveModelID(cfg.Model)
+	applied, applyErr := providerpreset.Apply(cfg)
+	if applyErr != nil {
+		return applyErr
+	}
+	cfg, err = config.RequireKey(applied)
 	if err != nil {
 		return err
 	}
-	cfg.Model = resolveModelID(cfg.Model)
 
 	data, err := os.ReadFile(tasksFile)
 	if err != nil {
@@ -6066,6 +6114,7 @@ func usage() {
   createcode commit -m MESSAGE [--cwd DIR] [--json]  commit workspace changes
   createcode init [--cwd DIR] [--provider NAME] [--api-key-env ENV] [--model NAME] [--yes] [--force] [--verify] [--json]  first-run setup: environment, provider, model (keys never come from flags)
   createcode provider setup [PROVIDER]  choose a provider and save its API key without echoing it
+  createcode provider list             list providers and whether each is connected
   createcode onboard [--cwd DIR] [--json]  quick scaffold check: .createcode and next steps
   createcode config [--profile NAME]  show resolved configuration (no secrets)
   createcode config set KEY VALUE | unset KEY | path  manage the user-level config (default ~/.createcode/config)

@@ -12,7 +12,24 @@ type Result struct {
 	Error   string `json:"error,omitempty"`
 }
 
-func Ask(ctx context.Context, c *provider.Client, models []string, prompt, system string) []Result {
+// AskEach is Ask for models of different providers: pick returns the client and
+// the model name that client expects.
+func AskEach(ctx context.Context, pick func(model string) (provider.Completer, string, error), models []string, prompt, system string) []Result {
+	out := make([]Result, 0, len(models))
+	for _, m := range models {
+		client, name, err := pick(m)
+		if err != nil {
+			out = append(out, Result{Model: m, Error: err.Error()})
+			continue
+		}
+		result := Ask(ctx, client, []string{name}, prompt, system)[0]
+		result.Model = m
+		out = append(out, result)
+	}
+	return out
+}
+
+func Ask(ctx context.Context, c provider.Completer, models []string, prompt, system string) []Result {
 	out := make([]Result, 0, len(models))
 	for _, m := range models {
 		msgs := make([]provider.Message, 0, 2)

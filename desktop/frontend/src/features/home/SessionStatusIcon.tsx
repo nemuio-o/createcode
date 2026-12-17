@@ -1,4 +1,4 @@
-import { CircleAlert, Hand } from "lucide-react";
+import { CircleAlert, CircleCheck, Hand } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { sessionStatusLabel, type SessionStatus } from "./sessionStatus";
 
@@ -26,6 +26,12 @@ export default function SessionStatusIcon({ status, approvalCount = 0, className
   if (status === "error") {
     return <span className={classes} {...named}>
       <CircleAlert size={14} aria-hidden="true" focusable="false" />
+    </span>;
+  }
+
+  if (status === "unread") {
+    return <span className={classes} {...named}>
+      <CircleCheck size={14} aria-hidden="true" focusable="false" />
     </span>;
   }
 

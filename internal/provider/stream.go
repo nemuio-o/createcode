@@ -22,6 +22,7 @@ type ToolCallDelta struct {
 
 type ChatDelta struct {
 	Content      string
+	Reasoning    string
 	FinishReason string
 	Usage        *Usage
 	ToolCalls    []ToolCallDelta
@@ -41,6 +42,7 @@ func (c *Client) ChatStreamResponse(ctx context.Context, model string, messages 
 	opts.IncludeUsage = true
 	out := &ChatResponse{}
 	var content strings.Builder
+	var reasoning strings.Builder
 	calls := make(map[int]*ToolCall)
 	finish := ""
 	haveChoice := false
@@ -50,6 +52,9 @@ func (c *Client) ChatStreamResponse(ctx context.Context, model string, messages 
 		}
 		if d.Model != "" {
 			out.Model = d.Model
+		}
+		if d.Reasoning != "" {
+			reasoning.WriteString(d.Reasoning)
 		}
 		if d.Content != "" {
 			content.WriteString(d.Content)
@@ -107,7 +112,7 @@ func (c *Client) ChatStreamResponse(ctx context.Context, model string, messages 
 		}
 		toolCalls = append(toolCalls, *call)
 	}
-	message := Message{Role: RoleAssistant, Content: content.String()}
+	message := Message{Role: RoleAssistant, Content: content.String(), Reasoning: reasoning.String()}
 	if len(toolCalls) > 0 {
 		message.ToolCalls = toolCalls
 	}
@@ -116,125 +121,136 @@ func (c *Client) ChatStreamResponse(ctx context.Context, model string, messages 
 }
 
 func (c *Client) chatStream(ctx context.Context, model string, messages []Message, tools []Tool, opts ChatOptions, onDelta func(ChatDelta)) error {
-	body := ChatRequest{
-		Model:           model,
-		Messages:        messages,
-		Tools:           tools,
-		Stream:          true,
-		ReasoningEffort: opts.Effort,
-		StreamOptions:   &StreamOptions{IncludeUsage: opts.IncludeUsage},
-	}
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return fmt.Errorf("marshal request: %w", err)
-	}
 	attempts := c.ring.count()
 	if attempts < 1 {
 		attempts = 1
 	}
 	var lastErr error
+keyAttempts:
 	for attempt := 0; attempt < attempts; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(payload))
-		if err != nil {
-			return fmt.Errorf("build request: %w", err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "text/event-stream")
-		if key := c.currentKey(); key != "" {
-			req.Header.Set("Authorization", "Bearer "+key)
-		}
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			return fmt.Errorf("request failed: %w", err)
-		}
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-			resp.Body.Close()
-			lastErr = statusError(resp.StatusCode, string(b))
-			if retryableKeyStatus(resp.StatusCode) && attempt+1 < attempts && c.rotateKey(resp.StatusCode) {
-				continue
-			}
-			return keyError(lastErr, attempt+1)
-		}
-		defer resp.Body.Close()
-
-		sc := bufio.NewScanner(resp.Body)
-		sc.Buffer(make([]byte, 0, 64*1024), 4<<20)
-		for sc.Scan() {
-			if err := ctx.Err(); err != nil {
+		for {
+			payload, err := c.buildPayload(model, messages, tools, opts, true)
+			if err != nil {
 				return err
 			}
-			line := strings.TrimSpace(sc.Text())
-			if !strings.HasPrefix(line, "data:") {
-				continue
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(payload))
+			if err != nil {
+				return fmt.Errorf("build request: %w", err)
 			}
-			data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-			if data == "" {
-				continue
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "text/event-stream")
+			c.setCompatibilityHeaders(req)
+			if key := c.currentKey(); key != "" {
+				req.Header.Set("Authorization", "Bearer "+key)
 			}
-			if data == "[DONE]" {
-				break
+			resp, err := c.HTTP.Do(req)
+			if err != nil {
+				return fmt.Errorf("request failed: %w", err)
 			}
-			var chunk struct {
-				ID      string `json:"id"`
-				Model   string `json:"model"`
-				Choices []struct {
-					Delta struct {
-						Content   string `json:"content"`
-						ToolCalls []struct {
-							Index    int    `json:"index"`
-							ID       string `json:"id"`
-							Type     string `json:"type"`
-							Function struct {
-								Name      string `json:"name"`
-								Arguments string `json:"arguments"`
-							} `json:"function"`
-						} `json:"tool_calls"`
-					} `json:"delta"`
-					FinishReason string `json:"finish_reason"`
-				} `json:"choices"`
-				Usage *Usage `json:"usage"`
-			}
-			if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-				continue
-			}
-			if onDelta == nil {
-				continue
-			}
-			if chunk.ID != "" || chunk.Model != "" {
-				onDelta(ChatDelta{ID: chunk.ID, Model: chunk.Model})
-			}
-			if len(chunk.Choices) > 0 {
-				choice := chunk.Choices[0]
-				if choice.Delta.Content != "" {
-					onDelta(ChatDelta{Content: choice.Delta.Content})
+			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+				b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+				resp.Body.Close()
+				if adaptStatus(resp.StatusCode) && c.applyErrorAdaptation(string(b)) {
+					continue
 				}
-				if len(choice.Delta.ToolCalls) > 0 {
-					fragments := make([]ToolCallDelta, 0, len(choice.Delta.ToolCalls))
-					for _, call := range choice.Delta.ToolCalls {
-						fragments = append(fragments, ToolCallDelta{
-							Index:     call.Index,
-							ID:        call.ID,
-							Type:      call.Type,
-							Name:      call.Function.Name,
-							Arguments: call.Function.Arguments,
-						})
-					}
-					onDelta(ChatDelta{ToolCalls: fragments})
+				lastErr = statusError(resp.StatusCode, string(b))
+				if retryableKeyStatus(resp.StatusCode) && attempt+1 < attempts && c.rotateKey(resp.StatusCode) {
+					continue keyAttempts
 				}
-				if choice.FinishReason != "" {
-					onDelta(ChatDelta{FinishReason: choice.FinishReason})
-				}
+				return keyError(lastErr, attempt+1)
 			}
-			if chunk.Usage != nil {
-				onDelta(ChatDelta{Usage: chunk.Usage})
-			}
-		}
 
+			scanErr := c.scanStream(ctx, resp, onDelta)
+			resp.Body.Close()
+			return scanErr
+		}
+	}
+	return keyError(lastErr, attempts)
+}
+
+func (c *Client) scanStream(ctx context.Context, resp *http.Response, onDelta func(ChatDelta)) error {
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 0, 64*1024), 4<<20)
+	for sc.Scan() {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		return sc.Err()
+		line := strings.TrimSpace(sc.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" {
+			continue
+		}
+		if data == "[DONE]" {
+			break
+		}
+		var chunk struct {
+			ID      string `json:"id"`
+			Model   string `json:"model"`
+			Choices []struct {
+				Delta struct {
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					Reasoning        string `json:"reasoning"`
+					ToolCalls        []struct {
+						Index    int    `json:"index"`
+						ID       string `json:"id"`
+						Type     string `json:"type"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
+			} `json:"choices"`
+			Usage *Usage `json:"usage"`
+		}
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			continue
+		}
+		if onDelta == nil {
+			continue
+		}
+		if chunk.ID != "" || chunk.Model != "" {
+			onDelta(ChatDelta{ID: chunk.ID, Model: chunk.Model})
+		}
+		if len(chunk.Choices) > 0 {
+			choice := chunk.Choices[0]
+			if choice.Delta.ReasoningContent != "" {
+				onDelta(ChatDelta{Reasoning: choice.Delta.ReasoningContent})
+			} else if choice.Delta.Reasoning != "" {
+				onDelta(ChatDelta{Reasoning: choice.Delta.Reasoning})
+			}
+			if choice.Delta.Content != "" {
+				onDelta(ChatDelta{Content: choice.Delta.Content})
+			}
+			if len(choice.Delta.ToolCalls) > 0 {
+				fragments := make([]ToolCallDelta, 0, len(choice.Delta.ToolCalls))
+				for _, call := range choice.Delta.ToolCalls {
+					fragments = append(fragments, ToolCallDelta{
+						Index:     call.Index,
+						ID:        call.ID,
+						Type:      call.Type,
+						Name:      call.Function.Name,
+						Arguments: call.Function.Arguments,
+					})
+				}
+				onDelta(ChatDelta{ToolCalls: fragments})
+			}
+			if choice.FinishReason != "" {
+				onDelta(ChatDelta{FinishReason: choice.FinishReason})
+			}
+		}
+		if chunk.Usage != nil {
+			onDelta(ChatDelta{Usage: chunk.Usage})
+		}
 	}
-	return keyError(lastErr, attempts)
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return sc.Err()
 }

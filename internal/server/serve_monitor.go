@@ -723,6 +723,7 @@ func (s *server) handleRecovery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.emit("notice", map[string]any{"kind": "recovery", "runs": res.Runs, "intents": res.Intents, "jobs": res.Jobs})
+		s.notifyInterruptedRuns(r.Context())
 		writeJSON(w, http.StatusOK, res)
 	default:
 		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use GET or POST")

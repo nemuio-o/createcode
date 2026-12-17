@@ -234,7 +234,7 @@ export default function WorkflowsPanel({
                       {done?.runID && <small className="work-pane-run-id">{t(`Run ${done.runID}`, `実行 ${done.runID}`)}</small>}
                       {done?.sessionID && onOpenSession && (
                         <button type="button" className="text-button" onClick={() => onOpenSession(done.sessionID)}>
-                          {t("Open session", "セッションを開く")}
+                          {t("Open thread", "スレッドを開く")}
                         </button>
                       )}
                     </div>

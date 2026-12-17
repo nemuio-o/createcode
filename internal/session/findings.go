@@ -57,6 +57,18 @@ func (s *Store) AddNotificationRecord(ctx context.Context, n Notification) (int6
 	return res.LastInsertId()
 }
 
+func (s *Store) HasNotificationIncident(ctx context.Context, incidentID string) (bool, error) {
+	if incidentID == "" {
+		return false, nil
+	}
+	var count int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(1) FROM notifications WHERE incident_id=?`, incidentID).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
 func (s *Store) ListNotifications(ctx context.Context, session string, unreadOnly bool, limit int) ([]Notification, error) {
 	return s.ListNotificationsPage(ctx, session, unreadOnly, limit, 0)
 }

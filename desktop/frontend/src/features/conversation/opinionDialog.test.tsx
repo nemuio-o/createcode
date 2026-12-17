@@ -63,7 +63,7 @@ test("opinion dialog is a native modal and hides the current model", async () =>
     assert.equal(container.querySelector("dialog.opinion-dialog"), null, "not nested under the message");
     assert.equal(dialog.hasAttribute("open"), true, "showModal opened it");
     const labels = [...document.querySelectorAll(".opinion-model")].map((node) => node.textContent);
-    assert.equal(labels.length, 2, "the session's current model is excluded");
+    assert.equal(labels.length, 2, "the thread's current model is excluded");
     assert.ok(!labels.some((text) => (text || "").includes("Current model")));
     assert.match(document.querySelector("textarea")!.value, /The user asked:/);
   } finally {

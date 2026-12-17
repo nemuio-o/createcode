@@ -51,6 +51,40 @@ type RemoveResult struct {
 	Removed bool   `json:"removed"`
 }
 
+var ErrServerExists = errors.New("MCP server name already exists")
+
+// AddManagedUserServer writes a user-owned server and rejects a name that any
+// resolved source already defines.
+func AddManagedUserServer(root, name string, server ServerConfig) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return errors.New("MCP server name is required")
+	}
+	path, err := configPathForSource(root, SourceCreateCodeGen)
+	if err != nil {
+		return err
+	}
+	return withConfigLock(root, []string{path}, func() error {
+		existing, _ := resolveRaw(root)
+		if _, ok := existing[name]; ok {
+			return ErrServerExists
+		}
+		doc, err := readConfigDocument(path)
+		if err != nil {
+			return err
+		}
+		if _, ok := doc.servers[name]; ok {
+			return ErrServerExists
+		}
+		raw, err := json.Marshal(server)
+		if err != nil {
+			return err
+		}
+		doc.servers[name] = raw
+		return writeConfigDocument(path, doc)
+	})
+}
+
 func AddServer(root string, opt AddOptions) (Mutation, error) {
 	name := strings.TrimSpace(opt.Name)
 	if name == "" {

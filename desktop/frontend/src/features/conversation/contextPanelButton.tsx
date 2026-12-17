@@ -13,7 +13,7 @@ export function ContextPanelButton({ sessionID, disabled = false }: { sessionID:
         className="marks-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={t("What the AI sees in this session", "このセッションで AI に見えているもの")}
+        title={t("What the AI sees in this thread", "このスレッドで AI に見えているもの")}
         disabled={disabled || !sessionID}
         onClick={() => setOpen(true)}
       >

@@ -12,7 +12,7 @@ const projects = [
   { path: "C:\\work\\shop", name: "Shop", last_used: 800 },
 ];
 
-test("switchItems hides archived sessions and lists the freshest first", () => {
+test("switchItems hides archived threads and lists the freshest first", () => {
   const items = switchItems(sessions, projects);
   assert.deepEqual(
     items.map((item) => item.id),
@@ -62,7 +62,7 @@ test("rankItems respects the result cap", () => {
   assert.equal(rankItems(items, "", 2).length, 2);
 });
 
-test("switchItems labels a session with its project's name, or its folder, not the whole path", async () => {
+test("switchItems labels a thread with its project's name, or its folder, not the whole path", async () => {
   const { folderName } = await import("./quickSwitcher.ts");
   const items = switchItems([
     { id: "a", title: "A", cwd: "C:\\work\\shop\\", updated_at: 2 },
@@ -75,7 +75,7 @@ test("switchItems labels a session with its project's name, or its folder, not t
   assert.equal(folderName("C:\\a\\b\\"), "b");
 });
 
-test("waitingFirst lifts sessions waiting for a decision and keeps the rest in order", async () => {
+test("waitingFirst lifts threads waiting for a decision and keeps the rest in order", async () => {
   const { waitingFirst } = await import("./quickSwitcher.ts");
   const items = switchItems([
     { id: "s1", title: "One", cwd: "", updated_at: 3 },
@@ -84,5 +84,5 @@ test("waitingFirst lifts sessions waiting for a decision and keeps the rest in o
   ], [{ path: "C:\\p", name: "P" }]);
   assert.deepEqual(waitingFirst(items, (item) => item.id === "s3").map((item) => item.id), ["s3", "s1", "s2", "C:\\p"]);
   assert.equal(waitingFirst(items, () => false), items, "nothing waiting: the same list");
-  assert.deepEqual(waitingFirst(items, (item) => item.kind === "project").map((item) => item.id), ["s1", "s2", "s3", "C:\\p"], "only sessions are lifted");
+  assert.deepEqual(waitingFirst(items, (item) => item.kind === "project").map((item) => item.id), ["s1", "s2", "s3", "C:\\p"], "only threads are lifted");
 });

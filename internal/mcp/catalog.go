@@ -107,6 +107,9 @@ func fetchTools(ctx context.Context, e Entry) ([]ToolInfo, error) {
 	}
 	out := make([]ToolInfo, 0, len(tools))
 	for _, t := range tools {
+		if e.Config.ToolDisabled(t.Name) {
+			continue
+		}
 		out = append(out, ToolInfo{
 			Server:     e.Name,
 			NativeName: NativeName(e.Name, t.Name),

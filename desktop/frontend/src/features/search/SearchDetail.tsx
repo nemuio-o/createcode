@@ -18,7 +18,7 @@ export function SearchDetail({ hit, term, session, project, onOpen }: {
   const rows: Array<[string, string]> = [
     [t("Project", "プロジェクト"), project?.name || hit.projectPath || t("Project unavailable", "プロジェクト不明")],
 
-    ...((session || hit.sessionId) && (session ? session.title || session.id : hit.sessionId) !== title ? [[t("Session", "セッション"), session ? session.title || session.id : hit.sessionId || ""] as [string, string]] : []),
+    ...((session || hit.sessionId) && (session ? session.title || session.id : hit.sessionId) !== title ? [[t("Thread", "スレッド"), session ? session.title || session.id : hit.sessionId || ""] as [string, string]] : []),
     ...(hit.role ? [[t("Speaker", "発言者"), hit.role === "user" ? t("User", "ユーザー") : hit.role === "assistant" ? t("Assistant", "アシスタント") : hit.role] as [string, string]] : []),
     ...(hit.tool ? [[t("Tool", "ツール"), hit.tool] as [string, string]] : []),
     ...(hit.outcome ? [[t("Outcome", "結果"), hit.outcome] as [string, string]] : []),

@@ -95,7 +95,7 @@ export function useDesktopNotifications({
       const was = previous.get(run.ID);
       if (was !== undefined && isTerminalStatus(was)) continue;
       firedRuns.current.add(run.ID);
-      const name = current.titleOf(run.SessionID) || current.t("A session", "セッション");
+      const name = current.titleOf(run.SessionID) || current.t("A thread", "スレッド");
       const failed = isFailedStatus(run.Status);
       show(
         failed ? current.t(`Failed: ${name}`, `${name}: 失敗`) : current.t(`Done: ${name}`, `${name}: 完了`),
@@ -116,7 +116,7 @@ export function useDesktopNotifications({
     if (!current.prefs.enabled || !current.prefs.approvalNeeded || !isBackground()) return;
     for (const approval of pending) {
       if (previous.has(approval.id)) continue;
-      const name = current.titleOf(approval.session) || current.t("A session", "セッション");
+      const name = current.titleOf(approval.session) || current.t("A thread", "スレッド");
       show(
         current.t(`Approval needed: ${name}`, `承認が必要です: ${name}`),
         current.t(`The agent wants to use ${approval.tool}.`, `エージェントが ${approval.tool} を使おうとしています。`),
@@ -182,8 +182,8 @@ export function NotificationSettings() {
       </label>
       <p>
         {t(
-          "Shown only while CreateCode is in the background. Click a notification to open that session.",
-          "CreateCode がバックグラウンドのときだけ表示します。通知をクリックするとそのセッションを開きます。",
+          "Shown only while CreateCode is in the background. Click a notification to open that thread.",
+          "CreateCode がバックグラウンドのときだけ表示します。通知をクリックするとそのスレッドを開きます。",
         )}
       </p>
       <div className="app-notify-options" role="group" aria-label={t("Notification events", "通知するイベント")}>

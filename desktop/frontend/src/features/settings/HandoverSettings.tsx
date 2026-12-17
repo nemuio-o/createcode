@@ -102,7 +102,7 @@ export function HandoverSettings({ cwd, sessionId }: HandoverSettingsProps) {
     try {
       const value = handoverDraftView(await json<unknown>(`/sessions/${encodeURIComponent(sessionId)}/handover`));
       if (!value.markdown) {
-        setDraftError(t("This session has no messages to draft from yet.", "このセッションにはまだ下書きの元になるメッセージがありません。"));
+        setDraftError(t("This thread has no messages to draft from yet.", "このスレッドにはまだ下書きの元になるメッセージがありません。"));
         return;
       }
       setDraft(value.markdown);
@@ -127,8 +127,8 @@ export function HandoverSettings({ cwd, sessionId }: HandoverSettingsProps) {
       <h3>{t("Handover documents", "引き継ぎ文書")}</h3>
       <p className="phase4-note">
         {t(
-          "Files that carry the state of this workspace between sessions and other AI tools. They are read at the start of a session, like AGENTS.md. Paths are relative to the workspace.",
-          "セッションや他のAIツールとの間で、この作業場所の状態を引き継ぐファイルです。AGENTS.md と同様にセッション開始時に読み込まれます。パスは作業場所からの相対パスです。",
+          "Files that carry the state of this workspace between threads and other AI tools. They are read at the start of a thread, like AGENTS.md. Paths are relative to the workspace.",
+          "スレッドや他のAIツールとの間で、この作業場所の状態を引き継ぐファイルです。AGENTS.md と同様にスレッド開始時に読み込まれます。パスは作業場所からの相対パスです。",
         )}
       </p>
 
@@ -142,7 +142,7 @@ export function HandoverSettings({ cwd, sessionId }: HandoverSettingsProps) {
 
       {!settings.loading && !settings.loadError && (
         <>
-          <h4>{t("Files read at session start", "セッション開始時に読むファイル")}</h4>
+          <h4>{t("Files read at thread start", "スレッド開始時に読むファイル")}</h4>
           <div className="phase4-rows">
             {rows.map((value, index) => (
               <div className="phase4-row" key={index}>
@@ -242,7 +242,7 @@ export function HandoverSettings({ cwd, sessionId }: HandoverSettingsProps) {
                       {t("Discard changes", "変更を取り消す")}
                     </button>
                     <button type="button" disabled={drafting || !sessionId} onClick={() => void loadDraft()}>
-                      {drafting ? t("Drafting…", "下書きを作成中…") : t("Draft from current session", "現在のセッションから下書き")}
+                      {drafting ? t("Drafting…", "下書きを作成中…") : t("Draft from current thread", "現在のスレッドから下書き")}
                     </button>
                   </div>
                   {contentStatus && <p className="phase4-status" role="status">{contentStatus}</p>}

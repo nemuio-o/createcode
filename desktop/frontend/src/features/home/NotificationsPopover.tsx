@@ -12,6 +12,7 @@ const noticeLabels: Record<string, string> = {
   cancelled: "キャンセル",
   approval: "承認待ち",
   "run.completed": "実行完了",
+  "run.interrupted": "実行の中断",
   "task.completed": "タスク完了",
 };
 
@@ -21,12 +22,14 @@ export default function NotificationsPopover({
   onReadAll,
   onCorrelate,
   onUnlink,
+  threadTitle,
 }: {
   notices: Notice[];
   onReadNotice: (notice: Notice) => void | Promise<void>;
   onReadAll: () => void | Promise<void>;
   onCorrelate: (source: Notice, target: Notice) => Promise<boolean>;
   onUnlink: (notice: Notice) => Promise<boolean>;
+  threadTitle?: (sessionID: string) => string | undefined;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -55,7 +58,7 @@ export default function NotificationsPopover({
         return;
       }
       if (!eligible(correlationSource) || correlationSource.session !== notice.session || correlationSource.incident_id === notice.incident_id) {
-        setCorrelationMessage(t("Choose a different incident from the same session.", "同じセッション内の別インシデントを選んでください。"));
+        setCorrelationMessage(t("Choose a different incident from the same thread.", "同じスレッド内の別インシデントを選んでください。"));
         return;
       }
       if (!(await onCorrelate(correlationSource, notice))) return;
@@ -69,7 +72,7 @@ export default function NotificationsPopover({
       return;
     }
     setCorrelationSourceId(notice.id);
-    setCorrelationMessage(t("Choose another run failure in the same session.", "同じセッション内の別の実行失敗を選んでください。"));
+    setCorrelationMessage(t("Choose another run failure in the same thread.", "同じスレッド内の別の実行失敗を選んでください。"));
   }
 
   useEffect(() => {
@@ -153,16 +156,16 @@ export default function NotificationsPopover({
             >
               <span className="notification-popover-dot" aria-hidden="true" />
               <span className="notification-popover-copy">
-                <strong>{t(notice.type.replace(/[_.-]+/g, " "), label)}</strong>
-                {notice.payload && <span className="notification-popover-message">{notice.payload}</span>}
-                <small>{displayDate(notice.created_at)} · {read ? t("Read", "既読") : t("Unread", "未読")}</small>
+                <strong>{notice.type === "run.interrupted" ? t("Run interrupted", label) : t(notice.type.replace(/[_.-]+/g, " "), label)}</strong>
+                {notice.payload && <span className="notification-popover-message">{notice.type === "run.interrupted" ? t("The run stopped before its result was saved. Check the thread before sending similar work; CreateCode will not resend it automatically.", "結果を保存する前に実行が止まりました。同じ作業を送る前にスレッドを確認してください。CreateCode は自動で再送しません。") : notice.payload}</span>}
+                <small>{notice.session && threadTitle?.(notice.session) ? `${threadTitle(notice.session)} · ` : ""}{displayDate(notice.created_at)} · {read ? t("Read", "既読") : t("Unread", "未読")}</small>
               </span>
             </button>
             {canCorrelate && <button
               type="button"
               className="notification-correlation-action"
               disabled={!!correlationSource && !selectedSource && !compatible}
-              title={correlationSource && !selectedSource && !compatible ? t("Only a different incident in the same session can be linked", "同じセッション内の別インシデントだけ関連付けできます") : actionLabel}
+              title={correlationSource && !selectedSource && !compatible ? t("Only a different incident in the same thread can be linked", "同じスレッド内の別インシデントだけ関連付けできます") : actionLabel}
               aria-label={actionAriaLabel}
               onClick={() => { void handleCorrelation(notice); }}
             >

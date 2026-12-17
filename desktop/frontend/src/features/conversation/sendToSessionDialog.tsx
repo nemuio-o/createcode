@@ -80,16 +80,16 @@ export function SendToSessionDialog({
       }}
     >
       <div className="send-session-header">
-        <h2 id="send-session-title">{t("Send to another session", "別のセッションへ送る")}</h2>
+        <h2 id="send-session-title">{t("Send to another thread", "別のスレッドへ送る")}</h2>
         <button type="button" className="message-action-button" aria-label={t("Close", "閉じる")} title={t("Close", "閉じる")} onClick={onClose}>
           <X size={15} aria-hidden="true" />
         </button>
       </div>
       <p className="send-session-note">
-        {t("The message is added to that session's draft as a quote. Nothing is sent.", "メッセージは引用としてそのセッションの下書きに追加されます。送信はしません。")}
+        {t("The message is added to that thread's draft as a quote. Nothing is sent.", "メッセージは引用としてそのスレッドの下書きに追加されます。送信はしません。")}
       </p>
       <p className="send-session-preview" title={text}>
-        <span>{t("From", "送信元")} {fromTitle || t("this session", "このセッション")}:</span> {text.replace(/\s+/g, " ").trim().slice(0, 160)}
+        <span>{t("From", "送信元")} {fromTitle || t("this thread", "このスレッド")}:</span> {text.replace(/\s+/g, " ").trim().slice(0, 160)}
       </p>
       <label className="send-session-search">
         <Search size={14} aria-hidden="true" />
@@ -102,8 +102,8 @@ export function SendToSessionDialog({
           aria-autocomplete="list"
           aria-activedescendant={targets.length ? optionId(active) : undefined}
           value={query}
-          placeholder={t("Search sessions by name or folder", "名前やフォルダでセッションを検索")}
-          aria-label={t("Search sessions", "セッションを検索")}
+          placeholder={t("Search threads by name or folder", "名前やフォルダでスレッドを検索")}
+          aria-label={t("Search threads", "スレッドを検索")}
           spellCheck={false}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -129,7 +129,7 @@ export function SendToSessionDialog({
           className="send-session-list"
           role="listbox"
           id={listId}
-          aria-label={t("Other sessions", "他のセッション")}
+          aria-label={t("Other threads", "他のスレッド")}
           ref={list}
         >
           {targets.map((session, index) => (
@@ -143,13 +143,13 @@ export function SendToSessionDialog({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(index)}
             >
-              <strong>{session.title || t("Untitled session", "無題のセッション")}</strong>
+              <strong>{session.title || t("Untitled thread", "無題のスレッド")}</strong>
               <small>{folderName(session.cwd) || t("No working folder", "作業フォルダなし")}</small>
             </div>
           ))}
         </div>
       ) : (
-        <p className="send-session-empty">{t("No other sessions match.", "一致する他のセッションはありません。")}</p>
+        <p className="send-session-empty">{t("No other threads match.", "一致する他のスレッドはありません。")}</p>
       )}
     </dialog>
   );

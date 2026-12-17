@@ -18,6 +18,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/githubflow"
 	"github.com/nemuio-o/createcode/internal/hooks"
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/providerpreset"
 	"github.com/nemuio-o/createcode/internal/tool"
 	"github.com/nemuio-o/createcode/internal/worktree"
 )
@@ -183,11 +184,16 @@ func gitTopLevel(dir string) (string, error) {
 
 func githubAgent(auto bool) githubflow.AgentFunc {
 	return func(ctx context.Context, dir, prompt string) (string, error) {
-		cfg, err := config.LoadProfileFor(dir, "")
+		cfg := config.ResolveProfileFor(dir, "")
+		cfg.Model = resolveModelID(cfg.Model)
+		applied, applyErr := providerpreset.Apply(cfg)
+		if applyErr != nil {
+			return "", applyErr
+		}
+		cfg, err := config.RequireKey(applied)
 		if err != nil {
 			return "", err
 		}
-		cfg.Model = resolveModelID(cfg.Model)
 		ws, err := tool.NewWorkspace(dir)
 		if err != nil {
 			return "", err

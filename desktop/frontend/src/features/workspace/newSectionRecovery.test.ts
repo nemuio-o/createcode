@@ -73,7 +73,7 @@ test("ambiguous first-prompt recovery preserves bounded goal request fields", ()
     ...original,
     draft: { ...original.draft, goal: "finish the task", done: "test -f result.txt", autoContinue: true, maxTurns: "4" },
     phase: "needs-verification" as const,
-    createRequest: { key: "create-key", startedAt: original.createdAt, signature: "session request", renderedPrompt: "draft" },
+    createRequest: { key: "create-key", startedAt: original.createdAt, signature: "thread request", renderedPrompt: "draft" },
     firstPrompt: { key: "prompt-key", startedAt: original.createdAt, originalText: "draft", renderedPrompt: "draft", mode: "build", effort: "high", sessionId: "session-1", goal: "finish the task", done: "test -f result.txt", maxTurns: 4, autoContinue: true },
   };
   const restored = decodeNewSectionRecovery(encodeNewSectionRecovery(plan), "pending:s1", "s1");
@@ -126,7 +126,7 @@ test("a recovered ambiguous prompt cannot be replayed with changed content", () 
   assert.equal(newSectionSubmissionMatches(record, record.draft), true);
 });
 
-test("session creation and first prompt are persisted as separate idempotent stages", async () => {
+test("thread creation and first prompt are persisted as separate idempotent stages", async () => {
   const initial = section("s1", "C:/work/one", "original");
   const persisted: string[] = [];
   const createdSessions: string[] = [];
@@ -155,7 +155,7 @@ test("session creation and first prompt are persisted as separate idempotent sta
   assert.equal(removals, 1);
 });
 
-test("a project-scoped new section keeps its folder through recovery and creates a project session", async () => {
+test("a project-scoped new thread keeps its folder through recovery and creates a project thread", async () => {
   const projectPath = "C:/work/project";
   const base = section("project-section", "pending:project-section", "original");
   const initial = { ...base, projectPath, draft: { ...base.draft, cwd: projectPath } };
@@ -182,7 +182,7 @@ test("a project-scoped new section keeps its folder through recovery and creates
   assert.equal(result.record.workspace, projectPath);
 });
 
-test("unknown or expired session creation never triggers a second creation", async () => {
+test("unknown or expired thread creation never triggers a second creation", async () => {
   const initial = section("s1", "C:/work/one", "original");
   let creations = 0;
   let now = "2026-10-18T00:00:00.000Z";
@@ -205,7 +205,7 @@ test("unknown or expired session creation never triggers a second creation", asy
   assert.equal(creations, 1);
 });
 
-test("a confirmed unaccepted session restores the draft without replaying or sending its prompt", async () => {
+test("a confirmed unaccepted thread restores the draft without replaying or sending its prompt", async () => {
   const initial = section("s1", "pending:s1", "original");
   let creations = 0;
   let prompts = 0;
@@ -234,7 +234,7 @@ test("a confirmed unaccepted session restores the draft without replaying or sen
   assert.equal(restored?.diagnostics?.at(-2)?.requestId, "req-123");
 });
 
-test("conflicting legacy recovery records are retained and isolated from other sections", async () => {
+test("conflicting legacy recovery records are retained and isolated from other threads", async () => {
   const startedAt = "2026-10-18T00:00:00.000Z";
   const pending = {
     ...section("s1", "pending:s1", "same title"),
@@ -380,7 +380,7 @@ test("partial legacy cleanup survives a restart without replaying an unknown ope
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("a failed stable save retains old records and does not block another section", async () => {
+test("a failed stable save retains old records and does not block another thread", async () => {
   const startedAt = "2026-10-18T00:00:00.000Z";
   const pending = {
     ...section("s1", "pending:s1", "same task"),

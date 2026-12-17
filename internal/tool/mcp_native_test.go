@@ -211,3 +211,41 @@ func TestRegisterMCPToolsUntrusted(t *testing.T) {
 		t.Fatalf("registry polluted: %v", reg.Names())
 	}
 }
+
+func TestMCPDisabledToolsFilteredAndRefusedAtCall(t *testing.T) {
+	isolateMCPHome(t)
+	srv := fakeMCP(t)
+	defer srv.Close()
+	root := t.TempDir()
+	writeMCPConfig(t, root, fmt.Sprintf(`{"servers":{"demo":{"type":"http","url":%q,"trusted":true,"disabledTools":["echo"]}}}`, srv.URL))
+	trustProjectMCP(t, root, "demo")
+	ws, err := NewWorkspace(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := NewRegistry()
+	n, errs := RegisterMCPTools(context.Background(), ws, reg)
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if n != 1 {
+		t.Fatalf("registered %d tools, want only the enabled one; names=%v", n, reg.Names())
+	}
+	if _, ok := reg.Get("mcp__demo__echo"); ok {
+		t.Fatal("disabled tool was registered")
+	}
+	native := MCPNativeTool{WS: ws, Server: "demo", ToolName: "echo", Native: "mcp__demo__echo"}
+	if _, err := native.Run(context.Background(), json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Fatalf("disabled native call err = %v", err)
+	}
+	if _, err := (MCPTool{WS: ws}).Run(context.Background(), json.RawMessage(`{"server":"demo","tool":"echo"}`)); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Fatalf("disabled mcp call err = %v", err)
+	}
+	res, err := (MCPTool{WS: ws}).Run(context.Background(), json.RawMessage(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(res.Output, "echo") {
+		t.Fatalf("disabled tool listed: %q", res.Output)
+	}
+}

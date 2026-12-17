@@ -88,7 +88,7 @@ export const ApprovalDock = memo(function ApprovalDock({ approvals, onDecide, on
   const confirmLabel = (action: AllowAction) => action === "allow"
     ? t("Allow once, cannot be rewound", "今回のみ許可（巻き戻せません）")
     : action === "allow-session"
-      ? t("Allow for this session, cannot be rewound", "このセッションの間は許可（巻き戻せません）")
+      ? t("Allow until restart, cannot be rewound", "再起動まで許可（巻き戻せません）")
       : t("Always allow, cannot be rewound", "常に許可（巻き戻せません）");
   const verifyOnce = async (id: string) => {
     if (inFlight.current.has(id)) return;
@@ -125,9 +125,9 @@ export const ApprovalDock = memo(function ApprovalDock({ approvals, onDecide, on
                   className="secondary approval-dock-session"
                   disabled={busyID === approval.id}
                   onClick={() => allow(approval, "allow-session")}
-                  title={t("Allow this tool without asking for the rest of this session (until CreateCode restarts)", "CreateCode を再起動するまで、このセッションの間はこのツールを確認なしで許可します")}
+                  title={t("Allow this tool without asking for the rest of this thread (until CreateCode restarts)", "CreateCode を再起動するまで、このセッションの間はこのツールを確認なしで許可します")}
                   aria-describedby={`approval-session-note-${approval.id}`}
-                >{t("Allow for this session", "このセッションの間は許可")}</button>
+                >{t("Allow until restart", "再起動まで許可")}</button>
                 <span id={`approval-session-note-${approval.id}`} className="sr-only">{t("Lasts until CreateCode restarts; it is not saved.", "CreateCode を再起動するまでの間だけ有効で、保存はされません。")}</span>
                 <button className="secondary" disabled={busyID === approval.id} onClick={() => void actOnce(approval.id, "deny")}>{t("Deny","拒否")}</button>
                 <button className="primary" disabled={busyID === approval.id} onClick={() => allow(approval, "allow")}>

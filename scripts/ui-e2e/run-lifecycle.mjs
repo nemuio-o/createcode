@@ -200,22 +200,15 @@ try {
   page.on("pageerror", (error) => pageErrors.push(String(error)));
   await page.goto(`http://127.0.0.1:${vitePort}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("status", { name: "Server connected" }).waitFor({ timeout: 15000 });
-  await page.locator(".home-recovery-panel").waitFor({ timeout: 15000 });
-  await page.getByText("Recorded tools: bash", { exact: true }).waitFor({ timeout: 10000 });
+  // Interrupted runs are now server notifications (see recovery-process-restart.mjs); the Home
+  // screen must not expose the synthetic recovery fixture's saved request or make recovery writes.
   if (await page.getByText(/Synthetic local recovery request/).count()) {
-    throw new Error("saved recovery details were exposed before the user requested them");
+    throw new Error("saved recovery details were exposed on the Home screen");
   }
-  await page.getByRole("button", { name: "Review details", exact: true }).click();
-  await page.getByText(/Synthetic local recovery request/).waitFor({ timeout: 10000 });
-  await page.getByText(/synthetic response loss/).waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: "Open session", exact: true }).click();
-  await page.waitForFunction((title) => [...document.querySelectorAll("[role='tab'][data-tab-id]")].some((tab) => tab.title === title && tab.getAttribute("aria-selected") === "true"), sessionTitle);
   const recoveryTrace = await bridgeTest("/__test/recovery-trace");
   const recoveryRequests = recoveryTrace.body?.requests || [];
-  if (!recoveryRequests.some((request) => request.path === "/api/v1/recovery" && request.method === "GET")
-    || !recoveryRequests.some((request) => request.path === `/api/v1/runs/${recoveryRunID}/detail` && request.method === "GET")
-    || recoveryRequests.some((request) => request.method !== "GET")) {
-    throw new Error(`RecoveryPanel must only read the recovery list and saved details: ${JSON.stringify(recoveryRequests)}`);
+  if (recoveryRequests.some((request) => request.method !== "GET")) {
+    throw new Error(`the Home screen made a non-GET recovery request for ${recoveryRunID}: ${JSON.stringify(recoveryRequests)}`);
   }
   await page.getByText(sessionTitle, { exact: true }).first().click();
   await page.getByRole("status", { name: "Server connected" }).waitFor({ timeout: 15000 });
@@ -791,7 +784,7 @@ try {
   const testResult = await waitForChild(test, "Go test", 30000);
   if (testResult.code !== 0) throw new Error(`Go test exited ${testResult.code ?? testResult.signal}`);
   console.log(`Go test exited ${testResult.code}; harness cleanup can proceed`);
-  console.log(`RecoveryPanel read-only browser flow + single-session lifecycle + SSE replay + Build/ApprovalDock/diff + pending-approval cancellation + unknown approval response verification + persisted Always allow + dropped-response idempotent retry + 409 workspace rejection + browser 401/403/503 recovery + selective checkpoint restore E2E passed; synthetic interrupted Run details loaded on demand and owning session opened with GET-only recovery requests; recovered cancel event ${cancelEvent.id} after Last-Event-ID ${lastDeliveredEventId} exactly once; allow created one Diff-visible marker, deny created none, pending approval cancellation caused no write and expired its approval, unknown decision used one POST and Verify GET only, Always allow suppressed the later same-project prompt, checkpoint restore wrote the reviewed file's exact before-session bytes with one POST; rejected flows added no Runs or provider requests; screenshots: ${runningShot}, ${cancelledShot}`);
+  console.log(`Home recovery read-only check + single-session lifecycle + SSE replay + Build/ApprovalDock/diff + pending-approval cancellation + unknown approval response verification + persisted Always allow + dropped-response idempotent retry + 409 workspace rejection + browser 401/403/503 recovery + selective checkpoint restore E2E passed; Home made GET-only recovery requests; recovered cancel event ${cancelEvent.id} after Last-Event-ID ${lastDeliveredEventId} exactly once; allow created one Diff-visible marker, deny created none, pending approval cancellation caused no write and expired its approval, unknown decision used one POST and Verify GET only, Always allow suppressed the later same-project prompt, checkpoint restore wrote the reviewed file's exact before-session bytes with one POST; rejected flows added no Runs or provider requests; screenshots: ${runningShot}, ${cancelledShot}`);
 } catch (error) {
   failure = error;
   console.error(`Run lifecycle browser E2E failed: ${error.message}`);

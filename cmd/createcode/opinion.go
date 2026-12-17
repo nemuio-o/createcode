@@ -10,6 +10,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/config"
 	"github.com/nemuio-o/createcode/internal/opinion"
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/providerpreset"
 )
 
 func opinionCmd(args []string) error {
@@ -83,7 +84,15 @@ func opinionCmd(args []string) error {
 	for _, m := range models {
 		ids = append(ids, resolveModelID(m))
 	}
-	results := opinion.Ask(context.Background(), provider.NewWithKeys(cfg.BaseURL, configKeyPool(cfg)), ids, prompt, system)
+	results := opinion.AskEach(context.Background(), func(name string) (provider.Completer, string, error) {
+		one := cfg
+		one.Model = name
+		one, err := providerpreset.Apply(one)
+		if err != nil {
+			return nil, "", err
+		}
+		return provider.ForModelWithKeys(one.BaseURL, configKeyPool(one), one.Model), one.Model, nil
+	}, ids, prompt, system)
 	if jsonOut {
 		b, err := json.MarshalIndent(results, "", "  ")
 		if err != nil {

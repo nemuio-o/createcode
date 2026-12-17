@@ -15,6 +15,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/config"
 	"github.com/nemuio-o/createcode/internal/core"
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/providerpreset"
 	"github.com/nemuio-o/createcode/internal/tool"
 )
 
@@ -45,12 +46,19 @@ func appServerCmd(args []string) error {
 			raw, ok := os.LookupEnv("CREATECODE_RETRIES")
 			return ok && strings.TrimSpace(raw) != ""
 		}(),
-		ClientFactory: func(cwd string) agent.Completer {
+		PrepareModel: func(cwd, requested string) (string, agent.Completer, error) {
 			c := config.ResolveFor(cwd)
-			if *model != "" {
+			if strings.TrimSpace(requested) != "" {
+				c.Model = requested
+			} else if *model != "" {
 				c.Model = *model
 			}
-			return provider.ForModelWithKeys(c.BaseURL, configKeyPool(c), c.Model)
+			applied, err := providerpreset.Apply(c)
+			if err != nil {
+				return "", nil, err
+			}
+			c = applied
+			return c.Model, provider.ForModelWithKeys(c.BaseURL, configKeyPool(c), c.Model), nil
 		},
 		System: func(ws *tool.Workspace) string {
 			return strings.TrimSpace(agent.ModePrompt(agent.ModeBuild) + "\n\n" + projectRules(ws))

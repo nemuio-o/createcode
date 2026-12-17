@@ -1128,6 +1128,11 @@ func (s *Store) UpdateSessionMeta(ctx context.Context, id string, title, model *
 	return nil
 }
 
+func (s *Store) PinSessionModels(ctx context.Context, providerID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET model = ? || '::' || model WHERE model <> '' AND instr(model, '::') = 0`, providerID)
+	return err
+}
+
 func (s *Store) SetPinned(ctx context.Context, id string, pinned bool) error {
 	v := 0
 	if pinned {

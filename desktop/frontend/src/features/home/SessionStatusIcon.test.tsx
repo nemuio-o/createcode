@@ -30,10 +30,16 @@ test("error uses the alert icon and the state class", () => {
   assert.doesNotMatch(html, /session-status-count/);
 });
 
-test("running, queued, unread and idle render a single state marker", () => {
-  for (const status of ["running", "queued", "unread", "idle"] as const) {
+test("running, queued and idle render a single state marker", () => {
+  for (const status of ["running", "queued", "idle"] as const) {
     const html = render(status);
     assert.match(html, new RegExp(`class="session-status-icon is-${status}"`));
     assert.doesNotMatch(html, /<svg/);
   }
+});
+
+test("finished with an unread update shows a done check, distinct from the running and queued markers", () => {
+  const html = render("unread");
+  assert.match(html, /class="session-status-icon is-unread"/);
+  assert.match(html, /<svg/);
 });

@@ -256,24 +256,20 @@ try {
   page.on("pageerror", (error) => pageErrors.push(String(error)));
   await page.goto(`http://127.0.0.1:${vitePort}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("status", { name: "Server connected" }).waitFor({ timeout: 20000 });
-  const panel = page.locator(".home-recovery-panel");
-  await panel.waitFor({ timeout: 20000 });
-  await panel.getByText(`Run ${runID}`, { exact: true }).waitFor({ timeout: 10000 });
-  await panel.getByText("No tool operations were recorded.", { exact: true }).waitFor({ timeout: 10000 });
-  const beforeReviewText = await panel.innerText();
-  if (beforeReviewText.includes("Run one local fake side effect") || beforeReviewText.includes("unknown tool intent")) {
-    throw new Error("the saved prompt or detail appeared before explicit review");
+  // Interrupted runs are reported as one notification each (no Home banner).
+  await page.locator(".header-notifications").click();
+  const notice = page.locator(".notification-popover-row").filter({ hasText: "stopped before its result was saved" });
+  await notice.first().waitFor({ timeout: 20000 });
+  if (await notice.count() !== 1) throw new Error(`expected exactly one interrupted-run notification, got ${await notice.count()}`);
+  const noticeText = await notice.innerText();
+  if (!noticeText.includes("Synthetic process restart recovery")) throw new Error(`notification does not name its thread: ${noticeText}`);
+  if (noticeText.includes("Run one local fake side effect") || noticeText.includes(runID)) {
+    throw new Error("the saved prompt or the internal Run ID appeared in the notification");
   }
-  await page.screenshot({ path: path.join(evidenceDir, "01-recovery-before-review.png"), fullPage: true });
-  log("RecoveryPanel displayed the real process-B unknown Run without exposing saved prompt details");
+  await page.screenshot({ path: path.join(evidenceDir, "01-recovery-notification.png"), fullPage: true });
+  log("The notification popover listed the real process-B interrupted Run once, named by its thread");
 
-  await panel.getByRole("button", { name: "Review details", exact: true }).click();
-  await panel.getByText(/Original request: Run one local fake side effect before process restart\./).waitFor({ timeout: 10000 });
-  await panel.getByText(/Tool operations: 0 · outcomes still pending: 0/).waitFor({ timeout: 10000 });
-  await page.screenshot({ path: path.join(evidenceDir, "02-recovery-reviewed.png"), fullPage: true });
-  log("Review details loaded the original request through the real process-B API");
-
-  await panel.getByRole("button", { name: "Open session", exact: true }).click();
+  await notice.locator(".notification-popover-item").click();
   const openedSessionHeading = page.locator("main h1");
   await openedSessionHeading.waitFor({ timeout: 15000 });
   if (!(await openedSessionHeading.innerText()).startsWith("Synthetic process restart recovery")) {
@@ -283,10 +279,8 @@ try {
   const trace = await bridgeRequest(bridgePort, "/__test/recovery-trace");
   const recoveryRequests = trace.body?.requests || [];
   const runDetailPath = `/api/v1/runs/${runID}/detail`;
-  if (!recoveryRequests.some((request) => request.path === "/api/v1/recovery" && request.method === "GET")
-    || !recoveryRequests.some((request) => request.path === runDetailPath && request.method === "GET")
-    || recoveryRequests.some((request) => request.method !== "GET")) {
-    throw new Error(`RecoveryPanel made a non-GET recovery request or missed the expected reads: ${JSON.stringify(recoveryRequests)}`);
+  if (recoveryRequests.some((request) => request.method !== "GET")) {
+    throw new Error(`opening an interrupted-run notification made a non-GET recovery request: ${JSON.stringify(recoveryRequests)} (${runDetailPath})`);
   }
 
   const runsAfterUI = await waitForRuns(baseURL);

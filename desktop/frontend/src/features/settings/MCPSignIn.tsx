@@ -1,3 +1,4 @@
+import { openExternalURL } from "../../externalURL";
 import { useEffect, useRef, useState } from "react";
 import { LogIn, LogOut } from "lucide-react";
 import { json } from "../../api";
@@ -32,26 +33,26 @@ export type MCPSignInApi = {
 export type MCPSignInProps = {
   server: MCPSignInServer;
   canManage: boolean;
+  /** Starts the sign-in once, when the user has just added the server. */
+  autoStart?: boolean;
   api?: MCPSignInApi;
   openURL?: (url: string) => void;
   onChanged?: () => void;
 };
 
-const defaultApi: MCPSignInApi = {
-  start: (name) => json<{ status: "pending"; url: string }>("/mcp/auth", "POST", { name, action: "start" }),
-  cancel: (name) => json<{ status: "signed_out" | "signed_in" }>("/mcp/auth", "POST", { name, action: "cancel" }),
-  signOut: (name) => json<{ status: "signed_out" }>("/mcp/auth", "POST", { name, action: "signout" }),
-  status: (name) => json<MCPAuthStatus>(`/mcp/auth?name=${encodeURIComponent(name)}`),
-};
+/** Sign-in for servers as seen from one folder; "" is the server's own. */
+export function signInApi(cwd: string): MCPSignInApi {
+  const folder = cwd ? `cwd=${encodeURIComponent(cwd)}` : "";
+  const post = folder ? `/mcp/auth?${folder}` : "/mcp/auth";
+  return {
+    start: (name) => json<{ status: "pending"; url: string }>(post, "POST", { name, action: "start" }),
+    cancel: (name) => json<{ status: "signed_out" | "signed_in" }>(post, "POST", { name, action: "cancel" }),
+    signOut: (name) => json<{ status: "signed_out" }>(post, "POST", { name, action: "signout" }),
+    status: (name) => json<MCPAuthStatus>(`/mcp/auth?name=${encodeURIComponent(name)}${folder && `&${folder}`}`),
+  };
+}
 
-const defaultOpenURL = (url: string) => {
-  const runtime = (window as Window & { wails?: { Browser?: { OpenURL?: (target: string) => unknown } } }).wails;
-  if (typeof runtime?.Browser?.OpenURL === "function") {
-    void runtime.Browser.OpenURL(url);
-    return;
-  }
-  window.open(url, "_blank", "noopener,noreferrer");
-};
+const defaultApi = signInApi("");
 
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 5 * 60 * 1000;
@@ -92,7 +93,7 @@ function formatExpiry(value: string, language: string) {
   return date.toLocaleString(language === "ja" ? "ja-JP" : "en-US");
 }
 
-export function MCPSignIn({ server, canManage, api = defaultApi, openURL = defaultOpenURL, onChanged }: MCPSignInProps) {
+export function MCPSignIn({ server, canManage, autoStart = false, api = defaultApi, openURL = openExternalURL, onChanged }: MCPSignInProps) {
   const { t, language } = useI18n();
   const [phase, setPhase] = useState<Phase>(() => initialPhase(server.auth));
   const [busy, setBusy] = useState(false);
@@ -136,6 +137,15 @@ export function MCPSignIn({ server, canManage, api = defaultApi, openURL = defau
   const signedIn = phase.kind === "signed_in" || (phase.kind === "idle" && server.auth?.signedIn === true);
   const expired = phase.kind === "idle" && server.auth?.expired === true;
   const expiresAt = phase.kind === "signed_in" ? phase.expiresAt : phase.kind === "idle" ? server.auth?.expiresAt : undefined;
+
+  const startRef = useRef<() => Promise<void>>(undefined);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoStart || started.current) return;
+    started.current = true;
+    void startRef.current?.();
+  }, [autoStart]);
+  startRef.current = start;
 
   if (!server.url) return null;
 
@@ -201,7 +211,7 @@ export function MCPSignIn({ server, canManage, api = defaultApi, openURL = defau
   } else if (phase.kind === "timed_out") {
     statusText = t("Sign-in timed out. Try again.", "サインインがタイムアウトしました。もう一度お試しください。");
   } else if (phase.kind === "signed_in") {
-    statusText = `${t("Signed in. New Runs can use ", "サインイン済みです。新しいRunで使用できます：")}${server.name}.`;
+    statusText = `${t("Signed in. New Runs can use ", "サインイン済みです。新しい実行で使用できます：")}${server.name}.`;
     if (expiresAt) statusText += ` · ${t("expires", "有効期限")} ${formatExpiry(expiresAt, language)}`;
     statusClass += " is-signed-in";
   } else if (expired) {
@@ -242,7 +252,7 @@ export function MCPSignIn({ server, canManage, api = defaultApi, openURL = defau
           <p>
             {t(
               `Sign out of ${server.name}? Runs will not be able to use it until you sign in again.`,
-              `${server.name}からサインアウトしますか？再度サインインするまでRunでは使用できません。`,
+              `${server.name}からサインアウトしますか？再度サインインするまで実行では使用できません。`,
             )}
           </p>
           <div className="mcp-signin-actions">

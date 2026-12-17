@@ -23,7 +23,7 @@ import {
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
 Object.assign(globalThis, { window: dom.window, localStorage: dom.window.localStorage });
 
-test("project and session tabs can be mixed without duplicates and close without deleting entities", () => {
+test("project and thread tabs can be mixed without duplicates and close without deleting entities", () => {
   let prefs = loadPreferences();
   prefs = openProjectTab(prefs, "C:/work/one");
   prefs = openSessionTab(prefs, "s1", "C:/work/one");
@@ -36,7 +36,7 @@ test("project and session tabs can be mixed without duplicates and close without
   assert.equal(closed.activeTabId, "project:C:/work/two");
 });
 
-test("legacy preferences migrate session and project tabs and restore active selection", () => {
+test("legacy preferences migrate thread and project tabs and restore active selection", () => {
   localStorage.setItem("createcode.workspace", JSON.stringify({
     restore: true,
     tabs: ["s1", "s1", "s2"],
@@ -82,7 +82,7 @@ test("changing the connected server clears stale tabs while a same-server connec
   assert.equal(connectPreferences(opened, "http://127.0.0.1:8090/").appTabs, opened.appTabs);
 });
 
-test("New sections are independent tabs, convert in place, and survive tab reorder without duplicating sessions", () => {
+test("New threads are independent tabs, convert in place, and survive tab reorder without duplicating threads", () => {
   localStorage.removeItem("createcode.workspace");
   let prefs = loadPreferences();
   prefs = openNewSectionTab(prefs, "draft-a");
@@ -110,7 +110,7 @@ test("Search is a restorable tab and tab groups are optional", () => {
 });
 
 
-test("conversion of a background New section does not steal the active tab", () => {
+test("conversion of a background New thread does not steal the active tab", () => {
   localStorage.removeItem("createcode.workspace");
   let prefs = openNewSectionTab(loadPreferences(), "background");
   prefs = selectTab(prefs, "home");
@@ -136,7 +136,7 @@ test("Search tab captures its origin and explicit scope without creating duplica
   assert.equal(returnFromSearch(afterOriginClosed).activeTabId, "home");
 });
 
-test("To-do expansion preferences are keyed by session and survive reload", () => {
+test("To-do expansion preferences are keyed by thread and survive reload", () => {
   localStorage.removeItem("createcode.workspace");
   const prefs = { ...loadPreferences(), todoExpandedBySession: { "session-a": true, "session-b": false } };
   savePreferences(prefs);

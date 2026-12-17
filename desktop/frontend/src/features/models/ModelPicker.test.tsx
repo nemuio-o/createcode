@@ -4,6 +4,8 @@ import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { ModelPicker, type ModelChoice } from "./ModelPicker.tsx";
+import { ModelOptions } from "./ModelOptions.tsx";
+import { contextLabel } from "../settings/modelSettings.ts";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
 Object.assign(globalThis, {
@@ -98,4 +100,34 @@ test("model picker closes on Escape and selects active on Enter", () => {
   } finally {
     view.cleanup();
   }
+});
+
+test("with several providers the groups are the providers, and ids are shown without the prefix", () => {
+  const several: ModelChoice[] = [
+    { id: "deepseek/flash", name: "Flash", group: "deepseek", free: false, vision: false, provider: "commandcode", providerName: "CreateCode" },
+    { id: "openrouter::anthropic/claude", name: "Claude", group: "OpenRouter", free: false, vision: true, provider: "openrouter", providerName: "OpenRouter", contextWindow: 200000 },
+  ];
+  const view = setup(createElement(ModelPicker, { open: true, models: several, current: "deepseek/flash", onSelect() {}, onClose() {} }));
+  try {
+    assert.deepEqual([...view.container.querySelectorAll(".model-picker-group-title")].map((item) => item.textContent), ["CreateCode", "OpenRouter"]);
+    const row = view.container.querySelector('[data-model-id="openrouter::anthropic/claude"]')!;
+    assert.match(row.textContent || "", /Claudeanthropic\/claude200K/);
+  } finally { view.cleanup(); }
+  const select = setup(createElement("select", null, createElement(ModelOptions, { models: several })));
+  try {
+    assert.deepEqual([...select.container.querySelectorAll("optgroup")].map((item) => item.label), ["CreateCode", "OpenRouter"]);
+  } finally { select.cleanup(); }
+});
+
+test("a thread whose model is gone shows that model, not the first option", () => {
+  const view = setup(createElement("select", null, createElement(ModelOptions, { models, selected: "gone::some-model" })));
+  try {
+    const first = view.container.querySelector("option")!;
+    assert.equal(first.value, "gone::some-model");
+    assert.equal(first.textContent, "some-model · Not in the list");
+  } finally { view.cleanup(); }
+});
+
+test("context sizes read like the providers write them", () => {
+  assert.deepEqual([1048576, 1000000, 262144, 200000, 131072, 128000, 0, undefined].map(contextLabel), ["1M", "1M", "256K", "200K", "128K", "128K", "", ""]);
 });

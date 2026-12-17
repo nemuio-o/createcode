@@ -64,19 +64,25 @@
   display: none;
 }
 
-.settings-back {
+/* The dialog title itself is the way back; its icon hangs on the title's left edge. */
+.dialog-back {
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: var(--cc-space-4);
-  min-height: 32px;
-  padding: var(--cc-space-4) var(--cc-space-8);
-  border: 1px solid var(--cc-border);
+  min-height: var(--cc-row-h);
+  margin: 0;
+  padding: 0 var(--cc-space-8) 0 0;
+  border: 0;
   border-radius: var(--cc-radius-md);
-  background: var(--cc-surface);
+  background: none;
   color: var(--cc-text);
-  font-size: var(--cc-type-md);
+  font: inherit;
+  cursor: pointer;
 }
+.dialog-back:hover { background: var(--cc-hover); }
+.dialog-back:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 1px; }
+/* Taller to touch without making the header taller than on the list page. */
+:where(:root[data-narrow]) .dialog-back { min-height: var(--cc-control-h-lg); margin-block: calc(-1 * var(--cc-space-8)); }
 
 .settings-layout[data-layout="switch"] .settings-main-heading {
   display: flex;
@@ -87,15 +93,11 @@
   column-gap: var(--cc-gap-inline);
 }
 
-.settings-layout[data-layout="switch"] .settings-group-label {
-  display: none;
-}
-
 .settings-layout[data-layout="switch"] .settings-main-description {
   order: 1;
 }
 
-.settings-layout[data-layout="switch"] .settings-search {
-  flex: 1 1 100%;
-  order: 2;
+
+.settings-layout[data-layout="select"] .settings-mobile-category .settings-search {
+  margin: var(--cc-space-8) 0 0;
 }

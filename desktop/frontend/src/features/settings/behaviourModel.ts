@@ -302,3 +302,60 @@ export function handoverDraftView(value: unknown): HandoverDraftView {
   };
 }
 
+
+export type CustomSearch = {
+  url: string;
+  format: "searxng" | "brave" | "tavily" | "exa" | "serper" | "json";
+  method: "GET" | "POST"; queryParam: string; keyIn: "header" | "query"; keyName: string;
+  resultsPath: string; titleField: string; urlField: string; snippetField: string;
+};
+export type CustomSearchInput = CustomSearch & { name: string; apiKey?: string };
+export type SearchService = { id: string; name: string; keyURL: string; keySource: "saved" | "environment" | ""; /** Set for a service the user added. */ custom?: CustomSearch };
+
+const SEARCH_FORMATS = ["searxng", "brave", "tavily", "exa", "serper", "json"] as const;
+function parseCustomSearch(value: unknown): CustomSearch | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const text = (item: unknown, fallback: string) => (typeof item === "string" && item ? item : fallback);
+  return {
+    url: text(raw.url, ""), format: SEARCH_FORMATS.find((item) => item === raw.format) ?? "json",
+    method: raw.method === "POST" ? "POST" : "GET", queryParam: text(raw.queryParam, "q"),
+    keyIn: raw.keyIn === "query" ? "query" : "header", keyName: text(raw.keyName, "Authorization"),
+    resultsPath: text(raw.resultsPath, raw.format === "json" ? "." : "results"), titleField: text(raw.titleField, "title"), urlField: text(raw.urlField, "url"), snippetField: text(raw.snippetField, "snippet"),
+  };
+}
+
+/** Which service web search uses, the ones that take a key, and the SearXNG the server manages. */
+export type SearchSetup = {
+  provider: string;
+  problem: string;
+  /** Chosen in these settings; "searxng" when its address is saved and nothing else was chosen. */
+  selected: string;
+  /** Set when the choice is made outside these settings, so it cannot be changed here. */
+  fixedBy: "environment" | "tools" | "";
+  services: SearchService[];
+  searxng: { runtime: string; /** How it runs, or would run once set up; empty when it cannot run here. */ method: "container" | "native" | ""; canSetUp: boolean; runtimeReady: boolean; managed: boolean; running: boolean; state: "idle" | "working" | "failed"; step: string; error: string };
+};
+
+export function parseSearchSetup(value: unknown): SearchSetup {
+  const raw = (value ?? {}) as Record<string, unknown>;
+  const box = raw.searxng as Record<string, unknown> | undefined;
+  if (typeof raw.provider !== "string" || !box || typeof box !== "object") throw new Error("The server returned an invalid web search status.");
+  const text = (item: unknown) => (typeof item === "string" ? item : "");
+  return {
+    provider: raw.provider,
+    problem: text(raw.problem),
+    selected: text(raw.selected),
+    fixedBy: raw.fixedBy === "environment" || raw.fixedBy === "tools" ? raw.fixedBy : "",
+    services: (Array.isArray(raw.services) ? raw.services : []).flatMap((item) => {
+      const service = (item ?? {}) as Record<string, unknown>;
+      if (typeof service.id !== "string" || !service.id) return [];
+      return [{ id: service.id, name: text(service.name), custom: parseCustomSearch(service.custom), keyURL: text(service.keyURL), keySource: service.keySource === "saved" || service.keySource === "environment" ? service.keySource : "" as const }];
+    }),
+    searxng: {
+      method: box.method === "container" || box.method === "native" ? box.method : "", canSetUp: box.canSetUp === true,
+      runtime: text(box.runtime), runtimeReady: box.runtimeReady === true, managed: box.managed === true, running: box.running === true,
+      state: box.state === "working" || box.state === "failed" ? box.state : "idle", step: text(box.step), error: text(box.error),
+    },
+  };
+}

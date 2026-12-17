@@ -13,7 +13,7 @@ test("the Home menu opens, moves with arrows, runs an item and returns focus", a
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);
   const chosen: string[] = [];
-  const items = ["edit", "add", "refresh"].map((id) => ({ id, label: id, onSelect: () => chosen.push(id) }));
+  const items = ["edit", "add", "reset"].map((id) => ({ id, label: id, onSelect: () => chosen.push(id) }));
   await act(async () => { root.render(createElement(HomeMenu, { items, t })); });
   const trigger = container.querySelector<HTMLButtonElement>("button[aria-haspopup='menu']")!;
   assert.equal(trigger.getAttribute("aria-expanded"), "false");

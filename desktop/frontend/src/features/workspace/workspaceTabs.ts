@@ -1,4 +1,12 @@
-export const DEFAULT_PANELS = ["Files", "Shell", "Git", "Diff:*"];
+import { siteAddress } from "./siteTabs.ts";
+
+/** Nothing is open until it is asked for; the empty state lists what can be opened. */
+export const DEFAULT_PANELS: string[] = [];
+/** What used to be opened for everyone. A saved layout that is still exactly this was never chosen, so it starts empty too. */
+const OLD_DEFAULT_PANELS = ["Files", "Shell", "Git", "Diff:*"];
+/** The tab + opens. It is never saved, and goes away once something else is in front. */
+export const NEW_PANEL = "New";
+export const SITE_PREFIX = "Site:";
 export const FIXED_PANELS = ["Files", "Shell", "Git", "Diff:*"];
 
 export const OPTIONAL_PANELS = ["GitHub", "Worktrees", "Workflows"];
@@ -11,13 +19,15 @@ export function isValidPanel(panel: unknown): panel is string {
       panel === "Git" ||
       OPTIONAL_PANELS.includes(panel) ||
       panel.startsWith("Editor:") ||
-      panel.startsWith("Diff:"))
+      panel.startsWith("Diff:") ||
+      (panel.startsWith(SITE_PREFIX) && siteAddress(panel.slice(SITE_PREFIX.length)) !== ""))
   );
 }
 
 export function normalizePanels(saved: unknown): string[] {
   if (!Array.isArray(saved)) return [...DEFAULT_PANELS];
-  return [...new Set(saved.filter(isValidPanel))];
+  const panels = [...new Set(saved.filter(isValidPanel))];
+  return panels.length === OLD_DEFAULT_PANELS.length && panels.every((panel, index) => panel === OLD_DEFAULT_PANELS[index]) ? [...DEFAULT_PANELS] : panels;
 }
 
 export function closePanel(

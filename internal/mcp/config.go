@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nemuio-o/createcode/internal/config"
 	"github.com/nemuio-o/createcode/internal/plugin"
 )
 
@@ -31,13 +32,23 @@ func Resolve(root string) Loaded {
 		sc.RawArgs = append([]string(nil), sc.Args...)
 		sc.RawURL = sc.URL
 		sc.RawEnv = cloneStrings(sc.Env)
+		if sc.RawEnv == nil {
+			sc.RawEnv = map[string]string{}
+		}
 		sc.RawHeaders = cloneStrings(sc.Headers)
+		if sc.RawHeaders == nil {
+			sc.RawHeaders = map[string]string{}
+		}
 
 		digest := DefinitionDigest(sc)
 		expanded, warnings := expandServer(sc)
 		out.Warnings = append(out.Warnings, prefixWarnings(name, warnings)...)
 		sc = expanded
-		sc.Trusted = sc.Trusted || trust.Matches(sc.Source, name, digest)
+		if sc.Source == SourceCreateCodeGen {
+			secretWarnings := applyServerSecrets(name, &sc)
+			out.Warnings = append(out.Warnings, prefixWarnings(name, secretWarnings)...)
+		}
+		sc.Trusted = isTrusted(trust, sc, name, digest)
 		if !nativeSource(sc.Source) && trust.ExternallyDisabled(sc.Source, name) {
 			sc.Disabled = true
 		}
@@ -54,13 +65,23 @@ func Inspect(root string) Loaded {
 		if sc.Source != SourceCreateCodeGen {
 			sc.Trusted = false
 		}
-		sc.Trusted = sc.Trusted || trust.Matches(sc.Source, name, DefinitionDigest(sc))
+		sc.Trusted = isTrusted(trust, sc, name, DefinitionDigest(sc))
 		if !nativeSource(sc.Source) && trust.ExternallyDisabled(sc.Source, name) {
 			sc.Disabled = true
 		}
 		out.Config.Servers[name] = sc
 	}
 	return out
+}
+
+// isTrusted decides from the user's own file alone for a server defined there,
+// so turning it off in one folder is not undone by trust saved for another.
+// Every other source is trusted per folder and bound to its definition.
+func isTrusted(trust TrustList, sc ServerConfig, name, digest string) bool {
+	if sc.Source == SourceCreateCodeGen {
+		return sc.Trusted
+	}
+	return trust.Matches(sc.Source, name, digest)
 }
 
 func cloneStrings(in map[string]string) map[string]string {
@@ -72,6 +93,42 @@ func cloneStrings(in map[string]string) map[string]string {
 		out[k] = v
 	}
 	return out
+}
+
+// applyServerSecrets fills secret env and header values for the user-owned
+// definition only. Secret values are never expanded.
+func applyServerSecrets(serverName string, sc *ServerConfig) []string {
+	if len(sc.SecretEnv) == 0 && len(sc.SecretHeaders) == 0 {
+		return nil
+	}
+	store, err := config.LoadSecrets()
+	if err != nil {
+		return []string{"secret store could not be read"}
+	}
+	var warnings []string
+	for _, key := range sc.SecretEnv {
+		value, ok := store[SecretRef(serverName, "env", key)]
+		if !ok || strings.TrimSpace(value) == "" {
+			warnings = append(warnings, fmt.Sprintf("secret for env %s is not set", key))
+			continue
+		}
+		if sc.Env == nil {
+			sc.Env = map[string]string{}
+		}
+		sc.Env[key] = value
+	}
+	for _, key := range sc.SecretHeaders {
+		value, ok := store[SecretRef(serverName, "header", key)]
+		if !ok || strings.TrimSpace(value) == "" {
+			warnings = append(warnings, fmt.Sprintf("secret for header %s is not set", key))
+			continue
+		}
+		if sc.Headers == nil {
+			sc.Headers = map[string]string{}
+		}
+		sc.Headers[key] = value
+	}
+	return warnings
 }
 
 func resolveRaw(root string) (map[string]ServerConfig, []string) {

@@ -5,7 +5,7 @@ import type { EventRow } from "../../api";
 
 const row = (id: number, session: string): EventRow => ({ id, session, type: "state", payload: "{}", ts: id });
 
-test("event history pages past 200 rows, keeps order, and excludes other sessions", async () => {
+test("event history pages past 200 rows, keeps order, and excludes other threads", async () => {
   const calls: Array<[number, number]> = [];
   const result = await loadEventHistory("session-a", async (since, limit) => {
     calls.push([since, limit]);
@@ -27,7 +27,7 @@ test("event history marks a bounded result as incomplete instead of claiming it 
   assert.equal(result.complete, false);
 });
 
-test("live replay overlaps deduplicate by id and never cross session boundaries", () => {
+test("live replay overlaps deduplicate by id and never cross thread boundaries", () => {
   assert.deepEqual(mergeSessionEvents([row(1, "session-a"), row(2, "session-b")], [row(1, "session-a"), row(3, "session-a")], "session-a").map((event) => event.id), [1, 3]);
   const parsed = parseLiveEvent({ type: "token", data: "{\"content\":\"hi\"}", lastEventId: "4" } as MessageEvent<string>, "session-a");
   assert.equal(parsed?.session, "session-a");

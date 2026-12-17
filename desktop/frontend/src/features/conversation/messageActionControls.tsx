@@ -22,13 +22,13 @@ export function MarkButton({ seq, marked, onToggle }: { seq: number; marked: boo
 
 export function SendToSessionButton({ onOpen, disabled = false }: { onOpen: () => void; disabled?: boolean }) {
   const { t } = useI18n();
-  const label = t("Send to session", "別セッションへ送る");
+  const label = t("Send to thread", "別スレッドへ送る");
   return (
     <button
       type="button"
       className="message-action-button"
       aria-label={label}
-      title={t("Send this message to another session", "このメッセージを別のセッションへ送る")}
+      title={t("Send this message to another thread", "このメッセージを別のスレッドへ送る")}
       disabled={disabled}
       onClick={onOpen}
     >

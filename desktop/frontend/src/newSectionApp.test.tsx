@@ -221,7 +221,7 @@ function installBackend(backend: Backend) {
       if (backend.loseSessionCreateResponse) {
         backend.loseSessionCreateResponse = false;
         backend.createOperationStatus = { key, state: "unknown" };
-        throw new Error("synthetic response loss after session creation");
+        throw new Error("synthetic response loss after thread creation");
       }
       backend.createOperationStatus = { key, state: "response-stored", httpStatus: 201, id: created.id, cwd: created.cwd };
       result = created;
@@ -393,7 +393,7 @@ test("private New task attaches and securely recovers a local image with the fir
     assert.equal(backend.promptRequests.length, 1);
     assert.deepEqual(backend.promptRequests[0].body.inlineImages, [{ name: "reference.png", data: "AQID" }]);
     const saved = backend.recoveryWrites?.map((entry) => JSON.parse(entry.draft)).find((record) => record.phase === "creating-session");
-    assert.equal(saved?.draft.attachments[0].data, "AQID", "the exact image payload is part of the encrypted recovery record before session creation");
+    assert.equal(saved?.draft.attachments[0].data, "AQID", "the exact image payload is part of the encrypted recovery record before thread creation");
   } finally { app.cleanup(); restoreFetch(); }
 });
 
@@ -423,7 +423,7 @@ test("private New task can stage an Office file before sending and extracts it l
     assert.doesNotMatch(JSON.stringify(backend.promptRequests[0].body), /UEsDBAECAw==/, "Office bytes must go to the local extractor, not the model prompt");
     const saved = backend.recoveryWrites?.map((entry) => JSON.parse(entry.draft)).find((record) => record.phase === "creating-session");
     assert.equal(saved?.draft.attachments[0].kind, "office");
-    assert.equal(saved?.draft.attachments[0].data, "UEsDBAECAw==", "the selected Office bytes must be preserved in encrypted recovery before session creation");
+    assert.equal(saved?.draft.attachments[0].data, "UEsDBAECAw==", "the selected Office bytes must be preserved in encrypted recovery before thread creation");
   } finally { app.cleanup(); restoreFetch(); }
 });
 
@@ -480,7 +480,7 @@ test("a new conversation opened from a project starts in that project folder", a
   } finally { app.cleanup(); restoreFetch(); }
 });
 
-test("closing an untouched New section does not restore an empty draft", async () => {
+test("closing an untouched New thread does not restore an empty draft", async () => {
   const backend = freshBackend();
   const restoreFetch = installBackend(backend);
   const originalRAF = globalThis.requestAnimationFrame;
@@ -522,7 +522,7 @@ test("closing an untouched New section does not restore an empty draft", async (
   }
 });
 
-test("closing a New section preserves a selected model when the server has no default model", async () => {
+test("closing a New thread preserves a selected model when the server has no default model", async () => {
   const backend: Backend = { ...freshBackend(), missingSettingsModel: true };
   const restoreFetch = installBackend(backend);
   const originalRAF = globalThis.requestAnimationFrame;
@@ -598,19 +598,19 @@ test("notification bell opens a floating list and marks notifications read witho
   } finally { app.cleanup(); restoreFetch(); }
 });
 
-test("Settings loads session administration only when its category is opened", async () => {
+test("Settings loads thread administration only when its category is opened", async () => {
   const backend = freshBackend();
   const restoreFetch = installBackend(backend);
   const app = await mountApp();
   try {
     await act(async () => { (app.container.querySelector('[aria-keyshortcuts="Control+Comma"]') as HTMLButtonElement).click(); });
-    const category = [...app.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent?.includes("Sessions and data"));
+    const category = [...app.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent?.includes("Threads and data"));
     assert.ok(category);
     assert.equal(backend.requests?.some((request) => request.path.endsWith("/sessions/archived")), false);
     await act(async () => { category.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.ok(backend.requests?.some((request) => request.method === "GET" && request.path.endsWith("/sessions/archived")));
     assert.ok(backend.requests?.some((request) => request.method === "GET" && request.path.endsWith("/trash")));
-    assert.match(app.container.textContent || "", /No archived sessions\./);
+    assert.match(app.container.textContent || "", /No archived threads\./);
     assert.match(app.container.textContent || "", /Trash is empty\./);
   } finally { app.cleanup(); restoreFetch(); }
 });
@@ -640,7 +640,7 @@ test("Settings search mounts a matching lazy category without requiring a catego
     assert.equal(app.container.querySelectorAll('[aria-keyshortcuts="Control+Comma"]').length, 1);
     assert.equal(app.container.querySelector("button.connection-status"), null);
     await act(async () => { (app.container.querySelector('[aria-keyshortcuts="Control+Comma"]') as HTMLButtonElement).click(); });
-    await change(app.container, "Find a setting", "agent definitions");
+    await change(app.container, "Search all settings", "agent definitions");
     assert.equal(backend.agentReads, 2);
     assert.match(app.container.textContent || "", /No custom agents configured/);
     assert.equal(app.container.querySelector('dialog [role="tab"][aria-selected="true"]')?.textContent, "Agents");
@@ -654,7 +654,7 @@ test("Settings loads read-only storage measurements only when Usage and storage 
   try {
     await act(async () => { (app.container.querySelector('[aria-keyshortcuts="Control+Comma"]') as HTMLButtonElement).click(); });
     assert.equal(backend.storageReads, undefined);
-    const category = [...app.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "Usage and storage")!;
+    const category = [...app.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "Threads and data")!;
     assert.ok(category);
     await act(async () => { category.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(backend.storageReads, 1);
@@ -674,13 +674,14 @@ test("Models settings loads the provider catalog lazily and checks live availabi
     await act(async () => { category.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.match(app.container.textContent || "", /provider\.example/);
     assert.match(app.container.textContent || "", /Old model/);
-    assert.match(app.container.textContent || "", /Not checked/);
     assert.equal(backend.modelRefreshRequests, undefined);
-    const refresh = [...app.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Refresh availability")!;
-    await act(async () => { refresh.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const custom = app.container.querySelector('[data-provider="custom"]')!;
+    await act(async () => { custom.querySelector<HTMLButtonElement>(".pv-toggle")!.click(); });
+    const check = [...custom.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Check")!;
+    await act(async () => { check.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(backend.modelRefreshRequests, 1);
-    assert.match(app.container.textContent || "", /Available/);
-    assert.match(app.container.textContent || "", /Not listed/);
+    assert.match(custom.textContent || "", /Connected/);
+    assert.match(custom.textContent || "", /Models listed: 1/);
   } finally { app.cleanup(); restoreFetch(); }
 });
 
@@ -698,7 +699,7 @@ test("Agent picker loads definitions while management remains lazy until its cat
     assert.match(app.container.textContent || "", /No custom agents configured/);
     await act(async () => { [...app.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "New agent")!.click(); });
     await change(app.container, "Agent name", "draft-agent");
-    const storage = [...app.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "Usage and storage")!;
+    const storage = [...app.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent === "Threads and data")!;
     await act(async () => { storage.click(); });
     await act(async () => { category.click(); });
     assert.equal((app.container.querySelector('[aria-label="Agent name"]') as HTMLInputElement).value, "draft-agent");
@@ -761,7 +762,7 @@ test("total API transport loss disconnects and stops background polling", async 
     await act(async () => { recoveredStream.open(); await new Promise((resolve) => setTimeout(resolve, 20)); });
     assert.ok(app.container.querySelector('[aria-label="Server connected"]'), "the same mounted UI should report the recovered server connection");
     assert.equal(app.container.querySelector(".composer-connection.offline"), null, "the offline warning should clear after recovery");
-    assert.equal(backend.sessionRequests.length, 0, "reconnection must not create another session");
+    assert.equal(backend.sessionRequests.length, 0, "reconnection must not create another thread");
     assert.equal(backend.promptRequests.length, 0, "reconnection must not replay a prompt");
   } finally {
     app?.cleanup();
@@ -846,7 +847,7 @@ test("an SSE reconnect keeps the stream cursor and refreshes live notifications 
     }];
     await act(async () => { reopened.open(); await new Promise((resolve) => setTimeout(resolve, 20)); });
     assert.equal(reopened.readyState, TestEventSource.OPEN);
-    assert.ok((backend.eventHistoryRequests?.length || 0) > historyReadsBeforeError, "opening the replacement stream reloads durable session history");
+    assert.ok((backend.eventHistoryRequests?.length || 0) > historyReadsBeforeError, "opening the replacement stream reloads durable thread history");
     assert.ok(backend.eventHistoryRequests?.some((request) => request.session === "session-stream-reconnect" && request.since === 0), "the recovery fetch starts from the saved history cursor");
     assert.ok(app.container.querySelector('[data-event-id="42"]'), "the event missed during the SSE gap is rendered after resynchronization");
 
@@ -952,7 +953,7 @@ test("New task explains that a model must be chosen after connecting when no mod
     assert.ok(connectProvider, "empty model catalog should offer a direct provider setup route");
     await act(async () => { connectProvider!.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(app.container.querySelector('.settings-dialog [role="tab"][aria-selected="true"]')?.textContent?.trim(), "Models");
-    assert.match(app.container.querySelector(".settings-dialog")?.textContent || "", /Connect an AI provider/);
+    assert.match(app.container.querySelector(".settings-dialog")?.textContent || "", /Providers/);
   } finally { app.cleanup(); restoreFetch(); }
 });
 
@@ -992,7 +993,7 @@ test("New task explains secure recovery failure and keeps sending disabled", asy
   } finally { app.cleanup(); restoreFetch(); }
 });
 
-test("project association is a manual metadata change and does not change the session workspace", async () => {
+test("project association is a manual metadata change and does not change the thread workspace", async () => {
   const backend: Backend = {
     ...freshBackend(), sessionId: "session-association", projects: [{ path: "/project/repo", name: "repo", sessions: 1 }], associationRequests: [],
   };
@@ -1000,7 +1001,7 @@ test("project association is a manual metadata change and does not change the se
   const app = await mountApp("session-association");
   try {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-    await act(async () => { (field(app.container, "Session options") as unknown as HTMLButtonElement).click(); });
+    await act(async () => { (field(app.container, "Thread options") as unknown as HTMLButtonElement).click(); });
     assert.equal((field(app.container, "Associated project") as HTMLSelectElement).value, "");
     await change(app.container, "Associated project", "/project/repo");
     assert.equal(backend.associatedProject, "/project/repo");
@@ -1108,7 +1109,7 @@ test("automatic continuation requires a goal, completion check, and a valid turn
   } finally { app.cleanup(); restoreFetch(); }
 });
 
-test("existing session sends bounded goal fields only on a new prompt", async () => {
+test("existing thread sends bounded goal fields only on a new prompt", async () => {
   const sessionId = "session-bounded-goal";
   const backend: Backend = { ...freshBackend(), sessionId };
   const restoreFetch = installBackend(backend);
@@ -1147,7 +1148,7 @@ test("execution mode help explains non-editing modes and omits the generic Build
   } finally { app.cleanup(); restoreFetch(); }
 });
 
-test("existing session mode selector exposes non-editing help and omits Build notice", async () => {
+test("existing thread mode selector exposes non-editing help and omits Build notice", async () => {
   const backend: Backend = { ...freshBackend(), sessionId: "session-mode-help" };
   const restoreFetch = installBackend(backend);
   const app = await mountApp(backend.sessionId);
@@ -1211,7 +1212,7 @@ test("New task shows and uses the server environment model when an Agent request
   } finally { app.cleanup(); restoreFetch(); }
 });
 
-test("an existing session sends the selected Agent name without changing its workspace", async () => {
+test("an existing thread sends the selected Agent name without changing its workspace", async () => {
   const backend = freshBackend();
   backend.sessionId = "isolated-session-1";
   backend.agents = [{ id: "agent-1", name: "reviewer", model: "model-new", cwd: "/must-not-be-used", mode: "ask", system: "Review instructions", created_at: 1, updated_at: 1 }];
@@ -1399,7 +1400,7 @@ test("App cannot let a pending debounce roll recovery from creating-session back
   }
 });
 
-test("lost New section creation response is recovered after App restart without duplicate creation", async () => {
+test("lost New thread creation response is recovered after App restart without duplicate creation", async () => {
   const backend: Backend = { ...freshBackend(), loseSessionCreateResponse: true };
   const restoreFetch = installBackend(backend);
   const first = await mountApp();
@@ -1415,7 +1416,7 @@ test("lost New section creation response is recovered after App restart without 
     assert.equal(backend.promptRequests.length, 0, `unexpected prompt after lost create response: ${JSON.stringify({ createResponseLossRemaining: backend.loseSessionCreateResponse, createStatus: backend.createOperationStatus, prompts: backend.promptRequests })}`);
     assert.equal(backend.createOperationStatus?.state, "unknown");
     const saved = backend.records.find((record) => record.workspace === "pending:section-1");
-    assert.ok(saved, "encrypted recovery persists before session creation");
+    assert.ok(saved, "encrypted recovery persists before thread creation");
     assert.equal(JSON.parse(saved.draft).phase, "needs-verification");
 
     act(() => first.root.unmount());
@@ -1431,9 +1432,9 @@ test("lost New section creation response is recovered after App restart without 
     second = await mountApp(undefined, true);
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 
-    assert.ok(second.container.querySelector('[data-tab-id="session:ses_0000000000000001"]'), "confirmed session is restored in the tab bar");
+    assert.ok(second.container.querySelector('[data-tab-id="session:ses_0000000000000001"]'), "confirmed thread is restored in the tab bar");
     assert.equal((field(second.container, "Message") as HTMLTextAreaElement).value, "Recover this task");
-    assert.equal(backend.sessionRequests.length, 1, "restart did not create a second session");
+    assert.equal(backend.sessionRequests.length, 1, "restart did not create a second thread");
     assert.equal(backend.promptRequests.length, 0, "first prompt is not sent automatically during recovery");
     const operationReads = (backend.requests || []).filter((request) => request.method === "GET" && request.path.includes("/operations/create-session/"));
     assert.ok(operationReads.length >= 2, "initial uncertainty and restart both checked the same creation operation");
@@ -1484,7 +1485,7 @@ test("lost first-prompt outcome stays blocked after App restart with a distinct 
     second = await mountApp(undefined, true);
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 
-    assert.ok(second.container.querySelector('[data-tab-id="session:ses_0000000000000001"]'), "the unresolved session is restored");
+    assert.ok(second.container.querySelector('[data-tab-id="session:ses_0000000000000001"]'), "the unresolved thread is restored");
     assert.equal((field(second.container, "Message") as HTMLTextAreaElement).value, "Do not duplicate this prompt");
     assert.equal((field(second.container, "Goal") as HTMLTextAreaElement).value, "Finish the saved recovery plan");
     assert.equal((field(second.container, "Completion check command") as HTMLInputElement).value, "test -f result.txt");
@@ -1511,7 +1512,7 @@ test("lost first-prompt outcome stays blocked after App restart with a distinct 
     second = undefined;
     third = await mountApp(undefined, true);
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    assert.ok(third.container.querySelector('[data-tab-id="session:ses_0000000000000001"]'), "the session remains available after the idempotency TTL");
+    assert.ok(third.container.querySelector('[data-tab-id="session:ses_0000000000000001"]'), "the thread remains available after the idempotency TTL");
     assert.match(third.container.textContent || "", /first message’s status has expired/i);
     const promptStatusReadsAfterExpiry = (backend.requests || []).filter((request) => request.method === "GET" && request.path.includes("/operations/prompt/")).length;
     assert.equal(promptStatusReadsAfterExpiry, promptStatusReadsBeforeExpiry, "an expired operation is not treated as safe to replay or queried as if its key were still valid");
@@ -1542,7 +1543,7 @@ test("tab bar keeps one fixed New task button and groups tabs from the tab conte
     assert.equal(app.container.querySelector(".sidebar [aria-label='Notifications']"), null);
     assert.equal(app.container.querySelectorAll(".header-notifications").length, 1);
     const newTab = app.container.querySelector<HTMLElement>("[data-tab-id='new:section-1']")!;
-    assert.equal(newTab.textContent?.trim(), "New section");
+    assert.equal(newTab.textContent?.trim(), "New thread");
     assert.equal(newTab.querySelector("svg"), null);
     assert.ok(field(app.container, "Project scope"));
     const executionMode = field(app.container, "Execution mode") as HTMLSelectElement;
@@ -1769,8 +1770,8 @@ test("Japanese settings search finds storage by its Japanese item label", async 
   try {
     await act(async () => { setLanguage("ja"); });
     await act(async () => (app.container.querySelector('[aria-keyshortcuts="Control+Comma"]') as HTMLButtonElement).click());
-    await change(app.container, "設定を検索", "容量");
-    assert.match(app.container.textContent || "", /使用量とストレージ/);
+    await change(app.container, "すべての設定を検索", "容量");
+    assert.match(app.container.textContent || "", /スレッドとデータ/);
     assert.doesNotMatch(app.container.textContent || "", /該当する設定がありません/);
   } finally { act(() => { setLanguage("en"); }); app.cleanup(); restoreFetch(); }
 });

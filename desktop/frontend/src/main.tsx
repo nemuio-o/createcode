@@ -24,6 +24,7 @@ import "./features/search/searchLayout.css";
 import "./features/app/frameLayout.css";
 import "./features/app/surfaces.css";
 import "./features/app/nativeChrome.css";
+import "./controls.css";
 
 const runtimeModule = ["/wails", "runtime.js"].join("/");
 

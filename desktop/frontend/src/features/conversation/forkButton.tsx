@@ -26,7 +26,7 @@ export function ForkButton({ sessionID, seq, onCreated, disabled = false }: {
       const result = await json<ForkResult>(forkPath(sessionID), "POST", forkRequestBody(seq), forkHeaders(key.current));
       const id = forkedSessionID(result);
       if (!id) {
-        setError(t("The server did not return a new session.", "サーバーから新しいセッションが返されませんでした。"));
+        setError(t("The server did not return a new thread.", "サーバーから新しいスレッドが返されませんでした。"));
         setState("confirm");
         return;
       }
@@ -35,7 +35,7 @@ export function ForkButton({ sessionID, seq, onCreated, disabled = false }: {
       onCreated(id);
     } catch (reason) {
       setError(isForkConflict(reason)
-        ? t("This session is running. Wait for the current run to finish, then branch.", "このセッションは実行中です。現在のRunが終わってから分岐してください。")
+        ? t("This thread is running. Wait for the current run to finish, then branch.", "このスレッドは実行中です。現在の実行が終わってから分岐してください。")
         : errorText(reason));
       setState("confirm");
     }
@@ -48,7 +48,7 @@ export function ForkButton({ sessionID, seq, onCreated, disabled = false }: {
         type="button"
         className="message-action-button"
         aria-label={label}
-        title={t("Create a new session with the conversation up to this message", "このメッセージまでの会話を複製した新しいセッションを作る")}
+        title={t("Create a new thread with the conversation up to this message", "このメッセージまでの会話を複製した新しいスレッドを作る")}
         disabled={disabled}
         onClick={() => setState("confirm")}
       >
@@ -70,7 +70,7 @@ export function ForkButton({ sessionID, seq, onCreated, disabled = false }: {
         }
       }}
     >
-      <span>{t("Create a new session with the conversation up to this message?", "このメッセージまでの会話を複製した新しいセッションを作成しますか？")}</span>
+      <span>{t("Create a new thread with the conversation up to this message?", "このメッセージまでの会話を複製した新しいスレッドを作成しますか？")}</span>
       <button type="button" className="message-action-button is-primary" disabled={state === "busy"} onClick={() => void create()}>
         {state === "busy" ? t("Creating…", "作成中…") : t("Create", "作成")}
       </button>

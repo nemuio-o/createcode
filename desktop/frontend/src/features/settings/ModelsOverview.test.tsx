@@ -8,393 +8,464 @@ import { ModelsOverview } from "./ModelsOverview.tsx";
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
-function bridgeResponse(status: number, body: unknown, headers: Record<string, string> = { ETag: '"settings-v1"' }) {
-  return new Response(JSON.stringify({ status, body: JSON.stringify(body), headers }), { status: 200 });
+type Call = { method: string; path: string; headers?: Record<string, string>; body?: string };
+type Reply = { status?: number; body: unknown } | undefined;
+
+const COMMANDCODE = "https://api.commandcode.ai/provider/v1";
+const DEEPSEEK = "https://api.deepseek.com";
+const catalog = [
+  { id: "deepseek/deepseek-v4.1-flash", name: "V4.1 Flash", group: "deepseek", free: false, vision: false, provider: "commandcode", providerName: "CreateCode" },
+  { id: "poolside/laguna-s-2.1-free", name: "Laguna S 2.1", group: "free", free: true, vision: false, provider: "commandcode", providerName: "CreateCode" },
+  { id: "deepseek::deepseek-flash", name: "DeepSeek V4.1 Flash", group: "DeepSeek", free: false, vision: true, provider: "deepseek", providerName: "DeepSeek" },
+];
+
+/** A small stand-in for the server: keys, settings with an ETag, and one scripted override. */
+function fakeServer(options: { keys?: string[]; settings?: Record<string, unknown>; ids?: string[]; override?: (call: Call) => Reply } = {}) {
+  const calls: Call[] = [];
+  const keys = new Set(options.keys ?? []);
+  let version = 1;
+  let settings: Record<string, unknown> & { baseURL: string; model: string } = { baseURL: COMMANDCODE, model: "deepseek/deepseek-v4.1-flash", profile: "", userConfig: {}, canEditUserConfig: true, configSources: {}, ...options.settings };
+  const presets: Array<Record<string, unknown> & { id: string; baseURL: string }> = [
+    { id: "commandcode", name: "CreateCode", baseURL: COMMANDCODE, model: "deepseek/deepseek-v4.1-flash", modelName: "V4.1 Flash", keyURL: "https://commandcode.ai/studio/" },
+    { id: "deepseek", name: "DeepSeek", baseURL: DEEPSEEK, model: "deepseek-flash", modelName: "DeepSeek V4.1 Flash", keyURL: "https://platform.deepseek.com/api_keys" },
+    { id: "groq", name: "Groq", baseURL: "https://api.groq.com/openai/v1", model: "", modelName: "", keyURL: "https://console.groq.com/keys" },
+  ];
+  const respond = (call: Call): Reply => {
+    const scripted = options.override?.(call);
+    if (scripted) return scripted;
+    const path = call.path.replace("/api/v1", "");
+    if (path === "/models") return { body: { items: catalog } };
+    if (path === "/providers" && call.method === "GET") return { body: { items: presets.map((item) => ({ ...item, keyConfigured: keys.has(item.id) })) } };
+    if (path.startsWith("/providers") && path.split("/").length <= 3 && call.method !== "GET") {
+      const id = path.split("/")[2] || "my-server";
+      const at = presets.findIndex((item) => item.id === id);
+      if (call.method === "DELETE") { presets.splice(at, 1); return { body: {} }; }
+      const { apiKey, ...rest } = JSON.parse(call.body || "{}");
+      if (apiKey) keys.add(id);
+      const item = { id, model: "", modelName: "", custom: true, connected: true, ...rest };
+      if (at < 0) presets.push(item); else presets[at] = item;
+      return { status: at < 0 ? 201 : 200, body: { ...item, keyConfigured: keys.has(id) } };
+    }
+    if (path === "/settings") {
+      if (call.method === "PUT") {
+        version += 1;
+        settings = { ...settings, ...JSON.parse(call.body || "{}") };
+      }
+      const used = presets.find((item) => item.baseURL === settings.baseURL);
+      return { body: { apiKeySet: !!used && keys.has(used.id), ...settings } };
+    }
+    const [, , id, action] = path.split("/");
+    if (action === "key") {
+      if (call.method === "PUT") keys.add(id);
+      else keys.delete(id);
+      return { body: { provider: id, keyConfigured: keys.has(id) } };
+    }
+    if (action === "check" || path === "/models/refresh") return { body: { ok: true, ids: options.ids ?? ["deepseek-flash", "deepseek-new"] } };
+    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
+  };
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    const call = JSON.parse(String(init?.body)) as Call;
+    calls.push(call);
+    const reply = respond(call)!;
+    return new Response(JSON.stringify({ status: reply.status ?? 200, body: JSON.stringify(reply.body), headers: { ETag: `"v${version}"` } }), { status: 200 });
+  }) as typeof fetch;
+  return { calls, sent: (method: string, path: string) => calls.filter((call) => call.method === method && call.path === `/api/v1${path}`), restore: () => { globalThis.fetch = original; } };
 }
 
-function setup() {
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+async function open(server: ReturnType<typeof fakeServer>, props: Parameters<typeof ModelsOverview>[0] = {}) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  return { container, root, cleanup: () => { act(() => root.unmount()); container.remove(); } };
+  await act(async () => { root.render(createElement(ModelsOverview, props)); await settle(); });
+  const button = (label: string, scope: ParentNode = container) => {
+    const found = [...scope.querySelectorAll("button")].find((item) => item.getAttribute("aria-label") === label || (item.querySelector("small") ? item.textContent?.startsWith(label) : item.textContent === label));
+    assert.ok(found, `button ${label}`);
+    return found;
+  };
+  return {
+    container,
+    button,
+    text: () => container.textContent || "",
+    row: (id: string) => container.querySelector(`[data-provider="${id}"]`)!,
+    click: (label: string, scope?: ParentNode) => act(async () => { button(label, scope).click(); await settle(); }),
+    add: async (name: string) => {
+      const opener = [...container.querySelectorAll("button")].find((item) => item.textContent === "Add provider");
+      if (opener) await act(async () => { opener.click(); await settle(); });
+      await act(async () => { button(name, container.querySelector(".pv-catalog")!).click(); await settle(); });
+    },
+    toggle: (id: string) => act(async () => { container.querySelector<HTMLButtonElement>(`[data-provider="${id}"] .pv-toggle`)!.click(); await settle(); }),
+    type: (label: string, value: string) => act(async () => {
+      const input = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      assert.ok(input, `input ${label}`);
+      const key = Object.keys(input).find((name) => name.startsWith("__reactProps$"))!;
+      (input as unknown as Record<string, { onChange: (event: never) => void }>)[key].onChange({ currentTarget: { value } } as never);
+    }),
+    submit: () => act(async () => { container.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })); await settle(); }),
+    close: () => { act(() => root.unmount()); container.remove(); server.restore(); },
+  };
 }
 
-function setInputValue(input: HTMLInputElement, value: string) {
-  const key = Object.keys(input).find((name) => name.startsWith("__reactProps$"));
-  const props = key ? (input as unknown as Record<string, { onChange?: (event: never) => void }>)[key] : undefined;
-  props?.onChange?.({ currentTarget: { value } } as never);
-}
-
-test("provider setup applies preset model and stores only the typed API key without prompt submission", async () => {
-  const originalFetch = globalThis.fetch;
-  const calls: Array<{ method: string; path: string; headers?: Record<string, string>; body?: string }> = [];
-  let connected = false;
-  globalThis.fetch = async (_input, init) => {
-    const call = JSON.parse(String(init?.body)) as { method: string; path: string; headers?: Record<string, string>; body?: string };
-    calls.push(call);
-    if (call.path === "/api/v1/models") return bridgeResponse(200, { items: [{ id: "deepseek-flash", name: "DeepSeek V4.1 Flash", group: "deepseek", free: false, vision: true }] });
-    if (call.path === "/api/v1/settings" && call.method === "GET") return bridgeResponse(200, { baseURL: connected ? "https://api.deepseek.com" : "https://api.commandcode.ai/provider/v1", model: connected ? "deepseek-flash" : "deepseek/deepseek-v4.1-flash", profile: "", apiKeySet: connected, userConfig: {}, canEditUserConfig: true }, { ETag: connected ? '"settings-v2"' : '"settings-v1"' });
-    if (call.path === "/api/v1/providers" && call.method === "GET") return bridgeResponse(200, { items: [
-      { id: "commandcode", name: "CreateCode", baseURL: "https://api.commandcode.ai/provider/v1", model: "deepseek/deepseek-v4.1-flash", modelName: "V4.1 Flash", keyURL: "https://commandcode.ai/studio/", keyConfigured: false },
-      { id: "deepseek", name: "DeepSeek", baseURL: "https://api.deepseek.com", model: "deepseek-flash", modelName: "DeepSeek V4.1 Flash", keyURL: "https://platform.deepseek.com/api_keys", keyConfigured: connected },
-    ] });
-    if (call.path === "/api/v1/providers/setup" && call.method === "PUT") {
-      connected = true;
-      return bridgeResponse(200, { provider: "deepseek", keyConfigured: true }, { ETag: '"settings-v2"' });
-    }
-    if (call.path === "/api/v1/models/refresh" && call.method === "POST") return bridgeResponse(200, { ids: ["deepseek-flash"] });
-    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
-  };
-  const view = setup();
+test("the first key is saved, checked, and becomes the default in one step", async () => {
+  const server = fakeServer();
+  let selected = "";
+  const view = await open(server, { onModelSelected: (model) => { selected = model.id; } });
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview, { activeConversationModel: { model: "workspace/model-current", source: "session" } })); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.equal((view.container.querySelector(".models-overview-provider-setup") as HTMLDetailsElement).open, true);
-    assert.match(view.container.textContent || "", /Current conversation: workspace\/model-current · from conversation setting/);
-    assert.match(view.container.textContent || "", /do not validate that conversation's endpoint or credential/);
-    const provider = view.container.querySelector<HTMLSelectElement>('select[aria-label="Provider"]')!;
-    assert.equal(provider.value, "commandcode", "the current default endpoint should select its matching provider preset");
-    assert.equal(view.container.querySelector<HTMLAnchorElement>(".models-overview-provider-key-help a")?.href, "https://commandcode.ai/studio/");
-    await act(async () => { provider.value = "deepseek"; provider.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
-    const keyInput = view.container.querySelector<HTMLInputElement>('input[aria-label="API key"]')!;
-    await act(async () => setInputValue(keyInput, "sample-key-value"));
-    const save = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Save provider and key")!;
-    await act(async () => { save.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const setupCall = calls.find((call) => call.path === "/api/v1/providers/setup" && call.method === "PUT");
-    assert.ok(setupCall);
-    assert.deepEqual(JSON.parse(setupCall.body || "{}"), { provider: "deepseek", apiKey: "sample-key-value" });
-    assert.equal(setupCall.headers?.["If-Match"], '"settings-v1"');
-    assert.match(view.container.textContent || "", /Server default provider access confirmed/);
-    assert.match(view.container.textContent || "", /DeepSeek V4\.1 Flash/);
-    assert.match(view.container.textContent || "", /Available/);
-    assert.equal(view.container.querySelector<HTMLAnchorElement>('.models-overview-provider-key-help a')?.href, "https://platform.deepseek.com/api_keys");
-    assert.equal(calls.some((call) => call.path === "/api/v1/models/refresh"), true);
-    assert.equal(calls.some((call) => call.path === "/api/v1/prompt"), false);
-    assert.equal(keyInput.value, "");
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    assert.match(view.text(), /Not set\. Connect a provider first/);
+    assert.equal(view.container.querySelector(".pv-row"), null, "nothing is listed before it is connected");
+    await view.add("DeepSeek");
+    assert.equal(document.activeElement?.getAttribute("aria-label"), "DeepSeek API key");
+    await view.type("DeepSeek API key", "sample-key-value");
+    await view.submit();
+    assert.equal(document.activeElement, view.button("Check"), "focus moves on when the form is gone");
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/providers/deepseek/key")[0].body || "{}"), { apiKey: "sample-key-value" });
+    const saved = server.sent("PUT", "/settings");
+    assert.equal(saved.length, 1);
+    assert.deepEqual(JSON.parse(saved[0].body || "{}"), { baseURL: DEEPSEEK, model: "deepseek-flash" });
+    assert.equal(saved[0].headers?.["If-Match"], '"v1"');
+    assert.equal(selected, "deepseek-flash");
+    assert.match(view.row("deepseek").textContent || "", /Connected.*In use/);
+    assert.doesNotMatch(view.container.innerHTML, /sample-key-value/);
+    assert.equal(server.calls.some((call) => call.path.includes("/prompt")), false);
+  } finally { view.close(); }
 });
 
-test("provider setup distinguishes a reachable model list from an unavailable preset model", async () => {
-  const originalFetch = globalThis.fetch;
-  let connected = false;
-  globalThis.fetch = async (_input, init) => {
-    const call = JSON.parse(String(init?.body)) as { method: string; path: string };
-    if (call.path === "/api/v1/models") return bridgeResponse(200, { items: [{ id: "deepseek-flash", name: "DeepSeek V4.1 Flash", group: "deepseek", free: false, vision: true }] });
-    if (call.path === "/api/v1/settings" && call.method === "GET") return bridgeResponse(200, { baseURL: connected ? "https://api.deepseek.com" : "https://api.commandcode.ai/provider/v1", model: connected ? "deepseek-flash" : "deepseek/deepseek-v4.1-flash", profile: "", apiKeySet: connected, userConfig: {}, canEditUserConfig: true }, { ETag: connected ? '"settings-v2"' : '"settings-v1"' });
-    if (call.path === "/api/v1/providers" && call.method === "GET") return bridgeResponse(200, { items: [{ id: "deepseek", name: "DeepSeek", baseURL: "https://api.deepseek.com", model: "deepseek-flash", modelName: "DeepSeek V4.1 Flash", keyConfigured: connected }] });
-    if (call.path === "/api/v1/providers/setup" && call.method === "PUT") { connected = true; return bridgeResponse(200, { provider: "deepseek", keyConfigured: true }, { ETag: '"settings-v2"' }); }
-    if (call.path === "/api/v1/models/refresh" && call.method === "POST") return bridgeResponse(200, { ids: ["deepseek-other-model"] });
-    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
-  };
-  const view = setup();
+test("saving another provider's key leaves the default model alone", async () => {
+  const server = fakeServer({ keys: ["commandcode"] });
+  const view = await open(server);
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const provider = view.container.querySelector<HTMLSelectElement>('select[aria-label="Provider"]')!;
-    await act(async () => { provider.value = "deepseek"; provider.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
-    await act(async () => setInputValue(view.container.querySelector<HTMLInputElement>('input[aria-label="API key"]')!, "sample-key-value"));
-    const save = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Save provider and key")!;
-    await act(async () => { save.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /model list was reached, but the default model deepseek-flash is not available/i);
-    assert.match(view.container.textContent || "", /Not listed/);
-    assert.doesNotMatch(view.container.textContent || "", /Server default provider access confirmed/);
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    await view.add("DeepSeek");
+    await view.type("DeepSeek API key", "sample-key-value");
+    await view.submit();
+    assert.equal(server.sent("PUT", "/settings").length, 0);
+    assert.match(view.row("commandcode").textContent || "", /In use/);
+    assert.match(view.row("deepseek").textContent || "", /Connected/);
+    await view.click("Use DeepSeek");
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/settings")[0].body || "{}"), { baseURL: DEEPSEEK, model: "deepseek-flash" });
+    assert.match(view.row("deepseek").textContent || "", /In use/);
+    assert.match(view.text(), /Default model is now DeepSeek V4\.1 Flash/);
+    assert.notEqual(document.activeElement, document.body);
+  } finally { view.close(); }
 });
 
-test("provider key remains saved when model-list connection check fails and does not auto-retry setup", async () => {
-  const originalFetch = globalThis.fetch;
-  let setupRequests = 0;
-  globalThis.fetch = async (_input, init) => {
-    const call = JSON.parse(String(init?.body)) as { method: string; path: string };
-    if (call.path === "/api/v1/models") return bridgeResponse(200, { items: [] });
-    if (call.path === "/api/v1/settings" && call.method === "GET") return bridgeResponse(200, { baseURL: "https://api.commandcode.ai/provider/v1", model: "deepseek/deepseek-v4.1-flash", profile: "", apiKeySet: false, userConfig: {}, canEditUserConfig: true }, { ETag: '"settings-v1"' });
-    if (call.path === "/api/v1/providers" && call.method === "GET") return bridgeResponse(200, { items: [{ id: "deepseek", name: "DeepSeek", baseURL: "https://api.deepseek.com", model: "deepseek-flash", modelName: "DeepSeek V4.1 Flash", keyConfigured: false }] });
-    if (call.path === "/api/v1/providers/setup" && call.method === "PUT") { setupRequests += 1; return bridgeResponse(200, { provider: "deepseek", keyConfigured: true }, { ETag: '"settings-v2"' }); }
-    if (call.path === "/api/v1/settings" && call.method === "PUT") return bridgeResponse(200, { baseURL: "https://api.deepseek.com", model: "deepseek-flash", profile: "", apiKeySet: true, userConfig: {}, canEditUserConfig: true }, { ETag: '"settings-v2"' });
-    if (call.path === "/api/v1/models/refresh" && call.method === "POST") return bridgeResponse(502, { title: "model refresh failed", detail: "models endpoint returned 401" });
-    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
-  };
-  const view = setup();
+test("a rejected first key stays saved but never becomes the default", async () => {
+  const server = fakeServer({ override: (call) => (call.path.endsWith("/check") ? { body: { ok: false, ids: [], providerStatus: 401 } } : undefined) });
+  const view = await open(server);
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const provider = view.container.querySelector<HTMLSelectElement>('select[aria-label="Provider"]')!;
-    await act(async () => { provider.value = "deepseek"; provider.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
-    const keyInput = view.container.querySelector<HTMLInputElement>('input[aria-label="API key"]')!;
-    await act(async () => setInputValue(keyInput, "sample-key-value"));
-    const save = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Save provider and key")!;
-    await act(async () => { save.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.equal(setupRequests, 1);
-    assert.match(view.container.textContent || "", /The key was saved, but the connection check failed/);
-    assert.equal(view.container.querySelector('[role="alert"]') !== null, true);
-    assert.equal(keyInput.value, "");
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    await view.add("DeepSeek");
+    await view.type("DeepSeek API key", "sample-key-value");
+    await view.submit();
+    assert.match(view.row("deepseek").textContent || "", /Key rejected/);
+    assert.match(view.text(), /rejected authentication \(HTTP 401\)/);
+    assert.equal(server.sent("PUT", "/settings").length, 0);
+    assert.equal(server.sent("PUT", "/providers/deepseek/key").length, 1);
+  } finally { view.close(); }
 });
 
-test("loads the configured catalog without exposing credentials and reports live availability only after manual refresh", async () => {
-  const originalFetch = globalThis.fetch;
-  const calls: Array<{ method: string; path: string }> = [];
-  globalThis.fetch = async (_input, init) => {
-    const request = JSON.parse(String(init?.body)) as { method: string; path: string };
-    calls.push(request);
-    if (request.method === "GET" && request.path === "/api/v1/models") return bridgeResponse(200, { items: [
-      { id: "model-a", name: "Model A", group: "Example", free: false, vision: true },
-      { id: "model-b", name: "Model B", group: "Example", free: true, vision: false },
-    ] });
-    if (request.method === "GET" && request.path === "/api/v1/settings") return bridgeResponse(200, { baseURL: "https://redacted@provider.example/v1?redacted", model: "model-a", profile: "test", apiKeySet: true, budgetTokens: 1200, budgetSteps: 9, userConfig: { model: "model-a", baseURL: "https://redacted@provider.example/v1?redacted", budgetTokens: "1200", budgetSteps: "9", maxConcurrency: "2" }, canEditUserConfig: true, configSources: { baseURL: "user", model: "project profile", profile: "environment", budgetTokens: "environment", budgetSteps: "default" } });
-    if (request.method === "POST" && request.path === "/api/v1/models/refresh") return bridgeResponse(200, { ids: ["model-a"] });
-    throw new Error(`Unexpected API request: ${request.method} ${request.path}`);
-  };
-  const view = setup();
+test("a first key whose account lacks the usual model asks for a model instead", async () => {
+  const server = fakeServer({ ids: ["deepseek-new"] });
+  const view = await open(server);
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /provider\.example/);
-    assert.match(view.container.textContent || "", /Source: User config/);
-    assert.match(view.container.textContent || "", /Source: Server launch folder profile/);
-    assert.match(view.container.textContent || "", /Source: Environment variable/);
-    assert.match(view.container.textContent || "", /\.createcode\/config/);
-    assert.match(view.container.textContent || "", /profile\.<active profile>\.model/);
-    assert.match(view.container.textContent || "", /Configured on server/);
-    assert.match(view.container.textContent || "", /1,200 tokens/);
-    assert.match(view.container.textContent || "", /Tool and turn limit/);
-    assert.match(view.container.textContent || "", /admitted below the token threshold may exceed it/);
-    assert.match(view.container.textContent || "", /Model A/);
-    assert.match(view.container.textContent || "", /Not checked/);
-    assert.doesNotMatch(view.container.textContent || "", /secret|hidden/);
-    assert.equal(calls.some((call) => call.method === "POST"), false);
-    const refresh = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Refresh availability")!;
-    await act(async () => { refresh.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /Available/);
-    assert.match(view.container.textContent || "", /Not listed/);
-    assert.match(view.container.textContent || "", /does not send a prompt/);
-    assert.equal(calls.filter((call) => call.path === "/api/v1/models/refresh").length, 1);
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    await view.add("DeepSeek");
+    await view.type("DeepSeek API key", "sample-key-value");
+    await view.submit();
+    assert.equal(server.sent("PUT", "/settings").length, 0);
+    assert.match(view.text(), /is not offered to this account/);
+    assert.ok(view.container.querySelector("#default-model-picker"));
+  } finally { view.close(); }
 });
 
-test("lets the user choose and save a provider-listed model missing from the catalog", async () => {
-  const originalFetch = globalThis.fetch;
-  const calls: Array<{ method: string; path: string; headers?: Record<string, string>; body?: string }> = [];
-  let currentModel = "catalog-default";
-  let selected: { id: string; name: string; group: string; free: boolean; vision: boolean } | undefined;
-  globalThis.fetch = async (_input, init) => {
-    const call = JSON.parse(String(init?.body)) as { method: string; path: string; headers?: Record<string, string>; body?: string };
-    calls.push(call);
-    if (call.path === "/api/v1/models" && call.method === "GET") return bridgeResponse(200, { items: [{ id: "catalog-default", name: "Catalog default", group: "Example", free: false, vision: true }] });
-    if (call.path === "/api/v1/settings" && call.method === "GET") return bridgeResponse(200, { baseURL: "https://provider.example/v1", model: currentModel, profile: "", apiKeySet: true, userConfig: {}, canEditUserConfig: true, configSources: { model: "default" } }, { ETag: '"settings-v1"' });
-    if (call.path === "/api/v1/models/refresh" && call.method === "POST") return bridgeResponse(200, { ids: ["catalog-default", "provider-model-not-in-catalog"] });
-    if (call.path === "/api/v1/settings" && call.method === "PUT") {
-      currentModel = JSON.parse(call.body || "{}").model;
-      return bridgeResponse(200, { baseURL: "https://provider.example/v1", model: currentModel, profile: "", apiKeySet: true, userConfig: { model: currentModel }, canEditUserConfig: true, configSources: { model: "user" } }, { ETag: '"settings-v2"' });
-    }
-    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
-  };
-  const view = setup();
+test("removing a key asks first, and the one in use is kept while another provider is connected", async () => {
+  const server = fakeServer({ keys: ["commandcode", "deepseek"] });
+  const view = await open(server);
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview, { onModelSelected: (model) => { selected = model; } })); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const refresh = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Refresh availability")!;
-    await act(async () => { refresh.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /Capabilities unknown/);
-    const choose = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Use as default")!;
-    await act(async () => { choose.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const save = calls.find((call) => call.path === "/api/v1/settings" && call.method === "PUT");
-    assert.ok(save);
-    assert.deepEqual(JSON.parse(save.body || "{}"), { model: "provider-model-not-in-catalog" });
-    assert.equal(save.headers?.["If-Match"], '"settings-v1"');
-    assert.deepEqual(selected, { id: "provider-model-not-in-catalog", name: "provider-model-not-in-catalog", group: "provider.example", free: false, vision: false });
-    assert.match(view.container.textContent || "", /Default model saved/);
-    assert.equal(calls.some((call) => call.path === "/api/v1/prompt"), false);
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    await view.toggle("commandcode");
+    await view.click("Remove key");
+    assert.match(view.text(), /Choose a default model from another provider first/);
+    await view.toggle("deepseek");
+    await view.click("Remove key");
+    assert.match(view.text(), /cannot be restored/);
+    assert.equal(server.calls.some((call) => call.method === "DELETE"), false);
+    await view.click("Remove key", view.container.querySelector(".pv-confirm")!);
+    assert.equal(server.sent("DELETE", "/providers/deepseek/key").length, 1);
+    assert.equal(view.row("deepseek"), null);
+  } finally { view.close(); }
 });
 
-test("requires a settings reload after an uncertain live-model save and does not retry automatically", async () => {
-  const originalFetch = globalThis.fetch;
-  let saveAttempts = 0;
-  globalThis.fetch = async (_input, init) => {
-    const call = JSON.parse(String(init?.body)) as { method: string; path: string };
-    if (call.path === "/api/v1/models" && call.method === "GET") return bridgeResponse(200, { items: [] });
-    if (call.path === "/api/v1/providers" && call.method === "GET") return bridgeResponse(200, { items: [] });
-    if (call.path === "/api/v1/settings" && call.method === "GET") return bridgeResponse(200, { baseURL: "https://provider.example/v1", model: "existing-model", profile: "", apiKeySet: true, userConfig: {}, canEditUserConfig: true }, { ETag: '"settings-v1"' });
-    if (call.path === "/api/v1/models/refresh" && call.method === "POST") return bridgeResponse(200, { ids: ["live-model"] });
-    if (call.path === "/api/v1/settings" && call.method === "PUT") { saveAttempts += 1; return bridgeResponse(502, { detail: "connection lost" }); }
-    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
-  };
-  const view = setup();
+test("nothing is asked of a provider until a check or a list is requested", async () => {
+  const server = fakeServer({ keys: ["commandcode", "deepseek"] });
+  const view = await open(server);
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    await act(async () => { [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Refresh availability")!.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const choose = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Use as default")!;
-    await act(async () => { choose.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.equal(saveAttempts, 1);
-    assert.match(view.container.textContent || "", /Reload settings before trying again/);
-    assert.equal(choose.disabled, true);
-    const reload = [...view.container.querySelectorAll<HTMLButtonElement>(".models-overview-live-models button")].find((button) => button.textContent === "Reload settings")!;
-    await act(async () => { reload.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /Settings reloaded/);
-    assert.equal(saveAttempts, 1);
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    assert.equal(server.calls.some((call) => call.method === "POST"), false);
+    assert.match(view.row("deepseek").textContent || "", /Key saved/);
+    await view.toggle("deepseek");
+    await view.click("Check");
+    assert.equal(server.sent("POST", "/providers/deepseek/check").length, 1);
+    assert.match(view.text(), /Models listed: 2.*No prompt was sent/);
+  } finally { view.close(); }
 });
 
-test("reports provider authentication failures without retrying or starting a model request", async () => {
-  const originalFetch = globalThis.fetch;
-  let refreshCalls = 0;
-  globalThis.fetch = async (_input, init) => {
-    const request = JSON.parse(String(init?.body)) as { method: string; path: string };
-    if (request.path === "/api/v1/models") return bridgeResponse(200, { items: [{ id: "model-a", name: "Model A", group: "Example", free: false, vision: false }] });
-    if (request.path === "/api/v1/settings") return bridgeResponse(200, { baseURL: "https://provider.example", model: "model-a", profile: "", apiKeySet: false, userConfig: {}, canEditUserConfig: true });
-    if (request.path === "/api/v1/models/refresh") { refreshCalls++; return bridgeResponse(502, { detail: "models endpoint returned 401" }); }
-    throw new Error(`Unexpected API request: ${request.method} ${request.path}`);
-  };
-  const view = setup();
+test("the picker lists connected providers only, searches, and saves the chosen model", async () => {
+  const server = fakeServer({ keys: ["commandcode"] });
+  let selected = "";
+  const view = await open(server, { onModelSelected: (model) => { selected = model.id; } });
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const refresh = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Refresh availability")!;
-    await act(async () => { refresh.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /provider rejected authentication \(HTTP 401\)/i);
-    assert.match(view.container.textContent || "", /Not checked/);
-    assert.equal(refreshCalls, 1);
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    await view.click("Change");
+    const names = () => [...view.container.querySelectorAll(".pv-models li")].map((item) => item.textContent);
+    assert.equal(names().length, 2, "the direct DeepSeek model needs a DeepSeek key");
+    assert.equal(view.container.querySelector("[aria-current]")?.textContent?.includes("V4.1 Flash"), true);
+    await view.type("Find a model", "laguna");
+    assert.equal(names().length, 1);
+    assert.match(names()[0] || "", /Free tier/);
+    await act(async () => { view.container.querySelector<HTMLButtonElement>(".pv-models li button")!.click(); await settle(); });
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/settings")[0].body || "{}"), { model: "poolside/laguna-s-2.1-free" });
+    assert.equal(selected, "poolside/laguna-s-2.1-free");
+    assert.equal(view.container.querySelector("#default-model-picker"), null);
+    assert.equal(document.activeElement, view.button("Change"));
+  } finally { view.close(); }
 });
 
-test("keeps catalog loading failure distinct from an empty provider catalog", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (_input, init) => {
-    const request = JSON.parse(String(init?.body)) as { path: string };
-    return request.path === "/api/v1/models"
-      ? bridgeResponse(503, { detail: "isolated catalog failure" })
-      : bridgeResponse(200, { baseURL: "", model: "", profile: "", apiKeySet: false, userConfig: {}, canEditUserConfig: true });
-  };
-  const view = setup();
+test("an uncertain model save is read back, never repeated", async () => {
+  const server = fakeServer({ keys: ["commandcode", "deepseek"], override: (call) => (call.path.endsWith("/settings") && call.method === "PUT" ? { status: 502, body: { detail: "connection lost" } } : undefined) });
+  let selected = "";
+  const view = await open(server, { onModelSelected: (model) => { selected = model.id; } });
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /Could not load all model settings/);
-    assert.doesNotMatch(view.container.textContent || "", /No models are available/);
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    await view.click("Use DeepSeek");
+    assert.equal(server.sent("PUT", "/settings").length, 1);
+    assert.equal(server.sent("GET", "/settings").length, 2);
+    assert.match(view.text(), /The default model was not changed/);
+    assert.equal(selected, "");
+  } finally { view.close(); }
 });
 
-test("saves typed user settings with the current ETag and surfaces runtime overrides", async () => {
-  const originalFetch = globalThis.fetch;
-  const calls: Array<{ method: string; path: string; headers?: Record<string, string>; body?: string }> = [];
-  const current = { baseURL: "https://provider.example/v1", model: "env-model", profile: "", apiKeySet: false, maxConcurrency: 2, budgetTokens: 0, budgetSteps: 0, userConfig: { model: "user-model", baseURL: "https://provider.example/v1", budgetTokens: "0", budgetSteps: "0", maxConcurrency: "2" }, canEditUserConfig: true, configSources: { model: "environment", baseURL: "default", budgetTokens: "default", budgetSteps: "default", maxConcurrency: "user" } };
-  globalThis.fetch = async (_input, init) => {
-    const call = JSON.parse(String(init?.body)) as { method: string; path: string; headers?: Record<string, string>; body?: string };
-    calls.push(call);
-    if (call.path === "/api/v1/models") return bridgeResponse(200, { items: [] });
-    if (call.path === "/api/v1/settings" && call.method === "GET") return bridgeResponse(200, current);
-    if (call.path === "/api/v1/settings" && call.method === "PUT") return bridgeResponse(200, { ...current, userConfig: { ...current.userConfig, model: "new-user-model" } }, { ETag: '"settings-v2"' });
-    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
-  };
-  const view = setup();
+test("values fixed outside the screen say where, and block choices that would do nothing", async () => {
+  const server = fakeServer({ keys: ["commandcode", "deepseek"], settings: { configSources: { model: "environment", baseURL: "project profile" } } });
+  const view = await open(server);
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /Currently overridden by Environment variable/);
-    assert.match(view.container.textContent || "", /server startup context currently overrides model \(Environment variable\)/);
-    assert.match(view.container.textContent || "", /CREATECODE_MODEL/);
-    assert.match(view.container.textContent || "", /restart the CreateCode server/i);
-    const details = view.container.querySelector(".models-overview-editor")! as HTMLDetailsElement;
-    details.open = true;
-    const model = view.container.querySelector<HTMLInputElement>('input[aria-label="Default model"]')!;
-    await act(async () => setInputValue(model, "new-user-model"));
-    const save = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Save settings")!;
-    await act(async () => { save.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const put = calls.find((call) => call.path === "/api/v1/settings" && call.method === "PUT");
-    assert.ok(put);
-    assert.equal(put.headers?.["If-Match"], '"settings-v1"');
-    assert.deepEqual(JSON.parse(put.body || "{}"), { model: "new-user-model" });
-    assert.equal(calls.filter((call) => call.path === "/api/v1/settings" && call.method === "PUT").length, 1);
-    assert.match(view.container.textContent || "", /User settings saved/);
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    assert.match(view.text(), /CREATECODE_MODEL/);
+    assert.match(view.text(), /profile\.<active profile>\.base_url/);
+    assert.equal((view.button("Use DeepSeek") as HTMLButtonElement).disabled, true);
+    await view.click("Change");
+    assert.equal([...view.container.querySelectorAll<HTMLButtonElement>(".pv-models li button")].every((item) => item.disabled), true);
+  } finally { view.close(); }
 });
 
-test("does not retry a stale settings write and requires an explicit reload", async () => {
-  const originalFetch = globalThis.fetch;
-  const calls: Array<{ method: string; path: string }> = [];
-  let puts = 0;
-  globalThis.fetch = async (_input, init) => {
-    const call = JSON.parse(String(init?.body)) as { method: string; path: string };
-    calls.push(call);
-    if (call.path === "/api/v1/models") return bridgeResponse(200, { items: [] });
-    if (call.path === "/api/v1/settings" && call.method === "GET") return bridgeResponse(200, { baseURL: "https://provider.example", model: "model-a", profile: "", apiKeySet: false, userConfig: { model: "model-a" }, canEditUserConfig: true });
-    if (call.path === "/api/v1/settings" && call.method === "PUT") { puts++; return bridgeResponse(412, { detail: "Reload settings before saving again." }); }
-    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
-  };
-  const view = setup();
+test("a custom endpoint is its own row and is checked with the server's settings", async () => {
+  const server = fakeServer({ keys: ["deepseek"], settings: { baseURL: "https://redacted@provider.example/v1?redacted", model: "model-a", apiKeySet: true } });
+  const view = await open(server);
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    (view.container.querySelector(".models-overview-editor") as HTMLDetailsElement).open = true;
-    const model = view.container.querySelector<HTMLInputElement>('input[aria-label="Default model"]')!;
-    await act(async () => setInputValue(model, "new-model"));
-    const save = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Save settings")!;
-    await act(async () => { save.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /config file changed elsewhere/i);
-    assert.equal(puts, 1);
-    assert.equal(save.disabled, true);
-    const reload = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Reload settings")!;
-    await act(async () => { reload.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.equal(puts, 1);
-    assert.match(view.container.textContent || "", /Settings reloaded/);
-    assert.ok(calls.some((call) => call.method === "GET" && call.path === "/api/v1/settings"));
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    assert.match(view.row("custom").textContent || "", /provider\.example.*Key set on the server.*In use/);
+    assert.doesNotMatch(view.row("custom").textContent || "", /redacted/);
+    await view.toggle("custom");
+    await view.click("Check");
+    assert.equal(server.sent("POST", "/models/refresh").length, 1);
+  } finally { view.close(); }
+});
+
+test("without admin access keys cannot be edited", async () => {
+  const server = fakeServer({ settings: { canEditUserConfig: false } });
+  const view = await open(server);
+  try {
+    assert.equal(view.container.querySelector('input[type="password"]'), null);
+    assert.match(view.text(), /Admin access is required to change provider keys/);
+  } finally { view.close(); }
+});
+
+test("the open conversation's model is shown only when it differs", async () => {
+  const same = await open(fakeServer(), { activeConversationModel: { model: "deepseek/deepseek-v4.1-flash", source: "config" } });
+  assert.doesNotMatch(same.text(), /open conversation uses/);
+  same.close();
+  const other = await open(fakeServer(), { activeConversationModel: { model: "model-b", source: "session" } });
+  assert.match(other.text(), /open conversation uses model-b \(chosen for that conversation\)/);
+  other.close();
+});
+
+test("a failed catalog is reported while the rest of the page works", async () => {
+  const server = fakeServer({ override: (call) => (call.path === "/api/v1/models" ? { status: 503, body: { detail: "isolated catalog failure" } } : undefined) });
+  const view = await open(server);
+  try {
+    assert.match(view.text(), /Could not load all model settings/);
+    assert.ok(view.button("DeepSeek"));
+  } finally { view.close(); }
+});
+
+test("saves typed user settings with the current ETag and shows where each value comes from", async () => {
+  const server = fakeServer({ settings: { budgetTokens: 1200, userConfig: { model: "user-model", budgetTokens: "1200" }, configSources: { model: "environment", budgetTokens: "user" } } });
+  const view = await open(server);
+  try {
+    assert.match(view.text(), /Source: Environment variable \(takes precedence; saving here does not change it\)/);
+    assert.match(view.text(), /1,200 tokens/);
+    await view.type("Model ID", "new-user-model");
+    await view.click("Save settings");
+    const put = server.sent("PUT", "/settings");
+    assert.equal(put.length, 1);
+    assert.equal(put[0].headers?.["If-Match"], '"v1"');
+    assert.deepEqual(JSON.parse(put[0].body || "{}"), { model: "new-user-model" });
+    assert.match(view.text(), /User settings saved/);
+  } finally { view.close(); }
+});
+
+test("the limits form follows a default chosen above it", async () => {
+  const server = fakeServer({ keys: ["commandcode", "deepseek"], settings: { userConfig: { model: "old" } }, override: (call) => (call.path.endsWith("/settings") && call.method === "PUT" ? { body: { baseURL: DEEPSEEK, model: "deepseek-flash", profile: "", apiKeySet: true, userConfig: { model: "deepseek-flash" }, canEditUserConfig: true } } : undefined) });
+  const view = await open(server);
+  try {
+    const value = () => view.container.querySelector<HTMLInputElement>('input[aria-label="Model ID"]')!.value;
+    assert.equal(value(), "old");
+    await view.click("Use DeepSeek");
+    assert.equal(value(), "deepseek-flash");
+  } finally { view.close(); }
+});
+
+test("does not retry a stale or lost settings write and requires an explicit reload", async () => {
+  for (const [reply, message] of [
+    [() => ({ status: 412, body: { detail: "Reload settings before saving again." } }), /config file changed elsewhere/i],
+    [() => { throw new TypeError("isolated response loss"); }, /save outcome is unknown/i],
+  ] as Array<[() => Reply, RegExp]>) {
+    const server = fakeServer({ override: (call) => (call.path.endsWith("/settings") && call.method === "PUT" ? reply() : undefined) });
+    const view = await open(server);
+    try {
+      await view.type("Model ID", "new-model");
+      const save = view.button("Save settings") as HTMLButtonElement;
+      await view.click("Save settings");
+      assert.match(view.text(), message);
+      assert.equal(save.disabled, true);
+      await view.click("Reload settings");
+      assert.equal(server.sent("PUT", "/settings").length, 1);
+      assert.match(view.text(), /Settings reloaded/);
+    } finally { view.close(); }
+  }
 });
 
 test("requires explicit confirmation before changing the provider endpoint", async () => {
-  const originalFetch = globalThis.fetch;
-  const calls: Array<{ method: string; path: string; headers?: Record<string, string>; body?: string }> = [];
-  const current = { baseURL: "https://old.example/v1", model: "model-a", profile: "", apiKeySet: false, userConfig: { baseURL: "https://old.example/v1" }, canEditUserConfig: true };
-  globalThis.fetch = async (_input, init) => {
-    const call = JSON.parse(String(init?.body)) as { method: string; path: string; headers?: Record<string, string>; body?: string };
-    calls.push(call);
-    if (call.path === "/api/v1/models") return bridgeResponse(200, { items: [] });
-    if (call.path === "/api/v1/settings" && call.method === "GET") return bridgeResponse(200, current);
-    if (call.path === "/api/v1/settings" && call.method === "PUT") return bridgeResponse(200, { ...current, userConfig: { baseURL: "https://new.example/v1" } }, { ETag: '"settings-v2"' });
-    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
-  };
-  const view = setup();
+  const server = fakeServer();
+  const view = await open(server);
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    (view.container.querySelector(".models-overview-editor") as HTMLDetailsElement).open = true;
-    const endpoint = view.container.querySelector<HTMLInputElement>('input[aria-label="Provider endpoint"]')!;
-    await act(async () => setInputValue(endpoint, "https://new.example/v1"));
-    const save = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Save settings")!;
+    await view.type("Provider endpoint", "https://new.example/v1");
+    const save = view.button("Save settings") as HTMLButtonElement;
     assert.equal(save.disabled, true);
-    assert.equal(calls.some((call) => call.method === "PUT"), false);
-    const confirm = view.container.querySelector<HTMLInputElement>(".models-overview-confirm-endpoint input")!;
-    await act(async () => { confirm.click(); });
+    await act(async () => { view.container.querySelector<HTMLInputElement>(".models-overview-confirm-endpoint input")!.click(); });
     assert.equal(save.disabled, false);
-    await act(async () => { save.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const put = calls.find((call) => call.path === "/api/v1/settings" && call.method === "PUT");
-    assert.ok(put);
-    assert.deepEqual(JSON.parse(put.body || "{}"), { baseURL: "https://new.example/v1" });
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    await view.click("Save settings");
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/settings")[0].body || "{}"), { baseURL: "https://new.example/v1" });
+  } finally { view.close(); }
 });
 
-test("requires state reload after a lost save response and never retries automatically", async () => {
-  const originalFetch = globalThis.fetch;
-  let settingsReads = 0;
-  let puts = 0;
-  globalThis.fetch = async (_input, init) => {
-    const call = JSON.parse(String(init?.body)) as { method: string; path: string };
-    if (call.path === "/api/v1/models") return bridgeResponse(200, { items: [] });
-    if (call.path === "/api/v1/settings" && call.method === "GET") {
-      settingsReads++;
-      return bridgeResponse(200, { baseURL: "https://provider.example", model: "model-a", profile: "", apiKeySet: false, userConfig: { model: "model-a" }, canEditUserConfig: true });
-    }
-    if (call.path === "/api/v1/settings" && call.method === "PUT") { puts++; throw new TypeError("isolated response loss"); }
-    throw new Error(`Unexpected API request: ${call.method} ${call.path}`);
-  };
-  const view = setup();
+test("only connected providers are listed; the rest are found by name", async () => {
+  const server = fakeServer({ keys: ["commandcode"] });
+  const view = await open(server);
   try {
-    await act(async () => { view.root.render(createElement(ModelsOverview)); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    (view.container.querySelector(".models-overview-editor") as HTMLDetailsElement).open = true;
-    const model = view.container.querySelector<HTMLInputElement>('input[aria-label="Default model"]')!;
-    await act(async () => setInputValue(model, "new-model"));
-    const save = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Save settings")!;
-    await act(async () => { save.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.match(view.container.textContent || "", /save outcome is unknown/i);
-    assert.equal(puts, 1);
-    assert.equal(save.disabled, true);
-    await act(async () => { save.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.equal(puts, 1);
-    const reload = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Reload settings")!;
-    await act(async () => { reload.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    assert.equal(settingsReads, 2);
-    assert.equal(puts, 1);
-    assert.match(view.container.textContent || "", /Settings reloaded/);
-  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+    assert.equal(view.container.querySelectorAll(".pv-row").length, 1);
+    assert.match(view.container.querySelector(".pv-default")!.textContent || "", /Provider.*CreateCode.*Model.*V4\.1 Flash/);
+    await view.click("Add provider");
+    assert.equal(document.activeElement?.getAttribute("aria-label"), "Find a provider");
+    await view.type("Find a provider", "gro");
+    assert.deepEqual([...view.container.querySelectorAll("[data-add]")].map((item) => item.getAttribute("data-add")), ["other", "groq"]);
+    await view.click("Not in the list");
+    assert.equal(view.container.querySelector<HTMLInputElement>('input[aria-label="Provider name"]')!.value, "gro", "what was searched for is kept");
+  } finally { view.close(); }
+});
+
+test("cancelling a new provider returns to the list without saving", async () => {
+  const server = fakeServer({ keys: ["commandcode"] });
+  const view = await open(server);
+  try {
+    await view.add("Groq");
+    assert.ok(view.row("groq"));
+    await view.click("Cancel");
+    assert.equal(view.row("groq"), null);
+    assert.ok(view.container.querySelector(".pv-catalog"));
+    assert.equal(server.calls.some((call) => call.method === "PUT"), false);
+  } finally { view.close(); }
+});
+
+test("a provider without a usual model asks for one from its own list", async () => {
+  const server = fakeServer({ ids: ["fast-model"] });
+  const view = await open(server);
+  try {
+    await view.add("Groq");
+    await view.type("Groq API key", "sample-key-value");
+    await view.submit();
+    assert.equal(server.sent("PUT", "/settings").length, 0, "no model is guessed");
+    assert.match(view.text(), /Choose a default model to start/);
+    await act(async () => { view.container.querySelector<HTMLButtonElement>(".pv-models li button")!.click(); await settle(); });
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/settings")[0].body || "{}"), { baseURL: "https://api.groq.com/openai/v1", model: "fast-model" });
+  } finally { view.close(); }
+});
+
+test("a provider that does not answer is not called a rejected key", async () => {
+  const server = fakeServer({ keys: ["commandcode"], override: (call) => (call.path.endsWith("/check") ? { body: { ok: false, ids: [], providerStatus: 0 } } : undefined) });
+  const view = await open(server);
+  try {
+    await view.toggle("commandcode");
+    await view.click("Check");
+    assert.match(view.row("commandcode").textContent || "", /Check failed.*did not answer/);
+  } finally { view.close(); }
+});
+
+test("a server on the user's own machine is added without a key and can start right away", async () => {
+  const server = fakeServer({ ids: ["qwen3-coder:30b"] });
+  let changed = 0;
+  const view = await open(server, { onProvidersChanged: () => { changed += 1; } });
+  try {
+    await view.add("Ollama");
+    assert.equal(view.container.querySelector<HTMLInputElement>('input[aria-label="Provider API URL"]')!.value, "http://localhost:11434/v1");
+    await view.submit();
+    assert.deepEqual(JSON.parse(server.sent("POST", "/providers")[0].body || "{}"), { name: "Ollama", baseURL: "http://localhost:11434/v1", protocol: "openai" });
+    assert.match(view.row("my-server").textContent || "", /Ollama.*localhost:11434.*Connected/);
+    assert.ok(changed > 0, "model lists elsewhere are told");
+    await act(async () => { view.container.querySelector<HTMLButtonElement>(".pv-models li button")!.click(); await settle(); });
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/settings")[0].body || "{}"), { baseURL: "http://localhost:11434/v1", model: "qwen3-coder:30b" });
+  } finally { view.close(); }
+});
+
+test("a refused address keeps the form and what was typed", async () => {
+  const server = fakeServer({ keys: ["commandcode"], override: (call) => (call.method === "POST" && call.path.endsWith("/providers") ? { status: 409, body: { title: "already listed", detail: "This address is already listed as Groq." } } : undefined) });
+  const view = await open(server);
+  try {
+    await view.click("Add provider");
+    await view.click("Not in the list");
+    await view.type("Provider name", "Mine");
+    await view.type("Provider API URL", "https://api.groq.com/openai/v1");
+    await view.type("Provider API key", "sample-key-value");
+    await view.submit();
+    assert.match(view.container.querySelector('.pv-catalog [role="alert"]')?.textContent || "", /already listed as Groq/);
+    assert.equal(view.container.querySelector<HTMLInputElement>('input[aria-label="Provider name"]')!.value, "Mine");
+  } finally { view.close(); }
+});
+
+test("an added provider can be edited and removed, and says that its key goes with the address", async () => {
+  const server = fakeServer({ keys: ["commandcode"] });
+  const view = await open(server);
+  try {
+    await view.click("Add provider");
+    await view.click("Not in the list");
+    await view.type("Provider name", "Mine");
+    await view.type("Provider API URL", "https://llm.example/v1");
+    await view.submit();
+    assert.equal(server.sent("PUT", "/settings").length, 0, "the default stays");
+    const row = view.row("my-server");
+    await view.click("Edit", row);
+    await view.type("Provider API URL", "https://other.example/v1");
+    assert.match(view.text(), /belongs to the old URL and will be removed/);
+    await view.submit();
+    assert.deepEqual(JSON.parse(server.sent("PUT", "/providers/my-server")[0].body || "{}"), { name: "Mine", baseURL: "https://other.example/v1", protocol: "openai" });
+    await view.click("Remove provider");
+    assert.equal(server.sent("DELETE", "/providers/my-server").length, 0);
+    await view.click("Remove provider", view.container.querySelector(".pv-confirm")!);
+    assert.equal(server.sent("DELETE", "/providers/my-server").length, 1);
+    assert.equal(view.row("my-server"), null);
+  } finally { view.close(); }
+});
+
+test("a list anyone can read does not prove the key", async () => {
+  const server = fakeServer({ keys: ["commandcode"], override: (call) => (call.path.endsWith("/check") ? { body: { ok: true, ids: ["a"], keyVerified: false } } : undefined) });
+  const view = await open(server);
+  try {
+    await view.toggle("commandcode");
+    await view.click("Check");
+    assert.match(view.row("commandcode").textContent || "", /Key saved.*only proven by the first message/);
+    assert.doesNotMatch(view.row("commandcode").textContent || "", /Connected/);
+  } finally { view.close(); }
 });

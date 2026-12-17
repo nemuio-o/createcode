@@ -527,6 +527,15 @@ func (s *Store) Finish(ctx context.Context, runID, status string) error {
 }
 
 func (s *Store) CancelPendingAgentRun(ctx context.Context, runID, errMsg string) error {
+	return s.endPendingAgentRun(ctx, runID, StatusCancelled, errMsg)
+}
+
+// FailPendingAgentRun ends a run that could not start, so it does not wait forever.
+func (s *Store) FailPendingAgentRun(ctx context.Context, runID, errMsg string) error {
+	return s.endPendingAgentRun(ctx, runID, StatusFailed, errMsg)
+}
+
+func (s *Store) endPendingAgentRun(ctx context.Context, runID, status, errMsg string) error {
 	now := time.Now().UnixMilli()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -535,7 +544,7 @@ func (s *Store) CancelPendingAgentRun(ctx context.Context, runID, errMsg string)
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE run SET status=?, error=?, time_updated=?, time_ended=?
 		WHERE id=? AND status=? AND COALESCE(kind,'agent')<>'job'`,
-		StatusCancelled, errMsg, now, now, runID, StatusPending)
+		status, errMsg, now, now, runID, StatusPending)
 	if err != nil {
 		return err
 	}
@@ -647,7 +656,22 @@ func (s *Store) Reconcile(ctx context.Context, now int64) (runs, intents int, er
 }
 
 func (s *Store) ListUnknown(ctx context.Context) ([]Unknown, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,session_id,status FROM run WHERE status='interrupted_unknown' AND kind!='job' ORDER BY time_created`)
+	return s.listUnknown(ctx, 0)
+}
+
+func (s *Store) ListUnknownSince(ctx context.Context, sinceMs int64) ([]Unknown, error) {
+	return s.listUnknown(ctx, sinceMs)
+}
+
+func (s *Store) listUnknown(ctx context.Context, sinceMs int64) ([]Unknown, error) {
+	query := `SELECT id,session_id,status FROM run WHERE status='interrupted_unknown' AND kind!='job'`
+	var args []any
+	if sinceMs > 0 {
+		query += ` AND time_updated>=?`
+		args = append(args, sinceMs)
+	}
+	query += ` ORDER BY time_created`
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

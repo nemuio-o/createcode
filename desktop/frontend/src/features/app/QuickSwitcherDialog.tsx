@@ -122,8 +122,8 @@ export default function QuickSwitcher({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={options.length ? optionId(active) : undefined}
-          aria-label={t("Search sessions and projects", "セッションとプロジェクトを検索")}
-          placeholder={t("Search sessions and projects", "セッションとプロジェクトを検索")}
+          aria-label={t("Search threads and projects", "スレッドとプロジェクトを検索")}
+          placeholder={t("Search threads and projects", "スレッドとプロジェクトを検索")}
           spellCheck={false}
           value={query}
           onChange={(event) => {
@@ -137,7 +137,7 @@ export default function QuickSwitcher({
         className="app-switcher-list"
         role="listbox"
         id={listId}
-        aria-label={t("Sessions and projects", "セッションとプロジェクト")}
+        aria-label={t("Threads and projects", "スレッドとプロジェクト")}
         ref={list}
       >
         {options.length ? (
@@ -165,7 +165,7 @@ export default function QuickSwitcher({
                 )}
               </span>
               <span className="app-switcher-title">
-                {item.title || t("Untitled session", "無題のセッション")}
+                {item.title || t("Untitled thread", "無題のスレッド")}
                 {item.kind === "session" && item.id === currentId && (
                   <span className="app-switcher-current">{t("Open", "表示中")}</span>
                 )}
@@ -174,7 +174,7 @@ export default function QuickSwitcher({
                 <bdi dir="ltr">{item.label}</bdi>
               </span>
               <span className="app-switcher-kind">
-                {item.kind === "session" ? t("Session", "セッション") : item.kind === "add" ? t("Action", "操作") : t("Project", "プロジェクト")}
+                {item.kind === "session" ? t("Thread", "スレッド") : item.kind === "add" ? t("Action", "操作") : t("Project", "プロジェクト")}
               </span>
             </div>;
           })

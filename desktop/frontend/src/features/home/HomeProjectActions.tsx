@@ -40,7 +40,7 @@ export default function HomeProjectActions({ project, disabled = false, canRemov
       {canRemove && !confirming && <button type="button" className="home-project-control-button home-project-remove-trigger" disabled={disabled || busy} aria-label={t("Remove from project list", "プロジェクト一覧から削除")} title={t("Remove from project list", "プロジェクト一覧から削除")} onClick={() => { setError(""); setConfirming(true); }}><Trash2 size={14} /></button>}
     </div>
     {confirming && <div className="home-project-remove-confirm" role="group" aria-label={t("Confirm project removal", "プロジェクト削除の確認")}>
-      <p>{t(`${project.name || project.path} will be removed from the project list. Its files and sessions will be kept.`, `${project.name || project.path}をプロジェクト一覧から削除します。ファイルとセッションは保持されます。`)}</p>
+      <p>{t(`${project.name || project.path} will be removed from the project list. Its files and threads will be kept.`, `${project.name || project.path}をプロジェクト一覧から削除します。ファイルとスレッドは保持されます。`)}</p>
       <div className="home-project-remove-confirm-actions">
         <button type="button" className="danger home-project-remove-confirm-action" disabled={disabled || busy} onClick={() => void perform(() => onRemove(project.path), () => setConfirming(false))}>{t("Remove from list", "一覧から削除")}</button>
         <button type="button" className="home-project-remove-cancel" disabled={busy} onClick={() => { setConfirming(false); setError(""); }}>{t("Cancel", "キャンセル")}</button>

@@ -27,7 +27,7 @@ function bridgeResponse(status: number, body: unknown = {}) {
 
 const session = (id: string, title: string): Session => ({ id, title, cwd: `C:/work/${id}`, model: "m", mode: "build", pinned: false, archived: false, updated_at: 1 });
 
-test("separates active, archived, and trash sessions and protects running sessions", async () => {
+test("separates active, archived, and trash threads and protects running threads", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (_input, init) => {
     const req = JSON.parse(String(init?.body)) as { path: string };
@@ -88,7 +88,7 @@ test("does not present failed archive or trash loads as empty lists", async () =
   try {
     await act(async () => view.root.render(createElement(SessionManagement, { activeSessions: [], runningSessionIds: new Set<string>(), onSessionsChanged() {} })));
     assert.match(view.container.textContent || "", /Could not load archive and trash lists/);
-    assert.doesNotMatch(view.container.textContent || "", /No archived sessions|Trash is empty/);
+    assert.doesNotMatch(view.container.textContent || "", /No archived threads|Trash is empty/);
   } finally { globalThis.fetch = originalFetch; view.cleanup(); }
 });
 

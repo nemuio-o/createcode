@@ -1,86 +1,61 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Approval, Project, Run } from "../../../api";
-import { projectKey } from "./gitSummary";
-import { widgetView, type NextHomeActions, type NextHomeData } from "./widgets";
-import { DotStrip, HBars, ShareBar, TimeBands } from "./charts";
+import { AreaChart, Dials, DiffSquares, DotStrip, Heatmap, Ring, TimeBands } from "./charts";
 
-const t = (english: string) => english;
 const now = Date.UTC(2026, 11, 8, 12);
-const actions: NextHomeActions = { openSession: () => {}, newSection: () => {}, refresh: () => {} };
-const base: NextHomeData = { approvals: [], runs: [], sessions: [], projects: [], notices: [], loading: false, runState: "ready", connected: true, now };
-const html = (view: ReturnType<typeof widgetView>) => renderToStaticMarkup(<>{view.children}</>);
-const run = (id: string, status: string, minutesAgo = 5, cwd = ""): Run => ({ ID: id, SessionID: "s1", Status: status, Prompt: `task ${id}`, CWD: cwd, Error: "", UpdatedAt: now - minutesAgo * 60000, EndedAt: now - minutesAgo * 60000 });
 
-test("share bar writes every count, including zero, and skips empty parts in the band", () => {
-  const markup = renderToStaticMarkup(<ShareBar label="Results" parts={[{ key: "d", label: "Done", value: 3, tone: "done" }, { key: "f", label: "Failed", value: 0, tone: "failed" }]} />);
-  assert.match(markup, /Done 3/);
-  assert.match(markup, /Failed 0/);
+test("ring writes every count, including zero, and draws no arc for a zero part", () => {
+  const markup = renderToStaticMarkup(<Ring label="Results" center="75%" parts={[{ key: "d", label: "Done", value: 3, tone: "done" }, { key: "s", label: "Stopped", value: 1, tone: "stopped" }, { key: "f", label: "Failed", value: 0, tone: "failed" }]} />);
+  assert.match(markup, /aria-label="Results"/);
+  assert.match(markup, /Done<\/span> <b>3<\/b>/);
+  assert.match(markup, /Failed<\/span> <b>0<\/b>/);
   assert.equal((markup.match(/data-tone="failed"/g) || []).length, 1, "the zero part is only in the legend");
+  assert.match(markup, /stroke-dasharray="73 27"/, "three quarters, less the gap between parts");
 });
 
-test("an unknown bar value is drawn as unknown, not as zero", () => {
-  const markup = renderToStaticMarkup(<HBars label="Lines" rows={[{ key: "a", label: "a.bin", display: "—", segments: [] }]} />);
-  assert.match(markup, /nh-hbar-unknown/);
-  assert.doesNotMatch(markup, /nh-hbar-fill/);
+test("a ring's further names share the last part's arc and are still written", () => {
+  const markup = renderToStaticMarkup(<Ring label="Models" parts={[{ key: "a", label: "A", value: 6, tone: "series-1" }, { key: "other", label: "Other", value: 4, tone: "series-rest" }]} rest={[{ key: "b", label: "B", value: 3, tone: "series-rest" }, { key: "c", label: "C", value: 1, tone: "series-rest" }]} />);
+  assert.equal((markup.match(/nh-ring-arc/g) || []).length, 2);
+  assert.match(markup, />B<\/span> <b>3<\/b>/);
+  assert.doesNotMatch(markup, />Other<\/span>/);
+});
+
+test("a dial with no known limit is drawn as unknown, not as empty; past the limit it stays full", () => {
+  const dial = { label: "A", value: "1:00", tone: "needs" as const, spoken: "waited 1:00" };
+  const markup = renderToStaticMarkup(<Dials label="Waits" dials={[{ ...dial, key: "a" }, { ...dial, key: "b", fraction: 1.8 }]} />);
+  assert.match(markup, /data-unknown="true"/);
+  assert.equal((markup.match(/nh-ring-arc/g) || []).length, 1);
+  assert.match(markup, /stroke-dasharray="100 100"/);
+});
+
+test("the area chart leaves a gap where nothing was recorded, and draws a real zero", () => {
+  const markup = renderToStaticMarkup(<AreaChart label="Tokens" missingLabel="Not recorded" topLabel={String} points={[{ label: "12/01" }, { label: "12/02" }, { label: "12/03 0 tokens", value: 0 }, { label: "12/04 10 tokens", value: 10 }]} />);
+  assert.equal((markup.match(/class="nh-area-gap"/g) || []).length, 1, "neighbouring days share one gap");
+  assert.match(markup, /points="62.50,100.00 87.50,0.00"/, "the line starts at the first recorded day");
+  assert.match(markup, /12\/01: Not recorded/);
+});
+
+test("heatmap cells that were not loaded are not counted as zero", () => {
+  const markup = renderToStaticMarkup(<Heatmap label="Runs" less="0" more={(max) => `${max} an hour`} ticks={[]} rows={[{ key: "d", label: "Today", total: "4", cells: [{ label: "0:00" }, { label: "1:00", value: 0 }, { label: "2:00", value: 4 }] }]} />);
+  assert.match(markup, /data-level="none" title="0:00"/);
+  assert.match(markup, /data-level="0" title="1:00"/);
+  assert.match(markup, /data-level="4" title="2:00"/);
+  assert.match(markup, /Today: 4/);
+});
+
+test("diff squares keep one square for a side that has any lines", () => {
+  const tones = (added?: number, deleted?: number) => (renderToStaticMarkup(<DiffSquares added={added} deleted={deleted} />).match(/data-tone="(\w+)"/g) || []).map((tone) => tone.slice(11, -1)[0]).join("");
+  assert.equal(tones(500, 1), "aaaad");
+  assert.equal(tones(1, 500), "adddd");
+  assert.equal(tones(10, 0), "aaaaa");
+  assert.equal(tones(undefined, undefined), "");
 });
 
 test("dots carry a spoken label per run", () => {
   const markup = renderToStaticMarkup(<DotStrip label="CI" dots={[{ key: "1", tone: "failed", label: "CI main: Failed" }]} />);
   assert.match(markup, /aria-label="CI"/);
   assert.match(markup, /CI main: Failed/);
-});
-
-test("waiting in the wait-time view draws one bar per decision with its age", () => {
-  const approval = (id: string, minutesAgo: number): Approval => ({ id, run_id: "r", session: "s1", tool: `bash ${id}`, args: "", status: "pending", requested_at: now - minutesAgo * 60000 });
-  const view = widgetView("approvals", "medium", { ...base, approvals: [approval("a", 3), approval("b", 150)] }, actions, t, "ages");
-  assert.equal(view.answer, "2");
-  const markup = html(view);
-  assert.equal((markup.match(/class="nh-hbar"/g) || []).length, 2);
-  assert.match(markup, /2 h 30 min/);
-  assert.ok(markup.indexOf("bash b") < markup.indexOf("bash a"), "oldest first");
-  assert.match(html(widgetView("approvals", "small", { ...base, approvals: [approval("a", 3)] }, actions, t, "ages")), /Oldest/);
-});
-
-test("results in the share view: band when small, per project when medium, 7 days when large", () => {
-  const projects: Project[] = [{ path: "C:\\work\\app", name: "app", sessions: 0 }];
-  const runs = [run("a", "completed", 5, "c:/work/app"), run("b", "failed", 10, "C:\\work\\app"), run("c", "cancelled", 20)];
-  const data = { ...base, projects, runs };
-  assert.match(html(widgetView("results", "small", data, actions, t, "share")), /Failed 1/);
-  const medium = html(widgetView("results", "medium", data, actions, t, "share"));
-  assert.match(medium, /app/);
-  assert.match(medium, /1 failed/);
-  assert.match(html(widgetView("results", "large", data, actions, t, "share")), /Results per day/);
-  assert.equal(widgetView("results", "medium", { ...data, runs: Array.from({ length: 100 }, (_, i) => run(String(i), "completed")) }, actions, t, "share").partial, "Only the latest 100 runs are counted.");
-});
-
-test("changes in the lines view counts lines and does not draw files Git cannot count", () => {
-  const projects: Project[] = [{ path: "C:\\work\\app", name: "app", sessions: 0 }];
-  const files = [{ Path: "a.ts", Index: 32, Worktree: 77 }, { Path: "img.png", Index: 63, Worktree: 63 }];
-  const ready = (lines?: { stats: { Path: string; Added: number | null; Deleted: number | null }[]; truncated: boolean }) => ({ ...base, projects, changesProject: "C:\\work\\app", git: { [projectKey("C:\\work\\app")]: { state: "ready" as const, branch: "main", files, lines } } });
-  const view = widgetView("changes", "medium", ready({ stats: [{ Path: "a.ts", Added: 12, Deleted: 3 }, { Path: "img.png", Added: null, Deleted: null }], truncated: false }), actions, t, "lines");
-  const markup = html(view);
-  assert.match(markup, /\+12 −3/);
-  assert.match(markup, /Added 12/);
-  assert.match(markup, /nh-hbar-unknown/);
-  assert.match(view.partial || "", /1 files cannot be counted/);
-  const missing = widgetView("changes", "medium", ready(undefined), actions, t, "lines");
-  assert.match(missing.partial || "", /Line counts could not be read/);
-});
-
-test("github in the CI history view groups runs by workflow, oldest first", () => {
-  const ci = (id: number, name: string, conclusion: string, hour: number) => ({ databaseId: id, workflowName: name, status: "completed", conclusion, headBranch: "main", headSha: "", displayTitle: "", createdAt: `2026-12-08T${String(hour).padStart(2, "0")}:00:00Z`, url: "" });
-  const github = { state: "ready" as const, repo: "o/r", prs: [], runs: [ci(1, "CI", "success", 9), ci(2, "CI", "failure", 10), ci(3, "Deploy", "success", 8)], runsFailed: false, truncated: false };
-  const markup = html(widgetView("github", "medium", { ...base, github }, actions, t, "signals"));
-  assert.equal((markup.match(/class="nh-signal-name"/g) || []).length, 2);
-  assert.ok(markup.indexOf('data-tone="done"') < markup.indexOf('data-tone="failed"'), "older success before the newer failure");
-  assert.equal(widgetView("github", "medium", { ...base, github: { ...github, runs: [] } }, actions, t, "signals").state, "empty");
-});
-
-test("activity in the today view has 24 hourly bars", () => {
-  const view = widgetView("activity", "medium", { ...base, runs: [run("a", "completed", 5)] }, actions, t, "today");
-  assert.equal((html(view).match(/<li>/g) || []).length, 24);
 });
 
 test("time bands place each run on the axis with a title, a spoken row and a now line", () => {
@@ -115,10 +90,4 @@ test("bands outside the axis are clamped to it", () => {
   const markup = renderToStaticMarkup(<TimeBands label="Runs" from={now - hour} to={now} now={now} nowLabel="now" ticks={[]}
     rows={[{ key: "x", label: "x", spoken: "x", bands: [{ key: "a", start: now - 5 * hour, end: now - 0.5 * hour, tone: "failed", label: "a" }] }]} />);
   assert.match(markup, /left:0%;width:50%/);
-});
-
-test("a share legend entry keeps its count apart from the name that may shorten", () => {
-  const markup = renderToStaticMarkup(<ShareBar label="Results" parts={[{ key: "d", label: "Done", value: 3, tone: "done" }]} />);
-  assert.match(markup, /<span class="nh-share-name">Done<\/span> 3/);
-  assert.match(markup, /title="Done 3"/);
 });

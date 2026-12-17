@@ -668,11 +668,33 @@ func schemas() map[string]any {
 			"nextCursor": map[string]any{"type": []string{"string", "null"}},
 		}, "items")
 	}
+	sourcePluginView := object(map[string]any{
+		"name": str(), "description": str(), "category": str(), "author": str(), "version": str(),
+		"homepage": str(), "installable": boolean(), "reason": str(), "installed": boolean(),
+		"kind": map[string]any{"type": "string", "enum": []string{"", "skill"}, "description": "skill: one skill folder, installed as a plugin that holds only it."},
+	}, "name", "description", "category", "author", "version", "installable", "reason", "installed", "kind")
+	pluginSourceView := object(map[string]any{
+		"id": str(), "repo": str(), "name": str(), "owner": str(), "updatedAt": dateTime(),
+		"plugins": array(ref("PluginSourcePlugin")),
+	}, "id", "repo", "name", "owner", "updatedAt", "plugins")
+	claudePluginView := object(map[string]any{
+		"name": str(), "description": str(), "version": str(), "dir": str(),
+		"enabled": boolean(), "trusted": boolean(), "digest": str(),
+		"commands": integer(), "skills": integer(), "agents": integer(),
+		"warnings": array(str()), "shared": boolean(), "hasHooks": boolean(), "hasMCPServers": boolean(),
+		"source": str(), "commandNames": array(str()), "skillNames": array(str()),
+		"agentNames": array(str()), "hookCommands": array(str()), "mcpServers": array(str()),
+	}, "name", "description", "version", "dir", "enabled", "trusted", "digest",
+		"commands", "skills", "agents", "warnings", "shared", "hasHooks", "hasMCPServers",
+		"source", "commandNames", "skillNames", "agentNames", "hookCommands", "mcpServers")
 
 	return map[string]any{
-		"Problem":     problem,
-		"Session":     session,
-		"SessionPage": page(ref("Session")),
+		"PluginSourcePlugin": sourcePluginView,
+		"PluginSource":       pluginSourceView,
+		"ClaudePluginView":   claudePluginView,
+		"Problem":            problem,
+		"Session":            session,
+		"SessionPage":        page(ref("Session")),
 		"SessionCreateRequest": object(map[string]any{
 			"title":         str(),
 			"cwd":           str(),
@@ -1057,6 +1079,23 @@ func operations() map[string]opDetail {
 	cursor := query("cursor", str(), false, "Opaque pagination cursor from nextCursor")
 	sessionIDQ := query("sessionID", str(), false, "Session that owns the workspace association")
 	cwd := query("cwd", str(), false, "Workspace root (default: server cwd)")
+	searchSetupResponse := func() map[string]any {
+		return object(map[string]any{
+			"provider": str(), "problem": str(), "selected": str(), "fixedBy": str(),
+			"services": array(object(map[string]any{
+				"id": str(), "name": str(), "keyURL": str(), "keySource": strEnum("environment", "saved", ""),
+				"custom": object(map[string]any{
+					"url": str(), "format": strEnum("searxng", "brave", "tavily", "exa", "serper", "json"),
+					"method": strEnum("GET", "POST", ""), "queryParam": str(), "keyIn": strEnum("header", "query", ""),
+					"keyName": str(), "resultsPath": str(), "titleField": str(), "urlField": str(), "snippetField": str(),
+				}, "url", "format"),
+			}, "id", "name", "keyURL", "keySource")),
+			"searxng": object(map[string]any{
+				"runtime": str(), "runtimeReady": boolean(), "method": str(), "canSetUp": boolean(), "managed": boolean(), "running": boolean(),
+				"state": str(), "step": str(), "error": str(),
+			}, "runtime", "runtimeReady", "managed", "running", "state"),
+		}, "provider", "problem", "searxng")
+	}
 
 	return map[string]opDetail{
 		"GET /health":         {summary: "Liveness probe", successSchema: "HealthResponse"},
@@ -1210,6 +1249,116 @@ func operations() map[string]opDetail {
 			description: "items contains workspace slash commands; catalog is the stable " +
 				"command-palette action index used by key bindings.",
 			params: []parameter{cwd}, successSchema: "CommandsResponse",
+		},
+		"GET /api/v1/plugins/github": {
+			summary:     "Search GitHub for plugin, skill or MCP server repositories (admin only)",
+			description: "Searches public repositories: plugins and skills by the topics their owners gave them, connections by the words and mcp. Only the words are sent to GitHub. Answers are kept for ten minutes.",
+			params:      []parameter{query("q", str(), true, "Words to look for (maximum 120 bytes)"), query("kind", map[string]any{"type": "string", "enum": []string{"connections", "plugins", "skills"}}, true, "What to look for")},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{
+					"items": array(object(map[string]any{"repo": str(), "description": str(), "stars": integer(), "updatedAt": str()}, "repo", "description", "stars", "updatedAt")),
+				}, "items"),
+			},
+			extras: []string{"400", "403", "429", "502"},
+		},
+		"GET /api/v1/plugins/github/{owner}/{repo}": {
+			summary:     "List the plugins and skills of a GitHub repository (admin only)",
+			description: "Reads the repository's marketplace file and folders without saving anything.",
+			params: []parameter{
+				{Name: "owner", In: "path", Required: true, Description: "Repository owner", Schema: str()},
+				{Name: "repo", In: "path", Required: true, Description: "Repository name", Schema: str()},
+			},
+			successSchema: "PluginSource",
+			extras:        []string{"400", "403", "404", "422", "429", "502"},
+		},
+		"GET /api/v1/mcp-registry": {
+			summary:     "Search the official MCP registry (admin only)",
+			description: "Sends one word of the search to registry.modelcontextprotocol.io, and the names of the repositories found to GitHub for their stars. Each item has the URL or the command to connect with; neither means it cannot be added here.",
+			params:      []parameter{query("q", str(), true, "Words to look for (maximum 120 bytes)")},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{
+					"items": array(object(map[string]any{
+						"id": str(), "name": str(), "description": str(), "publisher": str(), "version": str(), "homepage": str(), "stars": integer(),
+						"url": str(), "command": str(), "args": array(str()),
+						"values": array(object(map[string]any{"name": str(), "description": str(), "required": boolean(), "secret": boolean(), "default": str()}, "name", "description", "required", "secret")),
+					}, "id", "name", "description", "publisher", "version", "values")),
+				}, "items"),
+			},
+			extras: []string{"400", "403", "429", "502"},
+		},
+		"GET /api/v1/mcp-github/{owner}/{repo}": {
+			summary:     "Read how to connect to the MCP server of a GitHub repository (admin only)",
+			description: "Reads server.json and the settings shown in the README; nothing is run or saved. Empty when neither can be read. source names the file, and replace lists arguments that stand for the reader's own value. Values of secrets are never taken from the README.",
+			params: []parameter{
+				{Name: "owner", In: "path", Required: true, Description: "Repository owner", Schema: str()},
+				{Name: "repo", In: "path", Required: true, Description: "Repository name", Schema: str()},
+			},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{
+					"items": array(object(map[string]any{
+						"id": str(), "name": str(), "description": str(), "publisher": str(), "version": str(), "homepage": str(),
+						"source": str(), "replace": array(str()), "url": str(), "command": str(), "args": array(str()),
+						"values": array(object(map[string]any{"name": str(), "description": str(), "required": boolean(), "secret": boolean(), "default": str()}, "name", "description", "required", "secret")),
+					}, "id", "name", "description", "publisher", "version", "values")),
+				}, "items"),
+			},
+			extras: []string{"400", "403", "429", "502"},
+		},
+		"GET /api/v1/plugins/sources": {
+			summary:     "List saved GitHub plugin marketplace sources",
+			description: "Reads saved marketplace metadata without making any network request.",
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{
+					"sources": array(ref("PluginSource")),
+				}, "sources"),
+			},
+		},
+		"POST /api/v1/plugins/sources": {
+			summary:     "Add a GitHub plugin marketplace source (admin only)",
+			description: "Reads .claude-plugin/marketplace.json and the plugin and skill folders of the GitHub repository, and saves the list under the plugin home.",
+			body: &requestBody{Required: true, Content: map[string]mediaType{
+				"application/json": {Schema: object(map[string]any{"repo": str()}, "repo")},
+			}},
+			successCode: "201", successSchema: "PluginSource",
+			extras: []string{"400", "403", "404", "409", "422", "429", "502"},
+		},
+		"DELETE /api/v1/plugins/sources/{source}": {
+			summary:     "Remove a saved plugin marketplace source (admin only)",
+			description: "Installed plugins from the source are kept.",
+			params:      []parameter{{Name: "source", In: "path", Required: true, Description: "Source id (owner~repo)", Schema: str()}},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{"id": str(), "removed": boolean()}, "id", "removed"),
+			},
+			extras: []string{"403", "404"},
+		},
+		"POST /api/v1/plugins/sources/{source}/refresh": {
+			summary:       "Refresh a saved plugin marketplace source (admin only)",
+			description:   "Fetches the latest marketplace.json and replaces the saved plugin list.",
+			params:        []parameter{{Name: "source", In: "path", Required: true, Description: "Source id (owner~repo)", Schema: str()}},
+			successSchema: "PluginSource",
+			extras:        []string{"403", "404", "422", "429", "502"},
+		},
+		"POST /api/v1/plugins/sources/{source}/plugins/{plugin}/install": {
+			summary:     "Install or update a plugin from a marketplace source (admin only)",
+			description: "Downloads the plugin folder from the repository archive, installs it untrusted, and returns its view for review before trust.",
+			params: []parameter{
+				{Name: "source", In: "path", Required: true, Description: "Source id (owner~repo)", Schema: str()},
+				{Name: "plugin", In: "path", Required: true, Description: "Plugin name", Schema: str()},
+			},
+			successSchema: "ClaudePluginView",
+			extras:        []string{"403", "404", "409", "422", "502"},
+		},
+		"DELETE /api/v1/plugins/sources/{source}/plugins/{plugin}/install": {
+			summary:     "Uninstall a plugin installed from a marketplace source (admin only)",
+			description: "Removes the installed plugin folder, installed record, and trust entries. Works even when the source was removed.",
+			params: []parameter{
+				{Name: "source", In: "path", Required: true, Description: "Source id (owner~repo)", Schema: str()},
+				{Name: "plugin", In: "path", Required: true, Description: "Plugin name", Schema: str()},
+			},
+			successContent: map[string]map[string]any{
+				"application/json": object(map[string]any{"name": str(), "uninstalled": boolean()}, "name", "uninstalled"),
+			},
+			extras: []string{"403", "404"},
 		},
 		"GET /api/v1/plugins/marketplace": {
 			summary:     "Search configured plugin marketplace catalogs",
@@ -1731,15 +1880,81 @@ func operations() map[string]opDetail {
 			successSchema: "FileHistoryRestoreResponse", extras: []string{"400", "404", "409", "422"},
 		},
 		"POST /api/v1/search/check": {
-			summary:     "Check a SearXNG instance",
-			description: "Requests <url>/search?q=createcode&format=json with an 8s timeout through the shared network guard. An empty url checks SEARXNG_URL, then the searxngURL setting. Returns HTTP 200 with ok=false and a message when the instance is misconfigured or unreachable. Requires admin scope.",
+			summary:     "Check a web search service",
+			description: "With url, requests <url>/search?q=createcode&format=json for SearXNG with an 8s timeout through the shared network guard. An empty url checks SEARXNG_URL, then the searxngURL setting. With service, runs one search for createcode (limit 3) against that service's key. Returns HTTP 200 with ok=false and a message when the service is misconfigured or unreachable. url and service together are 400. Requires admin scope.",
 			body: &requestBody{Content: map[string]mediaType{
-				"application/json": {Schema: object(map[string]any{"url": str()})},
+				"application/json": {Schema: object(map[string]any{"url": str(), "service": str()})},
 			}},
 			successContent: map[string]map[string]any{"application/json": object(map[string]any{
 				"ok": boolean(), "status": integer(), "results": integer(), "message": str(), "url": str(),
 			}, "ok", "status", "results", "message", "url")},
 			extras: []string{"400", "403"},
+		},
+		"GET /api/v1/search/setup": {
+			summary:        "Web search status",
+			description:    "Names the service the websearch tool uses now (empty when none), the saved selected service, whether the environment or tools configuration fixes the provider, the available keyed services, and the state of the SearXNG CreateCode manages. searxng.method says how it runs or would run: container (Docker or Podman) or native (a child process of this server); canSetUp is false when neither is possible here. Changes nothing.",
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+		},
+		"POST /api/v1/search/setup": {
+			summary:        "Set up web search",
+			description:    "Downloads SearXNG and starts it on a loopback port, in Docker or Podman when one is running and otherwise as a child process of this server with its own Python, runs one test search, and saves its address. Returns before the download finishes; poll GET until searxng.state is no longer working. Requires admin scope.",
+			successCode:    "202",
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"403", "409"},
+		},
+		"DELETE /api/v1/search/setup": {
+			summary:        "Remove the managed web search",
+			description:    "Removes the SearXNG CreateCode set up (its container, or its folder and process) and clears the saved address if it points there. Requires admin scope.",
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"403", "409"},
+		},
+		"PUT /api/v1/search/services/{service}": {
+			summary:     "Select a web search service",
+			description: "Saves an optional API key for the service, then saves it as the chosen web search service. SearXNG takes no key and needs a saved or environment address. A keyed service needs a saved or environment key. A custom service may be chosen without a key; a key is accepted only for an https or local address. Requires admin scope.",
+			params:      []parameter{{Name: "service", In: "path", Required: true, Description: "searxng, brave, tavily, exa, serper, or a custom service id", Schema: str()}},
+			body: &requestBody{Content: map[string]mediaType{
+				"application/json": {Schema: object(map[string]any{"apiKey": str()})},
+			}},
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"400", "403", "404", "409"},
+		},
+		"DELETE /api/v1/search/services/{service}": {
+			summary:        "Remove a search service key",
+			description:    "Removes the saved API key for a keyed service and clears the saved choice when it was selected and no environment key remains. Requires admin scope.",
+			params:         []parameter{{Name: "service", In: "path", Required: true, Description: "brave, tavily, exa, or serper", Schema: str()}},
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"403", "404"},
+		},
+		"POST /api/v1/search/custom": {
+			summary:     "Add a web search service",
+			description: "Defines a service by URL: compatible with brave, tavily, exa, or serper, a SearXNG instance, or any JSON search API. Creates an id from the name, saves the optional key, and selects the service in one settings update. A duplicate address and format is 409. A key over plain http to a remote host is 400 and nothing is saved. Requires admin scope.",
+			body: &requestBody{Required: true, Content: map[string]mediaType{"application/json": {Schema: object(map[string]any{
+				"name": str(), "url": str(), "format": strEnum("searxng", "brave", "tavily", "exa", "serper", "json"),
+				"method": strEnum("GET", "POST"), "queryParam": str(), "keyIn": strEnum("header", "query"), "keyName": str(),
+				"resultsPath": str(), "titleField": str(), "urlField": str(), "snippetField": str(), "apiKey": str(),
+			}, "name", "url", "format")}}},
+			successCode:    "201",
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"400", "403", "409"},
+		},
+		"PUT /api/v1/search/custom/{service}": {
+			summary:     "Change a web search service",
+			description: "Replaces the fields of a custom service. A change of scheme, host, or port removes its saved key before the new URL is stored. A duplicate address and format is 409. Requires admin scope.",
+			params:      []parameter{{Name: "service", In: "path", Required: true, Description: "Custom search service id", Schema: str()}},
+			body: &requestBody{Required: true, Content: map[string]mediaType{"application/json": {Schema: object(map[string]any{
+				"name": str(), "url": str(), "format": strEnum("searxng", "brave", "tavily", "exa", "serper", "json"),
+				"method": strEnum("GET", "POST"), "queryParam": str(), "keyIn": strEnum("header", "query"), "keyName": str(),
+				"resultsPath": str(), "titleField": str(), "urlField": str(), "snippetField": str(),
+			}, "name", "url", "format")}}},
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"400", "403", "404", "409"},
+		},
+		"DELETE /api/v1/search/custom/{service}": {
+			summary:        "Remove a web search service",
+			description:    "Removes the custom service and its saved key, and clears the saved choice when it was selected. Requires admin scope.",
+			params:         []parameter{{Name: "service", In: "path", Required: true, Description: "Custom search service id", Schema: str()}},
+			successContent: map[string]map[string]any{"application/json": searchSetupResponse()},
+			extras:         []string{"403", "404"},
 		},
 
 		"GET /api/v1/search": {
@@ -1978,6 +2193,37 @@ func operations() map[string]opDetail {
 				}},
 			},
 			extras: []string{"400", "403", "413", "415", "422", "500"},
+		},
+		"POST /api/v1/mcp": {
+			summary:     "Add a user-level MCP server (admin only)",
+			description: "Creates a createcode-user definition in ~/.createcode/mcp.json. Header and env values are stored as secrets and never written to mcp.json. The name must be unique across all resolved sources. Requires admin scope.",
+			body: &requestBody{Required: true, Content: map[string]mediaType{"application/json": {Schema: object(map[string]any{
+				"name": str(), "url": str(), "command": str(), "args": array(str()),
+				"headers": map[string]any{"type": "object", "additionalProperties": str()},
+				"env":     map[string]any{"type": "object", "additionalProperties": str()},
+			}, "name")}}},
+			successCode: "201",
+			extras:      []string{"400", "403", "409", "413", "415"},
+		},
+		"DELETE /api/v1/mcp/{name}": {
+			summary:     "Remove a native MCP server (admin only)",
+			description: "Removes a createcode or createcode-user definition with its saved secrets, trust entry, sign-in tokens, client registration and pending sign-in. Other sources return 409 defined elsewhere naming the source. Requires admin scope.",
+			params: []parameter{
+				{Name: "name", In: "path", Required: true, Description: "MCP server name", Schema: str()},
+				query("source", str(), false, "Definition source to confirm; omitted uses the resolved source"),
+			},
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{"name": str(), "removed": boolean()}, "name", "removed")},
+			extras:         []string{"400", "403", "404", "409"},
+		},
+		"POST /api/v1/mcp/check": {
+			summary:     "Test an MCP server connection (admin only)",
+			description: "Connects once with a 30 second timeout and lists tools. Requires the server to be enabled and trusted, otherwise 409. Connection failures return 200 with ok=false and a short message that never includes saved header or env values. Descriptions are cut to 300 characters. Requires admin scope.",
+			body:        &requestBody{Required: true, Content: map[string]mediaType{"application/json": {Schema: object(map[string]any{"name": str()}, "name")}}},
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{
+				"ok": boolean(), "needsSignIn": boolean(), "message": str(),
+				"tools": array(object(map[string]any{"name": str(), "description": str(), "enabled": boolean()}, "name", "description", "enabled")),
+			}, "ok", "needsSignIn", "message", "tools")},
+			extras: []string{"400", "403", "404", "409", "415"},
 		},
 		"POST /mcp": {
 			summary: "Serve MCP resources and prompts over JSON-RPC",

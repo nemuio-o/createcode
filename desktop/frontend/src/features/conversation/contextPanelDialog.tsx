@@ -101,7 +101,7 @@ export function ContextPanelDialog({ sessionID, onClose }: { sessionID: string; 
           <p className="field-error" role="alert">{error}</p>
         ) : null}
         {data && !loading && groups.length === 0 && !error ? (
-          <p className="context-panel-note">{t("No instruction blocks are loaded for this session.", "このセッションには指示ブロックがありません。")}</p>
+          <p className="context-panel-note">{t("No instruction blocks are loaded for this thread.", "このスレッドには指示ブロックがありません。")}</p>
         ) : null}
         {groups.map((group) => (
           <section className="context-group" key={group.kind}>

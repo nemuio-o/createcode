@@ -109,7 +109,7 @@ export default function AttachmentBrowserDialog({ workspacePath, sessionID, sele
     event.preventDefault();
     const relative = relativeLocation(location, workspacePath);
     if (relative === null) {
-      setError(t("Choose a folder inside this session's workspace.", "このセッションの作業フォルダ内を指定してください。"));
+      setError(t("Choose a folder inside this thread's workspace.", "このスレッドの作業フォルダ内を指定してください。"));
       return;
     }
     void navigate(relative);

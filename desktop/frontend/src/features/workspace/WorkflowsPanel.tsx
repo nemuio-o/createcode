@@ -155,7 +155,7 @@ export default function WorkflowsPanel({
         </button>
       </div>
       {error && <p className="field-error" role="alert">{error}</p>}
-      {!cwd && <p className="subtle">{t("Choose a workspace to view its templates and workflows.", "テンプレートとワークフローを表示する作業場所を選択してください。")}</p>}
+      {!cwd && <p className="subtle">{t("Choose a workspace to view its templates and workflows.", "テンプレートとワークフローを表示する作業フォルダを選択してください。")}</p>}
 
       {cwd && (
         <>
@@ -164,7 +164,7 @@ export default function WorkflowsPanel({
           {templates === null ? (
             <p className="subtle" role="status">{t("Loading templates…", "テンプレートを読み込み中…")}</p>
           ) : templates.length === 0 ? (
-            <p className="subtle">{t("No templates in this workspace.", "この作業場所にテンプレートはありません。")}</p>
+            <p className="subtle">{t("No templates in this workspace.", "この作業フォルダにテンプレートはありません。")}</p>
           ) : (
             <ul className="work-pane-list">
               {templates.map((name) => (
@@ -180,13 +180,13 @@ export default function WorkflowsPanel({
 
           <h3 className="work-pane-heading">{t("Saved workflows", "保存されたワークフロー")}</h3>
           <p className="capability-note">
-            <TriangleAlert size={12} aria-hidden="true" /> {t("A workflow runs its commands in the server's working folder.", "ワークフローはサーバーの作業フォルダーでコマンドを実行します。")}
+            <TriangleAlert size={12} aria-hidden="true" /> {t("A workflow runs its commands in the server's working folder.", "ワークフローはサーバーの作業フォルダでコマンドを実行します。")}
           </p>
           {workflowError && <p className="field-error">{workflowError}</p>}
           {workflows === null ? (
             <p className="subtle" role="status">{t("Loading workflows…", "ワークフローを読み込み中…")}</p>
           ) : workflows.length === 0 ? (
-            <p className="subtle">{t("No workflows in this workspace.", "この作業場所にワークフローはありません。")}</p>
+            <p className="subtle">{t("No workflows in this workspace.", "この作業フォルダにワークフローはありません。")}</p>
           ) : (
             <ul className="work-pane-list">
               {workflows.map((workflow) => {

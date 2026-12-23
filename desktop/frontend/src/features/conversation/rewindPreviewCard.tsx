@@ -12,6 +12,7 @@ import {
   type RewindResult,
 } from "./rewindPreview";
 import { useDelayedFlag } from "../app/useDelayedFlag";
+import { useEscapeCancels } from "./useInlineConfirm";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -45,6 +46,7 @@ export default function RewindPreviewCard({
   const [choice, setChoice] = useState<RewindChoice>("messages-and-files");
   const token = useRef(0);
   const groupRef = useRef<HTMLDivElement>(null);
+  useEscapeCancels(state !== "applying", onCancel);
   const slowLoad = useDelayedFlag(state === "loading");
   const slowApply = useDelayedFlag(state === "applying");
 
@@ -120,12 +122,6 @@ export default function RewindPreviewCard({
       className="rewind-preview"
       role="group"
       aria-label={t("Rewind preview", "巻き戻しのプレビュー")}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && state !== "applying") {
-          event.stopPropagation();
-          onCancel();
-        }
-      }}
       ref={groupRef}
     >
       <div className="rewind-preview-head">

@@ -87,3 +87,19 @@ func TestReconcileRecoversStalePending(t *testing.T) {
 		t.Fatalf("status = %s, want interrupted_unknown", r.Status)
 	}
 }
+
+func TestAdoptKeepsTheSessionOfALiveRun(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	id, err := s.AdmitRun(ctx, "ses_1", "p", "build", "", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := &LiveStore{Store: s, Reg: NewLiveRegistry(), Cancel: func() {}}
+	if _, err := live.Adopt(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if got := live.Reg.Active()[id]; got != "ses_1" {
+		t.Fatalf("session of the live run = %q", got)
+	}
+}

@@ -9,10 +9,12 @@ import (
 	"testing"
 
 	"github.com/nemuio-o/createcode/internal/plugin"
+	"github.com/nemuio-o/createcode/internal/testenv"
 )
 
 func mustWS(t *testing.T) *Workspace {
 	t.Helper()
+	testenv.IsolateHome(t)
 	ws, err := NewWorkspace(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

@@ -536,3 +536,23 @@ test("a status lookup rejected with a client error is not retried", async () => 
   assert.equal(result.record.phase, "needs-verification");
   assert.equal(lookups, 1);
 });
+
+test("a draft saved without its folder is read, and an unreadable record locks only its own thread", async () => {
+  const closed = { ...section("s1", "pending:s1", "kept text"), draft: { ...section("s1", "pending:s1", "kept text").draft, cwd: "C:\\work\\shop" } };
+  const stored = [
+    { id: "closed", workspace: "pending:s1", path: "new-sections/s1.json", draft: encodeNewSectionRecovery(closed) },
+    { id: "broken", workspace: "pending:s2", path: "new-sections/s2.json", draft: "{" },
+  ];
+  const originalFetch = globalThis.fetch;
+  const calls: string[] = [];
+  try {
+    globalThis.fetch = async (_input, init) => {
+      calls.push(init?.method || "GET");
+      return new Response(JSON.stringify(init?.method === "POST" ? { id: "closed" } : stored), { status: 200 });
+    };
+    const result = await listNewSectionRecovery("server-scope");
+    assert.deepEqual(result.entries.map((entry) => [entry.record.draft.text, entry.record.projectPath]), [["kept text", "C:\\work\\shop"]]);
+    assert.deepEqual(result.conflicts.map((entry) => entry.sectionId), ["s2"]);
+    assert.equal(calls.includes("DELETE"), false, "the unreadable record is kept");
+  } finally { globalThis.fetch = originalFetch; }
+});

@@ -15,12 +15,15 @@ func TestServeVersion(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("version status = %d", rec.Code)
 	}
-	var v map[string]string
+	var v map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
 		t.Fatal(err)
 	}
 	if v["apiVersion"] != apiVersion || v["version"] == "" {
 		t.Fatalf("version response = %+v", v)
+	}
+	if v["admin"] != true {
+		t.Fatalf("local version response admin = %v, want true", v["admin"])
 	}
 	if rec.Header().Get("X-API-Version") != apiVersion {
 		t.Fatalf("X-API-Version = %q", rec.Header().Get("X-API-Version"))

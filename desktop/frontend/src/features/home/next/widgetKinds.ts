@@ -47,13 +47,13 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   // Decisions
   { id: "approvals", family: "decisions", min: c(3, 2), max: c(6, 4), size: c(3, 2), icon: Inbox,
     name: { en: "Waiting for you", ja: "判断待ち" },
-    description: { en: "Lists the approvals and questions waiting for your decision.", ja: "判断を待っている承認と質問を並べます。" } },
+    description: { en: "Lists the approvals, questions and plans waiting for your decision.", ja: "判断を待っている承認・質問・計画を並べます。" } },
   { id: "decision-wait", family: "decisions", min: c(1, 1), max: c(6, 4), size: c(2, 2), icon: Hourglass,
     name: { en: "Wait time", ja: "待ち時間" },
     description: { en: "Shows how long each decision has waited, against its time limit.", ja: "判断待ちがそれぞれ許された時間のうちどれだけ待っているかを示します。" } },
   { id: "needs-check", family: "decisions", min: c(3, 2), max: c(6, 4), size: c(3, 2), icon: TriangleAlert,
     name: { en: "Needs checking", ja: "確認が必要" },
-    description: { en: "Lists failed or interrupted runs you have not marked as checked.", ja: "失敗・中断したまま確認していない実行を並べます。" } },
+    description: { en: "Lists failed runs and runs with an unknown outcome that you have not marked as checked.", ja: "失敗した実行と結果が分からない実行のうち、まだ確認していないものを並べます。" } },
   // Runs
   { id: "running", family: "runs", min: c(2, 2), max: c(4, 3), size: c(3, 2), icon: Play, projectScoped: true,
     name: { en: "Running", ja: "実行中" },
@@ -62,7 +62,7 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
     name: { en: "No recent update", ja: "更新の止まった実行" },
     description: { en: "Shows how long each running run has gone without an update.", ja: "動いている実行がどれだけ記録を更新していないかを示します。" } },
   { id: "scheduled", family: "runs", min: c(2, 1), max: c(4, 3), size: c(2, 2), icon: CalendarClock,
-    name: { en: "Scheduled", ja: "予定された実行" },
+    name: { en: "Scheduled", ja: "予約" },
     description: { en: "Lists the runs scheduled next and when they start.", ja: "次に動く予定の実行とその時刻を並べます。" } },
   { id: "results", family: "runs", min: c(2, 2), max: c(4, 4), size: c(3, 2), icon: ListChecks, projectScoped: true,
     name: { en: "Recent results", ja: "最近の結果" },
@@ -83,7 +83,7 @@ export const WIDGET_KINDS: readonly WidgetKind[] = [
   { id: "uncommitted-files", family: "code", min: c(2, 1), max: c(4, 4), size: c(2, 1), icon: FileDiff, projectScoped: true, noNarrowTall: true,
     name: { en: "Uncommitted files", ja: "コミット前のファイル" },
     description: { en: "Lists the files changed in a project but not committed.", ja: "プロジェクトでまだコミットしていないファイルを並べます。" } },
-  { id: "changed-lines", family: "code", min: c(3, 2), max: c(6, 4), size: c(3, 2), icon: Diff, projectScoped: true, noNarrowTall: true,
+  { id: "changed-lines", family: "code", min: c(2, 2), max: c(6, 4), size: c(3, 2), icon: Diff, projectScoped: true, noNarrowTall: true,
     name: { en: "Changed lines", ja: "変更の行数" },
     description: { en: "Shows how many lines each uncommitted file adds and removes.", ja: "コミット前の変更がファイルごとに何行かを示します。" } },
   { id: "branch-sync", family: "code", min: c(2, 1), max: c(4, 4), size: c(2, 2), icon: GitBranch, projectScoped: true, noNarrowTall: true,
@@ -157,17 +157,16 @@ export function clampToKind(kind: WidgetKind, size: Cells, columns = MAX_COLUMNS
 
 export type HomeSeed = { id: WidgetKindId; size: Cells };
 
-/** First Home: 9 widgets, exactly 8 columns x 5 rows (catalog "Default layout"). */
+/** First Home: 8 widgets, exactly 8 columns x 5 rows (catalog "Default layout"). */
 export const DEFAULT_HOME: readonly HomeSeed[] = [
-  { id: "approvals", size: c(3, 2) },
-  { id: "decision-wait", size: c(2, 2) },
-  { id: "running", size: c(3, 2) },
-  { id: "resume", size: c(3, 2) },
+  { id: "approvals", size: c(4, 2) },
+  { id: "running", size: c(4, 2) },
   { id: "needs-check", size: c(3, 2) },
-  { id: "projects", size: c(2, 3) },
-  { id: "uncommitted-files", size: c(2, 1) },
-  { id: "todos", size: c(2, 1) },
-  { id: "failing-checks", size: c(2, 1) },
+  { id: "usage-daily", size: c(3, 2) },
+  { id: "changed-lines", size: c(2, 2) },
+  { id: "ci-history", size: c(3, 1) },
+  { id: "todos", size: c(3, 1) },
+  { id: "scheduled", size: c(2, 1) },
 ];
 
 /** Project view default order, each at its kind's default size. */

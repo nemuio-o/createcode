@@ -61,12 +61,12 @@
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: 1.6;
+  line-height: var(--cc-leading-ui);
 }
 
 .search-detail-text mark {
   color: var(--cc-text);
-  background: color-mix(in srgb, var(--cc-highlight) 34%, transparent);
+  background: var(--cc-highlight);
 }
 
 .search-detail-facts {

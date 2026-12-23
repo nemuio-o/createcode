@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Star, Trash2 } from "lucide-react";
+import { Star, ListX } from "lucide-react";
 import { useI18n } from "../../i18n";
 import type { Project } from "../../api";
 
@@ -37,12 +37,12 @@ export default function HomeProjectActions({ project, disabled = false, canRemov
       <button type="button" className="home-project-control-button" disabled={disabled || busy} aria-label={favorite ? t("Remove from favorites", "お気に入りから解除") : t("Add to favorites", "お気に入りに追加")} aria-pressed={favorite} title={favorite ? t("Remove from favorites", "お気に入りから解除") : t("Add to favorites", "お気に入りに追加")} onClick={() => void perform(() => onSetFavorite(project.path, !favorite))}>
         <Star size={14} fill={favorite ? "currentColor" : "none"} />
       </button>
-      {canRemove && !confirming && <button type="button" className="home-project-control-button home-project-remove-trigger" disabled={disabled || busy} aria-label={t("Remove from project list", "プロジェクト一覧から削除")} title={t("Remove from project list", "プロジェクト一覧から削除")} onClick={() => { setError(""); setConfirming(true); }}><Trash2 size={14} /></button>}
+      {canRemove && !confirming && <button type="button" className="home-project-control-button home-project-remove-trigger" disabled={disabled || busy} aria-label={t("Remove from list", "一覧から外す")} title={t("Remove from list", "一覧から外す")} onClick={() => { setError(""); setConfirming(true); }}><ListX size={14} /></button>}
     </div>
-    {confirming && <div className="home-project-remove-confirm" role="group" aria-label={t("Confirm project removal", "プロジェクト削除の確認")}>
-      <p>{t(`${project.name || project.path} will be removed from the project list. Its files and threads will be kept.`, `${project.name || project.path}をプロジェクト一覧から削除します。ファイルとスレッドは保持されます。`)}</p>
+    {confirming && <div className="home-project-remove-confirm" role="group" aria-label={t("Confirm project removal", "一覧から外す確認")}>
+      <p>{t(`${project.name || project.path} will be removed from the project list. Its folder and threads will not be deleted.`, `${project.name || project.path}を一覧から外します。フォルダとスレッドは消えません。`)}</p>
       <div className="home-project-remove-confirm-actions">
-        <button type="button" className="danger home-project-remove-confirm-action" disabled={disabled || busy} onClick={() => void perform(() => onRemove(project.path), () => setConfirming(false))}>{t("Remove from list", "一覧から削除")}</button>
+        <button type="button" className="danger home-project-remove-confirm-action" disabled={disabled || busy} onClick={() => void perform(() => onRemove(project.path), () => setConfirming(false))}>{t("Remove from list", "一覧から外す")}</button>
         <button type="button" className="home-project-remove-cancel" disabled={busy} onClick={() => { setConfirming(false); setError(""); }}>{t("Cancel", "キャンセル")}</button>
       </div>
     </div>}

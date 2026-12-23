@@ -143,7 +143,7 @@ test("scheduler shows uncertain outcomes and never offers cancellation for a run
     calls.push(request);
     if (request.path === "/api/v1/schedules?status=active") {
       return bridgeResponse(200, { items: [
-        { ID: "sch_pending", SessionID: "ses_recovery", Prompt: "future", RunAt: Date.now() + 60_000, Status: "pending", Mode: "plan" },
+        { ID: "sch_pending", SessionID: "ses_recovery", Prompt: "future", RunAt: Date.now() + 60_000, Status: "pending", Mode: "plan", Recurrence: "weekly", Every: 2, Occurrence: 1, StopAfter: 5, Timezone: "Asia/Tokyo" },
         { ID: "sch_running", SessionID: "ses_recovery", Prompt: "active", RunAt: Date.now() - 10_000, Status: "running", Mode: "build" },
         ...(!dismissed ? [{ ID: "sch_unknown", SessionID: "ses_recovery", Prompt: "possibly already ran", RunAt: Date.now() - 20_000, Status: "interrupted_unknown", Mode: "plan" }] : []),
         { ID: "sch_other", SessionID: "ses_other", Prompt: "private to other thread", RunAt: Date.now(), Status: "interrupted_unknown", Mode: "plan" },
@@ -165,6 +165,8 @@ test("scheduler shows uncertain outcomes and never offers cancellation for a run
     assert.match(container.textContent || "", /The execution lease expired before the result was saved/);
     assert.match(container.textContent || "", /This task is running and cannot be cancelled here/);
     assert.doesNotMatch(container.textContent || "", /private to other thread/);
+    assert.match(container.textContent || "", /Scheduled · Every 2 weeks · 1 of 5 · Asia\/Tokyo/);
+    assert.match(container.textContent || "", /Outcome unknown/);
     assert.equal([...container.querySelectorAll("button")].filter((button) => button.textContent === "Dismiss").length, 1);
     const active = container.querySelector(".schedule-prompt-item:nth-of-type(2)");
     assert.equal(active?.querySelector("button"), null, "a running task must not expose a cancel action");
@@ -173,6 +175,31 @@ test("scheduler shows uncertain outcomes and never offers cancellation for a run
     await act(async () => { dismiss.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
     assert.equal(calls.filter((call) => call.method === "POST").length, 1);
     assert.doesNotMatch(container.textContent || "", /The execution lease expired before the result was saved/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test("a refused schedule says so, also after the list was read again", async () => {
+  const originalFetch = globalThis.fetch;
+  const methods: string[] = [];
+  globalThis.fetch = async (_input, init) => {
+    const request = JSON.parse(String(init?.body)) as { method: string };
+    methods.push(request.method);
+    return request.method === "POST" ? bridgeResponse(400, { title: "invalid schedule", detail: "the folder is gone" }) : bridgeResponse(200, { items: [] });
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const press = (button: HTMLButtonElement) => act(async () => { button.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+  try {
+    await act(async () => { root.render(createElement(SchedulePromptControl, { sessionID: "ses_refused", cwd: "C:/synthetic", prompt: "Run the report.", mode: "build" })); });
+    await press(container.querySelector<HTMLButtonElement>('[aria-label="Schedule this prompt"]')!);
+    await press([...container.querySelectorAll("button")].find((button) => button.textContent === "Schedule once")!);
+    assert.deepEqual(methods, ["GET", "POST", "GET"]);
+    assert.match(container.querySelector('.schedule-prompt-error')?.textContent || "", /was not scheduled.*the folder is gone/);
   } finally {
     globalThis.fetch = originalFetch;
     await act(async () => root.unmount());

@@ -9,7 +9,7 @@ Local-first open-source AI coding workspace for your terminal, desktop, and brow
 [Install](#install) · [Quick start](#quick-start) · [Providers](#supported-providers) · [Documentation](#documentation) · [日本語](#日本語の概要)
 
 > [!NOTE]
-> CreateCode is pre-1.0 (`v0.10.0` is the first public release). Minor releases (`0.x`) may introduce breaking changes; see the [versioning policy](CHANGELOG.md#versioning-and-breaking-changes-in-0x). Desktop support covers **Windows, macOS, and Linux**; mobile phone access over the web UI is experimental in `v0.10.0`.
+> CreateCode is pre-1.0 (`v0.10.0` is the first public release). Minor releases (`0.x`) may introduce breaking changes; see the [versioning policy](CHANGELOG.md#versioning-and-breaking-changes-in-0x). Desktop support covers **Windows, macOS, and Linux**; mobile phone access over the web UI is experimental.
 
 ---
 
@@ -19,16 +19,16 @@ CreateCode is a coding agent that runs directly in your local project folders wi
 
 Every interface connects to the same local HTTP API (`createcode-server`), so sessions, approvals, plans, and history stay in sync across surfaces:
 
-| Surface | Entry point | Status in `v0.10.0` |
+| Surface | Entry point | Status in `v0.12.0` |
 | --- | --- | --- |
 | **CLI** | `createcode` / `createcode chat` / `createcode run` | Supported (Windows, macOS, Linux) |
 | **Desktop App** | Native Wails GUI (`CreateCode`) | Supported (Windows, macOS, Linux) |
 | **Web UI** | `createcode serve --web` (desktop browser) | Supported |
-| **Mobile / PWA** | QR pairing, Tailscale `tsnet`, Web Push | Experimental (planned for `v0.11.0+`) |
+| **Mobile / PWA** | QR pairing, Tailscale `tsnet`, Web Push | Experimental (not release-tested) |
 
 ## Key Capabilities
 
-- **Sandboxed execution and explicit approvals** — Commands run inside an OS sandbox where supported (Windows AppContainer in `v0.10.0`). Actions are classified into boundary vs. high-risk tiers, and destructive operations require two-step confirmation.
+- **Sandboxed execution and explicit approvals** — Commands run inside an OS sandbox where supported (currently Windows AppContainer). Actions are classified into boundary vs. high-risk tiers, and destructive operations require two-step confirmation.
 - **Workspace Trust** — Untrusted folders open in Restricted Mode with project-local pre-approval rules, hooks, and custom environment overrides disabled until you explicitly grant trust.
 - **Full runtime control** — Queue follow-up instructions mid-run, interrupt cleanly with `Esc`, rewind code, conversation, or both (`/rewind`), enforce wall-clock run timeouts, retry from a failed step, and track token and cost usage.
 - **Provider-agnostic** — Connect to OpenAI-compatible endpoints, the Anthropic Messages API, or Google Gemini, with API key rotation and fallback models.
@@ -53,16 +53,16 @@ Download prebuilt binaries and installers from [GitHub Releases](https://github.
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| Windows (`amd64`) | `CreateCode_0.10.0_windows_amd64_setup.exe` / `_portable.zip` | Installer or portable archive (requires Edge WebView2) |
-| macOS (`arm64` / `amd64`) | `CreateCode_0.10.0_darwin_<arch>.zip` | Contains `CreateCode.app` |
+| Windows (`amd64`) | `CreateCode_0.12.0_windows_amd64_setup.exe` / `_portable.zip` | Installer or portable archive (requires Edge WebView2) |
+| macOS (`arm64` / `amd64`) | `CreateCode_0.12.0_darwin_<arch>.zip` | Contains `CreateCode.app` |
 | Linux (`amd64` / `x86_64`) | `.deb` / `.rpm` / `.AppImage` | Packages install GTK3 / WebKitGTK 4.1 automatically |
 
 ### CLI & Server
 
 | Platform | File | Contents |
 | --- | --- | --- |
-| Windows (`amd64`, `arm64`) | `createcode_0.10.0_windows_<arch>.zip` | `createcode`, `createcode-server`, `web/` |
-| macOS (`amd64`, `arm64`) | `createcode_0.10.0_darwin_<arch>.tar.gz` | `createcode`, `createcode-server`, `web/` |
+| Windows (`amd64`, `arm64`) | `createcode_0.12.0_windows_<arch>.zip` | `createcode`, `createcode-server`, `web/` |
+| macOS (`amd64`, `arm64`) | `createcode_0.12.0_darwin_<arch>.tar.gz` | `createcode`, `createcode-server`, `web/` |
 | Linux (`amd64`, `arm64`) | `.tar.gz`, `.deb`, `.rpm` | `createcode`, `createcode-server`, `web/` |
 
 ### Package Managers
@@ -86,8 +86,8 @@ sha256sum --ignore-missing -c desktop-checksums.txt  # Desktop app
 # macOS: shasum -a 256 --ignore-missing -c checksums.txt
 
 # 2. Verify GitHub build provenance attestation
-gh attestation verify createcode_0.10.0_linux_amd64.tar.gz --repo nemuio-o/createcode
-gh attestation verify CreateCode_0.10.0_linux_x86_64.AppImage --repo nemuio-o/createcode
+gh attestation verify createcode_0.12.0_linux_amd64.tar.gz --repo nemuio-o/createcode
+gh attestation verify CreateCode_0.12.0_linux_x86_64.AppImage --repo nemuio-o/createcode
 ```
 
 <details>
@@ -96,15 +96,15 @@ gh attestation verify CreateCode_0.10.0_linux_x86_64.AppImage --repo nemuio-o/cr
 **Windows PowerShell SHA-256 check:**
 
 ```powershell
-(Get-FileHash .\createcode_0.10.0_windows_amd64.zip -Algorithm SHA256).Hash.ToLower()
-Select-String createcode_0.10.0_windows_amd64.zip .\checksums.txt
+(Get-FileHash .\createcode_0.12.0_windows_amd64.zip -Algorithm SHA256).Hash.ToLower()
+Select-String createcode_0.12.0_windows_amd64.zip .\checksums.txt
 
-(Get-FileHash .\CreateCode_0.10.0_windows_amd64_setup.exe -Algorithm SHA256).Hash.ToLower()
-Select-String CreateCode_0.10.0_windows_amd64_setup.exe .\desktop-checksums.txt
+(Get-FileHash .\CreateCode_0.12.0_windows_amd64_setup.exe -Algorithm SHA256).Hash.ToLower()
+Select-String CreateCode_0.12.0_windows_amd64_setup.exe .\desktop-checksums.txt
 ```
 
 **Windows (SmartScreen):**
-Unblock the verified archive before extracting (`Unblock-File .\createcode_0.10.0_windows_amd64.zip`). If SmartScreen appears, choose **More info**, confirm the filename matches what you verified, and click **Run anyway**.
+Unblock the verified archive before extracting (`Unblock-File .\createcode_0.12.0_windows_amd64.zip`). If SmartScreen appears, choose **More info**, confirm the filename matches what you verified, and click **Run anyway**.
 
 **macOS (Gatekeeper):**
 Open the app once, click **Done**, then go to **System Settings > Privacy & Security > Security** and click **Open Anyway**. For verified CLI binaries, you can clear the quarantine attribute:
@@ -118,10 +118,10 @@ Prefer the distribution package so WebKitGTK 4.1 is installed automatically:
 
 ```sh
 # Debian / Ubuntu 22.04+
-sudo apt install ./CreateCode-Desktop_0.10.0_linux_amd64.deb
+sudo apt install ./CreateCode-Desktop_0.12.0_linux_amd64.deb
 
 # Fedora / openSUSE
-sudo dnf install ./CreateCode-Desktop_0.10.0_linux_amd64.rpm
+sudo dnf install ./CreateCode-Desktop_0.12.0_linux_amd64.rpm
 ```
 
 The thin AppImage requires `libwebkit2gtk-4.1-0` (Debian/Ubuntu) or `webkit2gtk4.1` (Fedora), plus FUSE 2 (`libfuse2` / `libfuse2t64`) or `--appimage-extract-and-run`.
@@ -187,7 +187,7 @@ createcode pair                        # one-time pairing link / QR code
 createcode serve --web --tailscale     # optional: serve over your Tailscale tailnet
 ```
 
-Listening on a non-loopback address requires `CREATECODE_SERVE_TOKEN`. Mobile browser / PWA access and Web Push approvals are experimental in `v0.10.0`.
+Listening on a non-loopback address requires `CREATECODE_SERVE_TOKEN`. Mobile browser / PWA access and Web Push approvals are experimental.
 
 ## Design Principles
 
@@ -211,7 +211,7 @@ Listening on a non-loopback address requires `CREATECODE_SERVE_TOKEN`. Mobile br
 ## Contributing & Security
 
 - Contributions are welcome under the Developer Certificate of Origin (DCO). See [CONTRIBUTING.md](CONTRIBUTING.md).
-- Planning, design decisions, and development: nemuio-o (using Claude, Gemini, and DeepSeek as development aids).
+- Planning, design decisions, and development: nemuio-o.
 - Report security vulnerabilities privately via [SECURITY.md](SECURITY.md) (initial response within 14 days).
 
 ## License
@@ -224,11 +224,11 @@ If you modify CreateCode and provide access to it over a network (for example vi
 
 ## 日本語の概要
 
-CreateCode は、ローカルのプロジェクトフォルダーで直接動作するオープンソースの AI コーディングエージェントです。クラウドサービスを持たず、CLI・デスクトップアプリ（Windows / macOS / Linux）・ブラウザ Web UI がすべて同じローカル API サーバーを共有します。
+CreateCode は、ローカルのプロジェクトフォルダで直接動作するオープンソースの AI コーディングエージェントです。クラウドサービスを持たず、CLI・デスクトップアプリ（Windows / macOS / Linux）・ブラウザ Web UI がすべて同じローカル API サーバーを共有します。
 
-- **主な機能**: OS サンドボックス実行、2段階リスク分類による承認フロー、Workspace Trust（未信頼フォルダーの制限モード）、実行中の指示キュー・`Esc` 中断・巻き戻し（`/rewind`）、複数プロバイダー対応（OpenAI 互換 / Anthropic / Gemini）、MCP（OAuth 2.1 + PKCE）・Skills・Hooks・プラグイン管理。
+- **主な機能**: OS サンドボックス実行、2段階リスク分類による承認フロー、Workspace Trust（未信頼フォルダの制限モード）、実行中の指示キュー・`Esc` 中断・巻き戻し（`/rewind`）、複数プロバイダー対応（OpenAI 互換 / Anthropic / Gemini）、MCP（OAuth 2.1 + PKCE）・Skills・Hooks・プラグイン管理。
 - **インストール**: [Releases](https://github.com/nemuio-o/createcode/releases) から各 OS 向けのバイナリ／インストーラーを取得し、`checksums.txt` / `desktop-checksums.txt` の SHA-256 と `gh attestation verify` で検証してから実行してください。`0.x` は未署名のため、macOS は「プライバシーとセキュリティ」の「このまま開く」、Windows は SmartScreen の「詳細情報」→「実行」で初回起動します。
 - **クイックスタート**: `createcode provider setup` でプロバイダーと API キーを設定し、`createcode` または `createcode chat` で開始します。
-- **対象範囲**: `v0.10.0` は Windows / macOS / Linux のデスクトップ利用が対象です。モバイル（PWA・`tsnet`・Web Push）は実験的位置づけで、正式対応は `v0.11.0` 以降です。
-- **開発**: 企画・設計判断・開発: nemuio-o（開発補助に Claude、Gemini、DeepSeek を使用）。
+- **対象範囲**: Windows / macOS / Linux のデスクトップ利用が対象です。モバイル（PWA・`tsnet`・Web Push）は実験的位置づけで、リリース前の確認の対象に入れていません。
+- **開発**: 企画・設計判断・開発: nemuio-o。
 - **ライセンス**: GNU AGPL-3.0-only（詳細は [LICENSE](LICENSE)）。脆弱性報告は [SECURITY.md](SECURITY.md)、貢献手順は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。

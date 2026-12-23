@@ -55,6 +55,11 @@ func estimateMessageTokens(m provider.Message) int {
 	return tokens
 }
 
+// EstimateHistoryTokens is the same estimate that decides when a conversation is compacted.
+func EstimateHistoryTokens(messages []provider.Message) int {
+	return estimateMessagesTokens(messages)
+}
+
 func estimateMessagesTokens(messages []provider.Message) int {
 	total := 0
 	for _, m := range messages {

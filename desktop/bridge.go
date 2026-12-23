@@ -330,6 +330,17 @@ func (b *bridge) connection(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	resp, err := candidate.upstream(ctx, http.MethodGet, "/api/v1/version", "")
 	connected := err == nil && resp.StatusCode == 200
+	var admin *bool
+	if connected {
+		var versionBody struct {
+			Admin *bool `json:"admin"`
+		}
+		if body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4096)); readErr == nil {
+			if json.Unmarshal(body, &versionBody) == nil {
+				admin = versionBody.Admin
+			}
+		}
+	}
 	var errorCode string
 	var upstreamStatus int
 	if err != nil {
@@ -369,6 +380,10 @@ func (b *bridge) connection(w http.ResponseWriter, r *http.Request) {
 		recoveryIdentity = fmt.Sprintf("%s#current-windows-user", base)
 	}
 	result := map[string]any{"connected": connected, "configured": configured, "baseURL": base, "localPipe": localPipe, "localPipeAvailable": b.pipePath != "" && b.pipeErr == nil, "recoveryScope": recoveryIdentity}
+	// Older servers do not say. Leave it out then: "unknown" must not read as "not allowed".
+	if admin != nil {
+		result["admin"] = *admin
+	}
 	if !connected {
 		result["errorCode"] = errorCode
 		result["upstreamStatus"] = upstreamStatus

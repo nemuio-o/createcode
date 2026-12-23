@@ -68,6 +68,11 @@ func (s *Store) SearchDocuments(ctx context.Context, query string, req SearchReq
 		where = append(where, "d.session_id=? AND d.kind IN ('message','log')")
 		args = append(args, req.SessionID)
 	}
+	if !req.IncludeTrashed {
+		where = append(where, `(d.session_id='' OR NOT EXISTS (
+			SELECT 1 FROM trashed_sessions t WHERE t.session_id=d.session_id
+		))`)
+	}
 	if req.Project != "" {
 		where = append(where, "d.project_path=?")
 		args = append(args, req.Project)
@@ -212,7 +217,7 @@ func (s *Store) SearchDocuments(ctx context.Context, query string, req SearchReq
 func searchRequestFingerprint(q string, r SearchRequest) string {
 	k := append([]string{}, r.Kinds...)
 	sort.Strings(k)
-	return strings.Join([]string{q, r.SessionID, r.Project, strings.Join(k, ","), fmt.Sprint(r.Since), fmt.Sprint(r.Until), r.Speaker, r.Status, r.Sort, r.TemporarySessionSubject}, "\x00")
+	return strings.Join([]string{q, r.SessionID, r.Project, strings.Join(k, ","), fmt.Sprint(r.Since), fmt.Sprint(r.Until), r.Speaker, r.Status, r.Sort, r.TemporarySessionSubject, fmt.Sprint(r.IncludeTrashed)}, "\x00")
 }
 func encodePageCursor(c searchPageCursor) string {
 	b, _ := json.Marshal(c)

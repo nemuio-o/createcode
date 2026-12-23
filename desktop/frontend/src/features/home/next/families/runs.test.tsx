@@ -65,8 +65,8 @@ const actions: NextHomeActions = {
 };
 
 const c = (w: number, h: number): Cells => ({ w, h });
-function show(kind: WidgetKindId, cells: Cells, data = makeData()): { view: WidgetView; html: string } {
-  const view = IMPLS[kind]!.view({ cells, data, actions, t, language: "en" });
+function show(kind: WidgetKindId, cells: Cells, data = makeData(), over: Partial<NextHomeActions> = {}): { view: WidgetView; html: string } {
+  const view = IMPLS[kind]!.view({ cells, data, actions: { ...actions, ...over }, t, language: "en" });
   const html = view.children ? renderToStaticMarkup(<>{view.children as ReactNode}</>) : "";
   return { view, html };
 }
@@ -77,8 +77,8 @@ const feedsWith = (path: string, value: unknown): Feeds => ({ [path]: { state: "
 test("running: 1x1 shows the running count and the queue, without rows", () => {
   const { view, html } = show("running", c(1, 1));
   assert.equal(view.state, "ready");
-  assert.equal(view.answer, "3", "child runs and jobs are not counted");
-  assert.equal(view.answerNote, "1 queued");
+  assert.equal(view.answer, "2", "child runs, jobs and a run that waits for a decision are not counted");
+  assert.equal(view.answerNote, "1 waiting for you · 1 queued");
   assert.equal(html, "");
 });
 
@@ -88,11 +88,12 @@ test("running: 2x1 shows the oldest running run only", () => {
   assert.equal((html.match(/class="nh-row"/g) || []).length, 1);
 });
 
-test("running: 3x3 rows show state word, thread, project and start time; no Stop", () => {
-  assert.equal((show("running", c(3, 2)).html.match(/class="nh-row"/g) || []).length, 3, "3x2 fits three rows");
+test("running: 3x3 rows show the thread, its project and how long it has run; a word only for another state; no Stop", () => {
+  assert.equal((show("running", c(3, 2)).html.match(/class="nh-row"/g) || []).length, 4, "3x2 fits four one-line rows");
   const { html } = show("running", c(3, 3));
   assert.match(html, /Waiting for a decision · Acme Docs/);
-  assert.match(html, /Running · AcmeLedger/);
+  assert.match(html, /<span class="sr-only">Running <\/span>AcmeLedger/);
+  assert.match(html, /class="nh-meter"[\s\S]*?class="nh-row-meta">\d+ /);
   assert.match(html, /Queued · Acme Docs/);
   assert.doesNotMatch(html, /child work|background job/);
   assert.doesNotMatch(html, />Stop</);
@@ -142,7 +143,7 @@ test("running: empty, loading, failed and not connected", () => {
 test("run-silence: 1x1 shows the longest silence and flags it after 10 minutes", () => {
   const { view } = show("run-silence", c(1, 1));
   assert.equal(view.answer, "18 min", "the decision-waiting run (30 min) is excluded");
-  assert.equal(view.answerNote, "No recent update");
+  assert.equal(view.answerNote, "without an update");
   assert.equal(view.tone, "warn");
   assert.doesNotMatch(JSON.stringify(view), /stuck/i);
 });
@@ -186,6 +187,21 @@ test("scheduled: 1x1 shows when the next run starts and its thread", () => {
   const { view } = show("scheduled", c(1, 1), makeData({ feeds: feedsWith(SCHEDULES_PATH, schedules) }));
   assert.equal(view.answer, "in 25 min");
   assert.equal(view.answerNote, "Rewrite the billing guide");
+});
+
+test("scheduled: a row opens the thread's schedules, or the thread where the app cannot open them", () => {
+  const press = (actions: Partial<NextHomeActions>) => {
+    const { view } = show("scheduled", c(2, 1), makeData({ feeds: feedsWith(SCHEDULES_PATH, schedules) }), actions);
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() => { root.render(createElement("div", null, view.children as ReactNode)); });
+    act(() => { host.querySelector<HTMLButtonElement>(".nh-row")!.click(); });
+    act(() => { root.unmount(); });
+  };
+  const opened: string[] = [];
+  press({ openSession: (id) => { opened.push(`thread ${id}`); }, openSchedules: (id) => { opened.push(`schedules ${id}`); } });
+  press({ openSession: (id) => { opened.push(`thread ${id}`); }, openSchedules: undefined });
+  assert.deepEqual(opened, ["schedules s3", "thread s3"]);
 });
 
 test("scheduled: 2x1 shows the next one; 3x3 lists by time; 4x3 adds cadence and prompt", () => {
@@ -243,14 +259,28 @@ test("outcome-mix: 1x1 shows done out of finished in 24 h", () => {
   assert.match(view.answerLabel || "", /1 failed, 1 stopped/);
 });
 
-test("outcome-mix: a ring with every count, and at 4x3 a column per project, most failures first", () => {
+test("outcome-mix: a bar with every count, and at 4x3 a column per project, most failures first", () => {
   const data = makeData({ feeds: runsFeed(runs) });
   const band = show("outcome-mix", c(2, 1), data).html;
   assert.match(band, /Stopped<\/span> <b>1<\/b>/);
-  assert.match(show("outcome-mix", c(2, 2), data).html, /<b>33%<\/b>[\s\S]*Failed<\/span> <b>1<\/b>/);
+  assert.match(show("outcome-mix", c(2, 2), data).html, /nh-split-bar[\s\S]*Failed<\/span> <b>1<\/b>/);
   const wideHtml = show("outcome-mix", c(4, 3), data).html;
   assert.ok(wideHtml.indexOf("Acme Docs") < wideHtml.indexOf("AcmeLedger"), "the project with failures first");
   assert.match(wideHtml, /Acme Docs: Done 0, Failed 1, Stopped 1/);
+});
+
+test("results and outcome-mix: an unknown outcome is counted apart from failures, and named only when there is one", () => {
+  const lost = run({ ID: "e5", SessionID: "s1", Status: "interrupted_unknown", CreatedAt: now - 20 * MIN, EndedAt: now - 5 * MIN });
+  const data = makeData({ runs: [...runs, lost], feeds: runsFeed([...runs, lost]) });
+  const mix = show("outcome-mix", c(4, 3), data);
+  assert.equal(mix.view.answer, "1 / 4");
+  assert.match(mix.view.answerLabel || "", /1 failed, 1 outcome unknown, 1 stopped/);
+  assert.match(mix.html, /data-tone="unclear"[^>]*title="Outcome unknown 1"/);
+  assert.match(mix.html, /AcmeLedger: Done 1, Failed 0, Outcome unknown 1, Stopped 0/);
+  assert.doesNotMatch(show("outcome-mix", c(4, 3), makeData({ feeds: runsFeed(runs) })).html, /Outcome unknown/);
+  const latest = show("results", c(3, 2), data);
+  assert.equal(latest.view.answer, "Outcome unknown");
+  assert.match(latest.html, /data-result="unclear"/);
 });
 
 test("outcome-mix: nothing in 24 h is a dash; failed feed falls back to /status; both failing is failed", () => {
@@ -339,7 +369,8 @@ test("activity: loading and failed", () => {
 
 test("timeline: 2x1 is one merged band with active time of 6 h", () => {
   const { view, html } = show("timeline", c(2, 1));
-  assert.match(view.answer || "", / of 6 h$/);
+  assert.equal(view.answer, "3 h 20 min");
+  assert.match(view.answerLabel || "", /last 6 hours/);
   assert.match(html, /All projects: active/);
   assert.doesNotMatch(html, /data-tone="(done|failed|stopped)"/, "no result colours");
 });

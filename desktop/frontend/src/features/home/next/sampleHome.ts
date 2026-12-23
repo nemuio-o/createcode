@@ -37,9 +37,9 @@ export function sampleHome(now: number, t: Translate): NextHomeData {
     lines: { truncated: false, stats: [{ Path: "src/login.ts", Added: 48, Deleted: 20 }, { Path: "src/session.ts", Added: 26, Deleted: 9 }, { Path: "src/redirect.ts", Added: 31, Deleted: 0 }, { Path: "test/login.test.ts", Added: 64, Deleted: 2 }] },
   };
   const check = (id: number, workflowName: string, conclusion: string, ago: number, headBranch = "main") =>
-    ({ databaseId: id, workflowName, status: "completed", conclusion, headBranch, headSha: "", displayTitle: workflowName, createdAt: iso(ago), url: "" });
+    ({ databaseId: id, workflowName, status: "completed", conclusion, headBranch, headSha: "", displayTitle: workflowName, createdAt: iso(ago), url: "https://github.com/example/app" });
   const pull = (number: number, name: string, ago: number) =>
-    ({ number, title: name, state: "OPEN", url: "", headRefName: `topic-${number}`, baseRefName: "main", isDraft: false, author: { login: "dev" }, createdAt: iso(ago) });
+    ({ number, title: name, state: "OPEN", url: "https://github.com/example/app", headRefName: `topic-${number}`, baseRefName: "main", isDraft: false, author: { login: "dev" }, createdAt: iso(ago) });
   const github: GithubSummary = {
     state: "ready", repo: REPO, runsFailed: false, truncated: false, fetchedAt: now - MIN,
     prs: [pull(42, title.login, 3 * HOUR), pull(41, title.search, DAY), pull(38, title.guide, 3 * DAY)],
@@ -52,7 +52,7 @@ export function sampleHome(now: number, t: Translate): NextHomeData {
       { name: "main", local: true, upstream: "origin/main", ahead: 2, behind: 1 }, { name: "topic-42", local: true, upstream: "origin/topic-42", ahead: 3, behind: 0 }, { name: "topic-41", local: true, upstream: "origin/topic-41", ahead: 0, behind: 4 },
     ] }],
     [historyPath(APP), { nextCursor: "", items: [title.login, title.tests, title.search, title.guide].map((subject, index) => ({ hash: `${index}a1b2c3d`, subject, author: "dev", date: iso((index * 5 + 1) * HOUR), decorations: index ? "" : "HEAD -> main" })) }],
-    [releasesPath(APP), { repo: REPO, items: [["v1.4.0", 2], ["v1.3.2", 16], ["v1.3.1", 30]].map(([tagName, days]) => ({ tagName, name: "", publishedAt: iso(Number(days) * DAY), isDraft: false, isPrerelease: false, url: "" })) }],
+    [releasesPath(APP), { repo: REPO, items: [["v1.4.0", 2], ["v1.3.2", 16], ["v1.3.1", 30]].map(([tagName, days]) => ({ tagName, name: "", publishedAt: iso(Number(days) * DAY), isDraft: false, isPrerelease: false, url: "https://github.com/example/app" })) }],
     [ciRunsPath(APP, REPO, "main"), { items: [...Array.from({ length: 18 }, (_, index) => check(100 + index, "CI", index % 6 === 4 ? "failure" : "success", (index + 1) * 2 * HOUR)), ...Array.from({ length: 12 }, (_, index) => check(200 + index, "Lint", "success", (index + 1) * 3 * HOUR))] }],
     ["/runs?limit=200", { items: runs, nextCursor: "" }],
     ["/schedules?status=active", { items: [

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { FolderClosed, MessageSquare } from "lucide-react";
 import type { Project, Session } from "../../../../api";
-import { AreaChart, Facts, Ring, type RingPart, type Tone } from "../charts";
+import { runStatusLabel } from "../../../conversation/stateWords";
+import { plainModelID } from "../../../settings/modelSettings";
+import { Bars, Facts, Meter, SplitBar, type Part } from "../charts";
 import FitList from "../FitList";
 import type { Feed } from "../feeds";
 import { projectKey, uniqueByFolder } from "../gitSummary";
@@ -9,7 +11,7 @@ import type { Cells } from "../gridLayout";
 import type { WidgetKindId } from "../widgetKinds";
 import type { ChipTone, NextHomeActions, NextHomeData, Translate, WidgetCtx, WidgetImpl, WidgetView } from "../widgetTypes";
 import {
-  DAY, FAILED, RUNNING, UNKNOWN, feedContextFor, feedIn, folderName, isOneByOne, isTopLevel, localDay, ms,
+  DAY, FAILED, RUNNING, UNCLEAR, UNKNOWN, feedContextFor, feedIn, folderName, isOneByOne, isTopLevel, localDay, ms,
   projectName, rowsFit, sessionFolder, shortenPaths, updatedText, waitingItems,
 } from "../widgetUtils";
 
@@ -26,7 +28,7 @@ export function compactNumber(value: number | undefined) {
   if (value === undefined) return UNKNOWN;
   if (value >= 1e9) return `${(value / 1e9).toFixed(1)}B`;
   if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
-  if (value >= 1e3) return `${(value / 1e3).toFixed(1)}k`;
+  if (value >= 1e3) return `${(value / 1e3).toFixed(value >= 1e5 ? 0 : 1)}k`;
   return String(Math.round(value));
 }
 
@@ -50,17 +52,17 @@ function feedGate(feed: Feed | undefined, actions: NextHomeActions, t: Translate
   return undefined;
 }
 
-type RowProps = { main: string; sub?: string; meta?: string; mark?: ReactNode; result?: string; onClick?: () => void; spoken?: string };
+type RowProps = { main: string; sub?: string; meta?: string; mark?: ReactNode; result?: string; state?: string; onClick?: () => void; spoken?: string; thread?: string; folder?: string };
 
-function Row({ main, sub, meta, mark, result, onClick, spoken }: RowProps) {
+function Row({ main, sub, meta, mark, result, state, onClick, spoken, thread, folder }: RowProps) {
   const body = <>
     {mark}
     <span className="nh-row-main"><strong>{main}</strong>{sub && <small>{sub}</small>}</span>
-    {meta && <span className="nh-row-meta">{meta}</span>}
+    {meta && <span className="nh-row-meta" data-state={state}>{meta}</span>}
     {spoken && <span className="sr-only">{spoken}</span>}
   </>;
   return onClick
-    ? <button type="button" className="nh-row" data-result={result} title={main} onClick={onClick}>{body}</button>
+    ? <button type="button" className="nh-row" data-thread-id={thread} data-project-path={folder} data-result={result} title={main} onClick={onClick}>{body}</button>
     : <div className="nh-row" data-result={result} title={main}>{body}</div>;
 }
 
@@ -80,16 +82,17 @@ function listFor(cells: Cells, items: readonly Item[], total: number, t: Transla
 // ---------------------------------------------------------------------------
 // projects — one ranked state per project.
 
-type ProjectState = "waiting" | "failed" | "running" | "changes" | "idle" | "unknown";
+type ProjectState = "waiting" | "failed" | "unclear" | "running" | "changes" | "idle" | "unknown";
 
-const STATE_RANK: ProjectState[] = ["waiting", "failed", "running", "changes", "idle", "unknown"];
+const STATE_RANK: ProjectState[] = ["waiting", "failed", "unclear", "running", "changes", "idle", "unknown"];
 
-const STATE_TONE: Record<ProjectState, ChipTone> = { waiting: "needs", failed: "failed", running: "running", changes: "warn", idle: "neutral", unknown: "neutral" };
+const STATE_TONE: Record<ProjectState, ChipTone> = { waiting: "needs", failed: "failed", unclear: "needs", running: "running", changes: "warn", idle: "neutral", unknown: "neutral" };
 
 function stateWord(state: ProjectState, t: Translate) {
   switch (state) {
     case "waiting": return t("Waiting for you", "判断待ち");
     case "failed": return t("Failed", "失敗");
+    case "unclear": return runStatusLabel("interrupted_unknown", t);
     case "running": return t("Running", "実行中");
     case "changes": return t("Changes", "変更あり");
     case "idle": return t("Idle", "待機");
@@ -111,7 +114,9 @@ export function projectLines(data: NextHomeData, t: Translate): ProjectLine[] {
     const states: ProjectState[] = [];
     if (sessions.some((session) => waitingSessions.has(session.id))) states.push("waiting");
     if (runsKnown) {
-      if (mine.some((run) => FAILED.has(run.Status) && ms(run.EndedAt || run.UpdatedAt) >= failedSince)) states.push("failed");
+      const recent = mine.filter((run) => ms(run.EndedAt || run.UpdatedAt) >= failedSince);
+      if (recent.some((run) => FAILED.has(run.Status))) states.push("failed");
+      if (recent.some((run) => UNCLEAR.has(run.Status))) states.push("unclear");
       if (mine.some((run) => RUNNING.has(run.Status))) states.push("running");
     }
     const git = data.git[key] ?? data.gitFor(project.path);
@@ -126,7 +131,7 @@ export function projectLines(data: NextHomeData, t: Translate): ProjectLine[] {
 
 function projectRow(line: ProjectLine, actions: NextHomeActions, t: Translate, allStates: boolean) {
   const word = allStates ? line.states.map((state) => stateWord(state, t)).join(" · ") : stateWord(line.top, t);
-  return <Row main={line.name} meta={word} result={line.top === "failed" ? "failed" : undefined}
+  return <Row main={line.name} folder={line.path} meta={word} state={line.top} result={line.top === "failed" ? "failed" : undefined}
     mark={line.top === "waiting" ? <span className="nh-needs-mark" aria-hidden="true" /> : undefined}
     onClick={actions.openProject ? () => actions.openProject?.(line.path) : undefined} />;
 }
@@ -166,15 +171,15 @@ function projectsView({ cells, data, actions, t }: WidgetCtx): WidgetView {
 // ---------------------------------------------------------------------------
 // pinned — favourite projects, then pinned threads.
 
-type Pinned = { key: string; name: string; kind: "project" | "thread"; project?: string; open: () => void };
+type Pinned = { key: string; name: string; kind: "project" | "thread"; project?: string; open: () => void; thread?: string; folder?: string };
 
 function pinnedItems(data: NextHomeData, actions: NextHomeActions, t: Translate): Pinned[] {
   const projects = uniqueByFolder(data.projects).filter((project: Project) => project.favorite).map((project): Pinned => ({
-    key: `p:${projectKey(project.path)}`, name: project.name || folderName(project.path), kind: "project", open: () => actions.openProject?.(project.path),
+    key: `p:${projectKey(project.path)}`, name: project.name || folderName(project.path), kind: "project", folder: project.path, open: () => actions.openProject?.(project.path),
   }));
   const threads = data.sessions.filter((session: Session) => session.pinned && !session.archived).map((session): Pinned => {
     const folder = sessionFolder(data, session);
-    return { key: `s:${session.id}`, name: session.title?.trim() || t("Untitled thread", "無題のスレッド"), kind: "thread", project: folder ? projectName(data, folder) : undefined, open: () => actions.openSession(session.id) };
+    return { key: `s:${session.id}`, name: session.title?.trim() || t("Untitled thread", "無題のスレッド"), kind: "thread", project: folder ? projectName(data, folder) : undefined, thread: session.id, open: () => actions.openSession(session.id) };
   });
   return [...projects, ...threads];
 }
@@ -183,14 +188,14 @@ const kindWord = (item: Pinned, t: Translate) => item.kind === "project" ? t("Pr
 
 function pinnedRow(item: Pinned, t: Translate, withProject: boolean) {
   const Icon = item.kind === "project" ? FolderClosed : MessageSquare;
-  return <Row main={item.name} sub={withProject && item.kind === "thread" ? item.project : undefined}
+  return <Row main={item.name} thread={item.thread} folder={item.folder} sub={withProject && item.kind === "thread" ? item.project : undefined}
     mark={<Icon className="nh-mark" size={14} aria-hidden="true" />} spoken={kindWord(item, t)} onClick={item.open} />;
 }
 
 function pinnedView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   if (data.loading) return { state: "loading" };
   const items = pinnedItems(data, actions, t);
-  if (!items.length) return { state: "empty", message: t("Pin threads and projects in the sidebar to open them here.", "サイドバーでスレッドとプロジェクトを固定すると、ここから開けます。") };
+  if (!items.length) return { state: "empty", message: t("Pin a thread or add a project to your favorites to open it here.", "スレッドをピンで固定するか、プロジェクトをお気に入りに追加すると、ここから開けます。") };
   const first = items[0];
   if (isOneByOne(cells)) return { state: "ready", answer: first.name, answerNote: kindWord(first, t), answerLabel: t(`${kindWord(first, t)}: ${first.name}`, `${kindWord(first, t)}：${first.name}`), children: null };
   const withProject = cells.w >= 3;
@@ -304,18 +309,19 @@ function storageView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const action = actions.openSettings && reclaim !== undefined && reclaim > 0 ? { label: t("Reclaim", "回収"), onClick: actions.openSettings } : undefined;
   const head = { state: "ready" as const, answer, answerNote: share, answerLabel, tone, partial, updated, action };
   if (isOneByOne(cells)) return { ...head, children: null };
-  const parts: RingPart[] = [
+  const parts: Part[] = [
     { key: "database", label: t("Database", "データベース"), value: database ?? 0, tone: "series-1", text: byteText(database) },
     { key: "other", label: database !== undefined ? t("Other files", "ほかのファイル") : t("Used", "使用中"), value: other ?? 0, tone: "series-rest", text: byteText(other) },
     { key: "free", label: t("Free", "空き"), value: known ? free : 0, tone: "series-3", text: known ? byteText(free) : UNKNOWN },
   ];
   const disk = known
-    ? <Ring parts={parts} center={cells.h === 1 ? undefined : share} label={t("Disk use: database, other files, free", "ディスクの内訳：データベース・ほかのファイル・空き")} />
+    ? <SplitBar parts={parts} label={t("Disk use: database, other files, free", "ディスクの内訳：データベース・ほかのファイル・空き")} />
     : <><Facts items={[{ key: "database", label: t("Database", "データベース"), value: byteText(database) }, { key: "disk", label: t("Free", "空き"), value: UNKNOWN }]} /><p className="nh-note">{t("Disk size is unknown.", "ディスクの大きさは不明です。")}</p></>;
-  if (cells.h <= 2) return { ...head, children: disk };
+  if (cells.h === 1) return { ...head, lead: "line", children: disk };
+  if (cells.h === 2) return { ...head, children: <div className="nh-foot-end">{disk}</div> };
   // Three rows and taller: what is inside the database, then what it holds.
   const messages = num(stats?.message_bytes);
-  const inside: RingPart[] | undefined = database !== undefined && messages !== undefined && reclaim !== undefined && messages + reclaim <= database ? [
+  const inside: Part[] | undefined = database !== undefined && messages !== undefined && reclaim !== undefined && messages + reclaim <= database ? [
     { key: "messages", label: t("Messages", "メッセージ"), value: messages, tone: "series-1", text: byteText(messages) },
     { key: "records", label: t("Runs, files and index", "実行・ファイル・索引"), value: database - messages - reclaim, tone: "series-2", text: byteText(database - messages - reclaim) },
     { key: "reclaim", label: t("Reclaimable", "回収できる"), value: reclaim, tone: "series-rest", text: byteText(reclaim) },
@@ -328,9 +334,9 @@ function storageView({ cells, data, actions, t }: WidgetCtx): WidgetView {
     { key: "messages", label: t("Messages", "メッセージ"), value: count(stats?.messages) },
   ];
   return { ...head, children: <div className="nh-chart-stack">
-    <div className={cells.w >= 4 ? "nh-split" : "nh-chart-stack"}>
+    <div className="nh-chart-stack">
       {disk}
-      {inside && (cells.w >= 4 || cells.h >= 4) && <Ring parts={inside} wholeLabel={t("In the database", "データベースの中身")} center={byteText(database)} label={t("Inside the database: messages, other records, reclaimable", "データベースの中身：メッセージ・ほかの記録・回収できる分")} />}
+      {inside && (cells.w >= 4 || cells.h >= 4) && <section className="nh-inside"><h3>{t("In the database", "データベースの中身")} <b>{byteText(database)}</b></h3><SplitBar parts={inside} label={t("Inside the database: messages, other records, reclaimable", "データベースの中身：メッセージ・ほかの記録・回収できる分")} /></section>}
     </div>
     <Facts items={cells.w <= 2 && cells.h === 3 ? [facts[0], facts[3]] : facts} />
   </div> };
@@ -361,14 +367,14 @@ function restoreView({ cells, data, actions, t }: WidgetCtx): WidgetView {
     return { id, title: session?.title?.trim() || t("Untitled thread", "無題のスレッド"), project: folder ? projectName(data, folder) : "", files: items.filter((item) => str(item.action)).length };
   }).filter((point) => point.files > 0);
   const partial = loading || failed ? t(`${loading + failed} of ${ids.length} threads not read yet.`, `${ids.length} 件中 ${loading + failed} 件のスレッドは未確認です。`) : undefined;
-  const updated = moved ? t(`${moved} ${moved === 1 ? "thread's" : "threads'"} workspace changed`, `${moved} 件のスレッドは作業場所が変わりました`) : undefined;
+  const updated = moved ? t(`${moved} ${moved === 1 ? "thread's" : "threads'"} workspace changed`, `${moved} 件のスレッドは作業フォルダが変わりました`) : undefined;
   const filesText = (files: number) => t(`${files} ${files === 1 ? "file" : "files"} can go back`, `${files} ファイルを戻せる`);
   if (!points.length) return { state: "empty", partial, message: updated ?? t("No recent thread has files to put back.", "最近のスレッドに、戻せるファイルはありません。") };
   const first = points[0];
   if (isOneByOne(cells)) return { state: "ready", answer: first.title, answerNote: filesText(first.files), answerLabel: t(`${first.title}: ${filesText(first.files)}`, `${first.title}：${filesText(first.files)}`), partial, children: null };
   const withProject = cells.w >= 3;
   const cap = cells.w <= 2 && cells.h <= 2 ? (cells.w === 2 && cells.h === 2 ? 4 : 2) : 10;
-  const rows = points.slice(0, 10).map((point) => ({ key: point.id, node: <Row main={point.title} sub={withProject ? point.project || undefined : undefined}
+  const rows = points.slice(0, 10).map((point) => ({ key: point.id, node: <Row main={point.title} thread={point.id} sub={withProject ? point.project || undefined : undefined}
     meta={t(`${point.files} ${point.files === 1 ? "file" : "files"}`, `${point.files} ファイル`)} spoken={t("can go back", "を戻せる")} onClick={() => actions.openSession(point.id)} /> }));
   return { state: "ready", partial, updated, children: listFor(cells, rows, points.length, t, cap) };
 }
@@ -396,7 +402,7 @@ function usageDailyView({ cells, data, actions, t }: WidgetCtx): WidgetView {
     .map((day) => [str(day.day), { tokens: (num(day.input_tokens) ?? 0) + (num(day.output_tokens) ?? 0), unknown: num(day.unknown) ?? 0 }]));
   const today = localDay(data.now);
   const todayUse = today >= since ? recorded.get(today) ?? { tokens: 0, unknown: 0 } : undefined;
-  const answer = todayUse ? t(`${compactNumber(todayUse.tokens)} today`, `今日 ${compactNumber(todayUse.tokens)}`) : UNKNOWN;
+  const answer = todayUse ? t(`${compactNumber(todayUse.tokens)} tokens`, `${compactNumber(todayUse.tokens)} トークン`) : UNKNOWN;
   const answerLabel = todayUse ? t(`${todayUse.tokens} tokens today`, `今日 ${todayUse.tokens} トークン`) : t("Today is not recorded", "今日は記録なし");
   const updated = updatedText(feed?.state === "ready" ? feed.fetchedAt : undefined, data.now, t);
   const action = actions.openSettings ? { label: t("Models", "モデル"), onClick: actions.openSettings } : undefined;
@@ -404,22 +410,23 @@ function usageDailyView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const days = Array.from({ length: count }, (_, index) => localDay(data.now - (count - 1 - index) * DAY));
   const unknownCalls = days.filter((day) => day >= since).reduce((sum, day) => sum + (recorded.get(day)?.unknown ?? 0), 0);
   const partial = unknownCalls > 0 ? t(`${unknownCalls} calls did not report their tokens.`, `${unknownCalls} 回の呼び出しはトークン数が不明です。`) : undefined;
-  const head = { state: "ready" as const, answer, answerLabel, action, updated, partial };
+  const head = { state: "ready" as const, answer, answerLabel, answerNote: t("today", "今日"), action, updated, partial };
   if (isOneByOne(cells)) return { ...head, answer: todayUse ? compactNumber(todayUse.tokens) : UNKNOWN, children: null };
   const short = (day: string) => day.slice(5).replace("-", "/");
   const compact = cells.h === 1;
-  const chart = <AreaChart compact={compact}
-    points={days.map((day, index) => {
+  const chart = <Bars compact={compact} now
+    columns={days.map((day, index) => {
       const use = recorded.get(day)?.tokens ?? 0;
       const fromEnd = count - 1 - index;
+      const label = short(day);
       return {
-        label: day < since ? short(day) : `${short(day)} ${t(`${use} tokens`, `${use} トークン`)}`,
-        short: count > 7 ? (fromEnd % 7 === 0 ? short(day) : "") : short(day).slice(3),
-        value: day < since ? undefined : use,
+        label, missing: day < since, values: [use], spoken: t(`${use} tokens`, `${use} トークン`),
+        short: fromEnd === 0 ? t("Today", "今日") : count > 7 ? (index === 0 || (fromEnd % 7 === 0 && index > 2) ? label : "") : label.slice(3),
       };
     })}
-    missingLabel={t("Not recorded", "記録なし")} topLabel={compactNumber}
+    missingLabel={t("Not recorded", "記録なし")}
     label={t(`Tokens per day, last ${count} days`, `1 日ごとのトークン（${count} 日）`)} />;
+  if (compact) return { ...head, lead: "line", children: chart };
   if (cells.h <= 2) return { ...head, children: chart };
   // Three rows and taller: the figures behind the same days.
   const kept = days.filter((day) => day >= since).map((day) => ({ day, tokens: recorded.get(day)?.tokens ?? 0 }));
@@ -439,9 +446,7 @@ function usageDailyView({ cells, data, actions, t }: WidgetCtx): WidgetView {
 
 const USAGE_MODELS = "/usage?since=30d";
 
-const MODEL_TONES: Tone[] = ["series-1", "series-2", "series-3"];
-
-type ModelUse = { name: string; tokens: number; unknownMost: boolean };
+type ModelUse = { id: string; name: string; tokens: number; unknownMost: boolean };
 
 function usageByModelView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const feed = feedIn(data, USAGE_MODELS);
@@ -453,7 +458,8 @@ function usageByModelView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const models: ModelUse[] = objects(report?.models).map((model) => {
     const runs = num(model.runs) ?? 0;
     const unknown = num(model.unknown) ?? 0;
-    return { name: str(model.model) || t("Server default model", "サーバーの既定のモデル"), tokens: (num(model.input_tokens) ?? 0) + (num(model.output_tokens) ?? 0), unknownMost: runs > 0 && unknown * 2 > runs };
+    const id = str(model.model);
+    return { id, name: plainModelID(id) || t("Server default model", "サーバーの既定のモデル"), tokens: (num(model.input_tokens) ?? 0) + (num(model.output_tokens) ?? 0), unknownMost: runs > 0 && unknown * 2 > runs };
   }).sort((a, b) => b.tokens - a.tokens);
   if (!models.length) return { state: "empty", answer: UNKNOWN, answerLabel: t("No usage in the last 30 days", "直近 30 日の記録なし"), action, message: t("No model was used in the last 30 days.", "直近 30 日にモデルを使っていません。") };
   const runs = num(report?.runs) ?? 0;
@@ -469,21 +475,21 @@ function usageByModelView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const partial = unknown > 0 ? t(`${unknown} calls did not report their tokens.`, `${unknown} 回の呼び出しはトークン数が不明です。`) : undefined;
   const head = { state: "ready" as const, answer: topShare, answerNote: cells.w <= 2 && cells.h >= 2 ? undefined : top.name, answerLabel, action, updated, partial };
   if (isOneByOne(cells)) return { ...head, children: null };
-  const shareText = (tokens: number) => `${compactNumber(tokens)} · ${percent(tokens, total)}`;
-  // Three models get a colour of their own; the rest share the grey part and are still written out where they fit.
-  const toPart = (model: ModelUse, tone: Tone): RingPart => ({ key: model.name, label: model.name, value: model.unknownMost ? 0 : model.tokens, tone,
-    text: model.unknownMost ? UNKNOWN : cells.w >= 3 && cells.h >= 2 ? shareText(model.tokens) : percent(model.tokens, total) });
-  const named = models.slice(0, 3).map((model, index) => toPart(model, MODEL_TONES[index]));
-  const others = models.slice(3);
-  const otherTokens = others.reduce((sum, model) => sum + model.tokens, 0);
-  const parts = others.length ? [...named, { key: "other", label: t("Other", "その他"), value: otherTokens, tone: "series-rest" as Tone, text: cells.w >= 3 && cells.h >= 2 ? shareText(otherTokens) : percent(otherTokens, total) }] : named;
-  const listed = cells.h >= 3 && others.length ? others.slice(0, 6).map((model) => toPart(model, "series-rest")) : [];
+  // One bar per model, longest first: the name and its share are written, so no model needs a colour of its own.
+  const room = cells.h === 1 ? 1 : cells.h === 2 ? 4 : 8;
+  const fits = models.length <= room ? models.length : Math.max(1, room - 1);
+  const others = models.slice(fits);
+  const line = (key: string, name: string, tokens: number, known: boolean, other = false) => <li key={key}><div className="nh-row" title={name}>
+    <span className="nh-row-main"><strong>{name}</strong></span>
+    {known && <Meter share={tokens / Math.max(1, top.tokens)} tone={other ? "series-rest" : "accent"} />}
+    <span className="nh-row-meta">{!known ? UNKNOWN : cells.w >= 3 ? `${compactNumber(tokens)} · ${percent(tokens, total)}` : percent(tokens, total)}</span>
+  </div></li>;
   return {
     ...head,
-    children: <>
-      <Ring parts={parts} rest={listed} center={cells.h === 1 ? undefined : topShare} label={t("Tokens by model, last 30 days", "モデルごとのトークン（30 日）")} />
-      {listed.length > 0 && others.length > listed.length && <p className="nh-note">{t(`${others.length - listed.length} more`, `ほか ${others.length - listed.length} 件`)}</p>}
-    </>,
+    children: <div className={cells.h === 2 ? "nh-foot-end" : undefined}><ul className="nh-rows" aria-label={t("Tokens by model, last 30 days", "モデルごとのトークン（30 日）")}>
+      {models.slice(0, fits).map((model) => line(model.id, model.name, model.tokens, !model.unknownMost))}
+      {others.length > 0 && cells.h > 1 && line("other", t(`Other (${others.length})`, `その他（${others.length}）`), others.reduce((sum, model) => sum + model.tokens, 0), true, true)}
+    </ul></div>,
   };
 }
 

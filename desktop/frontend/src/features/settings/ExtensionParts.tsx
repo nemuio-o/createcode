@@ -2,8 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowLeft, BookText, ChevronRight, Ellipsis, Plug, Plus, Puzzle, Star } from "lucide-react";
 import { useI18n } from "../../i18n";
-import { MenuList } from "../home/next/HomeMenu";
-import type { HomeMenuItem } from "../home/next/HomeMenu";
+import { MenuList, type MenuItem } from "../app/MenuList";
 
 export type ExtensionKind = "connection" | "plugin" | "skill";
 export type Tone = "warn" | "error";
@@ -55,7 +54,7 @@ export function AddButton({ name, busy, disabled, onAdd }: { name: string; busy?
   return <button type="button" className="icon ext-action" aria-label={label} title={label} aria-busy={busy || undefined} disabled={disabled} onClick={onAdd}><Plus size={17} aria-hidden="true" /></button>;
 }
 
-export function MoreMenu({ name, items }: { name: string; items: HomeMenuItem[] }) {
+export function MoreMenu({ name, items }: { name: string; items: MenuItem[] }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement | null>(null);

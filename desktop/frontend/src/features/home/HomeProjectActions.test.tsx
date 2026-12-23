@@ -26,7 +26,7 @@ test("project actions update favorites and require confirmation before removing 
     assert.deepEqual(favoriteChanges, [[project.path, true]]);
 
     await act(async () => container.querySelector<HTMLButtonElement>(".home-project-remove-trigger")!.click());
-    assert.match(container.textContent || "", /files and threads will be kept/i);
+    assert.match(container.textContent || "", /folder and threads will not be deleted/i);
     assert.deepEqual(removals, []);
     await act(async () => container.querySelector<HTMLButtonElement>(".home-project-remove-cancel")!.click());
     assert.equal(container.querySelector(".home-project-remove-confirm"), null);
@@ -35,6 +35,36 @@ test("project actions update favorites and require confirmation before removing 
     await act(async () => container.querySelector<HTMLButtonElement>(".home-project-remove-confirm-action")!.click());
     assert.deepEqual(removals, [project.path]);
     assert.equal(container.querySelector(".home-project-remove-confirm"), null);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test("remove from project list is hidden when canRemove is false and disabled while offline", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(createElement(HomeProjectActions, {
+      project,
+      canRemove: false,
+      onSetFavorite: async () => {},
+      onRemove: async () => {},
+    })));
+    assert.equal(container.querySelector(".home-project-remove-trigger"), null);
+    assert.ok(container.querySelector("button[aria-pressed]"));
+
+    await act(async () => root.render(createElement(HomeProjectActions, {
+      project,
+      canRemove: true,
+      disabled: true,
+      onSetFavorite: async () => {},
+      onRemove: async () => {},
+    })));
+    const trigger = container.querySelector<HTMLButtonElement>(".home-project-remove-trigger");
+    assert.ok(trigger);
+    assert.equal(trigger.disabled, true);
   } finally {
     await act(async () => root.unmount());
     container.remove();

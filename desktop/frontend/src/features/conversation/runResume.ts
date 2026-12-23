@@ -27,7 +27,7 @@ export function resumeReasonText(reason: string, t: T): string {
   switch (reason) {
     case "open_intents": return t("Can't resume yet: a tool's outcome is still unknown. Check it first.", "まだ再開できません。結果の分からないツールがあります。先に確かめてください。");
     case "session_busy": return t("Can't resume while another run in this conversation is queued or running.", "この会話で別の実行が待機中か実行中のため、再開できません。");
-    case "workspace_missing": return t("Can't resume: the project folder is gone.", "プロジェクトのフォルダーが見つからないため、再開できません。");
+    case "workspace_missing": return t("Can't resume: the project folder is gone.", "プロジェクトのフォルダが見つからないため、再開できません。");
     case "stopped": return t("Can't resume: the run was stopped, or its process is still held.", "止められた実行か、処理がまだ残っているため、再開できません。");
     case "active": return t("Can't resume: the run is still active.", "実行がまだ動いているため、再開できません。");
     default: return t("Can't resume this run.", "この実行は再開できません。");
@@ -78,7 +78,7 @@ export function retryReasonText(reason: string, t: T): string {
     case "open_intents": return t("Can't retry yet: a tool's outcome is still unknown. Check it first.", "まだ再試行できません。結果の分からないツールがあります。先に確かめてください。");
     case "session_busy": return t("Can't retry while another run in this conversation is queued or running.", "この会話で別の実行が待機中か実行中のため、再試行できません。");
     case "newer_run": return t("Can't retry: a later run already continued this conversation.", "この会話は後の実行で続いているため、再試行できません。");
-    case "workspace_missing": return t("Can't retry: the project folder is gone.", "プロジェクトのフォルダーが見つからないため、再試行できません。");
+    case "workspace_missing": return t("Can't retry: the project folder is gone.", "プロジェクトのフォルダが見つからないため、再試行できません。");
     case "active": return t("Can't retry: the run is still active.", "実行がまだ動いているため、再試行できません。");
     default: return t("Can't retry this run.", "この実行は再試行できません。");
   }

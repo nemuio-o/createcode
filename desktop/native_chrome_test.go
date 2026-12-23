@@ -129,7 +129,7 @@ func TestBuildAppMenuPerOS(t *testing.T) {
 	if mac.FindByRole(application.Quit) != nil {
 		t.Fatal("darwin: Quit must be our item (active-Run check), not the Quit role")
 	}
-	for _, label := range []string{"Settings…", "Quit CreateCode", "New Session", "Open Quickly…", "Close Window", "Find in Session", "Zoom In", "Zoom Out", "Actual Size"} {
+	for _, label := range []string{"Settings…", "Quit CreateCode", "New Thread", "Open Quickly…", "Close Window", "Find in Thread", "Zoom In", "Zoom Out", "Actual Size"} {
 		if mac.FindByLabel(label) == nil {
 			t.Fatalf("darwin: missing %q", label)
 		}
@@ -144,7 +144,7 @@ func TestBuildAppMenuPerOS(t *testing.T) {
 	if !gpu.item.Checked() {
 		t.Fatal("linux: acceleration on demand should show as checked")
 	}
-	if linux.FindByLabel("New Session") == nil || linux.FindByLabel("Quit") == nil {
+	if linux.FindByLabel("New Thread") == nil || linux.FindByLabel("Quit") == nil {
 		t.Fatal("linux: missing primary menu commands")
 	}
 }

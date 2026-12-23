@@ -82,20 +82,28 @@ test("approvals 3x1 shows the kind, title and thread of the oldest item", () => 
   assert.doesNotMatch(markup, /Edit:/, "only one row at a single row height");
 });
 
-test("approvals 3x2 lists items in request order with thread and project names, never paths or times", () => {
-  const markup = html(view("approvals", c(3, 2)).children);
-  const order = ["Question: Webhook retries", "Approval: Bash", "Approval: Edit"].map((text) => markup.indexOf(text));
-  assert.ok(order.every((index) => index >= 0) && order[0] < order[1] && order[1] < order[2], markup);
+test("approvals 3x2 opens with the oldest one, what it wants to do and the way to it; the next one is named", () => {
+  const card = view("approvals", c(3, 2));
+  assert.equal(card.lead, "count");
+  assert.equal(card.tint, "needs");
+  const markup = html(card.children);
+  assert.match(markup, /Docs site · Question/);
+  assert.match(markup, /Should failed webhook deliveries be retried/);
+  assert.match(markup, /class="primary"[^>]*>Review and decide</);
+  assert.match(markup, /Next: [^<]* · 1 more</);
+  const tall = html(view("approvals", c(3, 4)).children);
+  const order = ["Review and decide", "Approval: Bash", "Approval: Edit"].map((text) => tall.lastIndexOf(text));
+  assert.ok(order.every((index) => index >= 0) && order[0] < order[1] && order[1] < order[2], tall);
   assert.match(markup, /AcmeLedger · AcmeLedger|AcmeLedger の請求 API/);
   assert.doesNotMatch(markup, /acme-ledger|docs-site|C:\\\\/);
   assert.doesNotMatch(markup, /\d+:\d\d/, "no wait times in the approvals list");
-  assert.doesNotMatch(markup.replace(/ title="[^"]*"/g, ""), /pnpm --filter/, "targets are shown only at 4 columns and wider");
+  assert.doesNotMatch(markup.replace(/ title="[^"]*"/g, ""), /pnpm --filter/, "only the oldest one says what it wants to do");
 });
 
-test("approvals 6x4 adds the target or question text as the second line", () => {
+test("approvals 6x4 says what the oldest one wants to do, in full words, and never decides inline", () => {
   const markup = html(view("approvals", c(6, 4)).children);
-  assert.match(markup, /pnpm --filter api run test/);
-  assert.match(markup, /apps\/api\/migrations\/0012_cancel_reason\.sql/);
+  const command = html(view("approvals", c(6, 4), makeData({ questions: [] })).children);
+  assert.match(command, /<code[^>]*>[^<]*pnpm --filter api run test/);
   assert.match(markup, /Should failed webhook deliveries be retried/);
   assert.doesNotMatch(markup, /Allow|Deny/, "no inline approve or deny");
 });
@@ -177,8 +185,8 @@ test("needs-check 1x1 shows the count with a warning chip", () => {
 
 test("needs-check 3x2 shows what failed and why without resolve controls", () => {
   const rows = html(view("needs-check", c(3, 2), makeData(), makeActions([], { resolveNotice: async () => {} })).children);
-  assert.match(rows, /Interrupted: Rewrite the onboarding/);
-  assert.match(rows, /AcmeLedger · Command failed: invoices\.ts:42 type error/);
+  assert.match(rows, /Outcome unknown<\/strong><small>Rewrite the onboarding/);
+  assert.match(rows, /Command failed: invoices\.ts:42 type error<\/strong><small>Failed · /);
   assert.doesNotMatch(rows, /Mark checked/);
 });
 
@@ -188,9 +196,8 @@ test("needs-check 6x4 shows the reason line and resolves with a two-step control
   const actions = makeActions([], { resolveNotice: async (id) => { if (fail) { fail = false; throw new Error("503"); } resolved.push(id); } });
   const result = view("needs-check", c(6, 4), makeData(), actions);
   const markup = html(result.children);
-  assert.match(markup, /Failed: AcmeLedger/);
-  assert.match(markup, /AcmeLedger · Command failed: invoices\.ts:42 type error/);
-  assert.match(markup, /Docs site · The run stopped before its result was saved\./);
+  assert.match(markup, /Command failed: invoices\.ts:42 type error<\/strong><small>Failed · AcmeLedger/);
+  assert.match(markup, /The run stopped before its result was saved\./);
   assert.doesNotMatch(markup, /acme-ledger\\|older duplicate|resolved already/);
 
   const container = document.createElement("div"); document.body.append(container);

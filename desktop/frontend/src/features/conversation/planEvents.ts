@@ -80,7 +80,7 @@ export function latestPlanSignal(events: EventRow[]): number {
 
 export function planStatusLabel(status: PlanStatus, t: Translate): string {
   switch (status) {
-    case "awaiting_approval": return t("Awaiting your approval", "承認待ち");
+    case "awaiting_approval": return t("Waiting for you", "判断待ち");
     case "approved": return t("Approved", "承認済み");
     case "rejected": return t("Rejected", "却下");
     case "draft": return t("Changes requested", "修正を依頼中");

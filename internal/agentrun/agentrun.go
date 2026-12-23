@@ -48,7 +48,7 @@ func SubAgentRunner(cfg config.Config, ws *tool.Workspace) func(context.Context,
 			BudgetSteps: cfg.BudgetSteps,
 			Retries:     config.RetriesFromEnv(),
 		})
-		return ag.Run(ctx, prompt)
+		return ag.Run(provider.WithSessionID(ctx, ""), prompt)
 	}
 }
 

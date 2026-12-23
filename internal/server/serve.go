@@ -43,6 +43,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/core"
 	"github.com/nemuio-o/createcode/internal/devserver"
 	"github.com/nemuio-o/createcode/internal/github"
+	"github.com/nemuio-o/createcode/internal/gitops"
 	"github.com/nemuio-o/createcode/internal/hooks"
 	"github.com/nemuio-o/createcode/internal/i18n"
 	"github.com/nemuio-o/createcode/internal/keepawake"
@@ -451,11 +452,7 @@ func newServer(st *session.Store, token string, ledger *run.Store, max int, wait
 	if wait <= 0 {
 		wait = serveWaitDefault
 	}
-	configDir, _ := os.UserConfigDir()
-	var tempWorkspaceRoot string
-	if configDir != "" {
-		tempWorkspaceRoot = filepath.Join(configDir, "CreateCode", "workspaces")
-	}
+	tempWorkspaceRoot := TemporaryWorkspaceRoot()
 	shares, _ := share.Open()
 	backgroundCtx, cancelBackground := context.WithCancel(context.Background())
 	asks := newAskBroker()
@@ -657,7 +654,11 @@ func (s *server) registerRoutes(mux *apiroutes.Mux) {
 	})
 	mux.HandleFunc("/mcp", s.handleMCPPublish)
 	mux.HandleFunc("/api/v1/version", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"version": buildinfo.Version, "apiVersion": apiVersion})
+		admin := true
+		if info, ok := authFrom(r.Context()); ok {
+			admin = info.scopes["admin"]
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"version": buildinfo.Version, "apiVersion": apiVersion, "admin": admin})
 	})
 	mux.HandleFunc("/share/{token}", s.handlePublicShare)
 	mux.HandleFunc("/api/v1/shares", s.handleShares)
@@ -758,6 +759,7 @@ func (s *server) registerRoutes(mux *apiroutes.Mux) {
 	mux.HandleFunc("/api/v1/sessions/{id}/compact", s.sessionOwnerGuard(s.handleSessionCompact))
 	mux.HandleFunc("/api/v1/sessions/{id}/usage", s.sessionOwnerGuard(s.handleSessionUsage))
 	mux.HandleFunc("/api/v1/sessions/{id}/workspace-association", s.sessionOwnerGuard(s.handleSessionWorkspaceAssociation))
+	mux.HandleFunc("/api/v1/sessions/{id}/promote", s.sessionOwnerGuard(s.handleSessionPromote))
 	mux.HandleFunc("/api/v1/sessions/{id}/model", s.sessionOwnerGuard(s.handleSessionModel))
 	mux.HandleFunc("/api/v1/sessions/{id}/plan", s.sessionOwnerGuard(s.handleSessionPlan))
 	mux.HandleFunc("/api/v1/sessions/{id}/plan/decision", s.sessionOwnerGuard(s.handleSessionPlanDecision))
@@ -920,6 +922,7 @@ func (s *server) registerRoutes(mux *apiroutes.Mux) {
 	mux.HandleFunc("/api/v1/approvals", s.handleApprovals)
 	mux.HandleFunc("/api/v1/approvals/{id}", s.approvalOwnerGuard(s.handleApprovalGet))
 	mux.HandleFunc("/api/v1/approvals/{id}/{action}", s.approvalOwnerGuard(s.handleApprovalAction))
+	mux.HandleFunc("/api/v1/plans", s.handleWaitingPlans)
 	mux.HandleFunc("/api/v1/questions", s.handleQuestions)
 	mux.HandleFunc("/api/v1/questions/{id}/answer", s.handleQuestionAnswer)
 	mux.HandleFunc("/api/v1/push/vapid-public-key", s.handlePushVAPIDPublicKey)
@@ -2860,20 +2863,31 @@ func (s *server) handleSessionItem(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"`+sessionETag(updated)+`"`)
 		writeJSON(w, http.StatusOK, updated)
 	case http.MethodDelete:
-		for _, sid := range s.live.Active() {
-			if sid == id {
-				writeProblem(w, http.StatusConflict, "session busy", "stop the active run before deleting this session")
-				return
-			}
-		}
-		n, err := s.st.DeleteSession(r.Context(), id)
+		temporary, err := s.st.IsTemporarySession(r.Context(), id)
 		if err != nil {
+			writeProblem(w, http.StatusInternalServerError, "delete failed", err.Error())
+			return
+		}
+		var n int64
+		if ok, err := s.removeSessions(w, r, stopRunningQuery(r), func() (err error) {
+			if err := s.liveSessionError(id); err != nil {
+				return err
+			}
+			n, err = s.st.DeleteSession(r.Context(), id)
+			return err
+		}); !ok {
+			return
+		} else if err != nil {
 			writeProblem(w, http.StatusInternalServerError, "delete failed", err.Error())
 			return
 		}
 		if n == 0 {
 			writeProblem(w, http.StatusNotFound, "not found", "no session "+id)
 			return
+		}
+		s.closeSessionTerminals(id)
+		if temporary {
+			s.removeTemporaryWorkspaces([]string{id})
 		}
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -3076,7 +3090,8 @@ func (s *server) handleTrashPurge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Confirm bool `json:"confirm"`
+		Confirm     bool `json:"confirm"`
+		StopRunning bool `json:"stopRunning"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -3085,11 +3100,22 @@ func (s *server) handleTrashPurge(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusBadRequest, "confirmation required", "purging the trash is irreversible; pass {\"confirm\":true}")
 		return
 	}
-	n, err := s.st.PurgeTrashed(r.Context())
+	temporary, err := s.st.TemporarySessionIDsInTrash(r.Context())
 	if err != nil {
 		writeProblem(w, http.StatusInternalServerError, "purge failed", err.Error())
 		return
 	}
+	var n int64
+	if ok, err := s.removeSessions(w, r, body.StopRunning, func() (err error) {
+		n, err = s.st.PurgeTrashed(r.Context())
+		return err
+	}); !ok {
+		return
+	} else if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "purge failed", err.Error())
+		return
+	}
+	s.removePurgedTemporaryWorkspaces(r.Context(), temporary)
 	writeJSON(w, http.StatusOK, map[string]int64{"purged": n})
 }
 
@@ -3101,7 +3127,11 @@ func (s *server) handleSessionTrash(w http.ResponseWriter, r *http.Request) {
 	if !requireIdempotencyKey(w, r) {
 		return
 	}
-	if err := s.st.SetTrashed(r.Context(), r.PathValue("id")); err != nil {
+	if ok, err := s.removeSessions(w, r, stopRunningQuery(r), func() error {
+		return s.st.SetTrashed(r.Context(), r.PathValue("id"))
+	}); !ok {
+		return
+	} else if err != nil {
 		writeProblem(w, http.StatusNotFound, "not found", err.Error())
 		return
 	}
@@ -6568,11 +6598,15 @@ func (s *server) handleChanges(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspaceSession(w, r, root, r.URL.Query().Get("sessionID")) {
 		return
 	}
-	res, ok := runWorkspaceGitRequest(w, r, root, "git status --porcelain")
+	// -z writes names as they are; without it Git quotes spaces and any letter outside ASCII.
+	res, ok := runWorkspaceGitRequest(w, r, root, "git --no-optional-locks status --porcelain -z")
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": parsePorcelain(res.Output)})
+	// Up to the last NUL: a very long list is cut at the output limit, in the middle of a name.
+	files := gitops.ParseStatus(res.Stdout[:strings.LastIndexByte(res.Stdout, 0)+1])
+	files = gitops.ExpandUntracked(r.Context(), root, files)
+	writeJSON(w, http.StatusOK, map[string]any{"items": changeItems(files)})
 }
 
 func (s *server) handleDiff(w http.ResponseWriter, r *http.Request) {
@@ -6587,11 +6621,16 @@ func (s *server) handleDiff(w http.ResponseWriter, r *http.Request) {
 	if !s.authorizeBackupDiff(w, r, root, "") {
 		return
 	}
-	res, ok := runWorkspaceGitRequest(w, r, root, "git --no-pager diff")
+	res, ok := runWorkspaceGitRequest(w, r, root, "git --no-optional-locks -c diff.autoRefreshIndex=false --no-pager diff")
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"diff": res.Output})
+	// Only what Git printed as the diff: its warnings (line endings, for one) go to stderr.
+	diff := res.Stdout
+	if res.StdoutTruncated {
+		diff += tool.TruncationNote()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"diff": diff})
 }
 
 type changeItem struct {
@@ -6599,18 +6638,10 @@ type changeItem struct {
 	Path   string `json:"path"`
 }
 
-func parsePorcelain(out string) []changeItem {
+func changeItems(files []gitops.FileStatus) []changeItem {
 	var items []changeItem
-	for _, line := range strings.Split(out, "\n") {
-		if len(line) < 4 {
-			continue
-		}
-		status := strings.TrimSpace(line[:2])
-		path := strings.TrimSpace(line[3:])
-		if i := strings.Index(path, " -> "); i >= 0 {
-			path = path[i+4:]
-		}
-		items = append(items, changeItem{Status: status, Path: path})
+	for _, file := range files {
+		items = append(items, changeItem{Status: strings.TrimSpace(string([]byte{file.Index, file.Worktree})), Path: file.Path})
 	}
 	return items
 }
@@ -7571,6 +7602,7 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 		askOpts.Session = sessionID
 		ctx = tool.WithAsk(ctx, askOpts)
 	}
+	ctx = provider.WithSessionID(ctx, sessionID)
 	client := provider.ForModelWithKeys(cfg.BaseURL, configKeyPool(cfg), cfg.Model)
 	var parentAgent *agent.Agent
 	registry := core.BuildRegistry(core.RegistryOptions{
@@ -7709,6 +7741,10 @@ func runPromptCore(ctx context.Context, st *session.Store, live *run.LiveRegistr
 	ag.SetNudgeObserver(func(e agent.NudgeEvent) {
 		payload, _ := json.Marshal(e)
 		_, _ = st.AppendEvent(context.WithoutCancel(ctx), sessionID, "nudge", string(payload))
+	})
+	ag.SetRetryObserver(func(e agent.RetryEvent) {
+		payload, _ := json.Marshal(e)
+		_, _ = st.AppendEvent(context.WithoutCancel(ctx), sessionID, "model-retry", string(payload))
 	})
 	parentAgent = ag
 	applyPromptStrategy(ag, initialPrompt, cfg.BudgetSteps)

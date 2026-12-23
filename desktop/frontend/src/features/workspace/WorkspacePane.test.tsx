@@ -24,7 +24,7 @@ async function flush() {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
-async function render(overrides: { connected?: boolean; error?: WorkspaceFailure | null; onConnect?: () => void; onRefresh?: () => void }) {
+async function render(overrides: { connected?: boolean; error?: WorkspaceFailure | null; onConnect?: () => void; onRefresh?: () => void; details?: Parameters<typeof Workspace>[0]["details"] }) {
   // These tests start with the panels already open; an unsaved layout is read from the empty key.
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: dom.window.localStorage });
   localStorage.setItem("", JSON.stringify({ panels: ["Files", "Git", "Shell", "Diff:*"], tab: "Files" }));
@@ -67,6 +67,7 @@ async function render(overrides: { connected?: boolean; error?: WorkspaceFailure
     onConnect: overrides.onConnect,
     width: 420,
     onWidth() {},
+    details: overrides.details,
   })));
   await flush();
   return {
@@ -144,4 +145,39 @@ test("Rename file appears only once a file is chosen", async () => {
   } finally {
     await view.cleanup();
   }
+});
+
+test("the thread details are the first tab, or stay above the tabs", async () => {
+  const events: string[] = [];
+  const details = (place: "tab" | "top" | "off") => ({
+    place, height: 45, onHeight: (height: number) => events.push(`height ${height}`), onOpen: () => events.push("open"), onClose: () => events.push("close"),
+    onFront: (front: boolean) => events.push(`front ${front}`), render: () => createElement("p", { className: "probe" }, "Details here"),
+  });
+  const names = (view: Awaited<ReturnType<typeof render>>) => [...view.container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
+  const tab = await render({ details: details("tab") });
+  try {
+    assert.deepEqual(names(tab), ["Overview", "Files", "Git", "Shell", "Diff"]);
+    assert.equal(tab.container.querySelector(".probe"), null, "the tab that was open stays open");
+    await act(async () => { tab.container.querySelector<HTMLButtonElement>('[role="tab"]')!.click(); });
+    assert.ok(tab.container.querySelector(".probe"));
+    assert.equal(events.at(-1), "front true");
+    await act(async () => { tab.container.querySelector<HTMLButtonElement>('[aria-label="Close Overview tab"]')!.click(); });
+    assert.ok(events.includes("close"));
+  } finally { await tab.cleanup(); }
+  const top = await render({ details: details("top") });
+  try {
+    assert.deepEqual(names(top), ["Files", "Git", "Shell", "Diff"]);
+    assert.ok(top.container.querySelector(".workspace-top .probe"));
+    assert.ok(top.container.querySelector(".file-tree"), "the files stay in view below");
+    // Its arrow keys are checked in a real browser (e2e scenario 10): jsdom cannot type into an input.
+    assert.equal(top.container.querySelector<HTMLInputElement>(".workspace-split input")!.value, "45");
+  } finally { await top.cleanup(); }
+  const off = await render({ details: details("off") });
+  try {
+    assert.equal(off.container.querySelector(".probe"), null);
+    await act(async () => { off.container.querySelector<HTMLButtonElement>('[aria-label="New tab"]')!.click(); });
+    const row = [...off.container.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Overview"));
+    await act(async () => { row!.click(); });
+    assert.ok(events.includes("open"));
+  } finally { await off.cleanup(); }
 });

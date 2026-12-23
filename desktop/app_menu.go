@@ -63,7 +63,7 @@ func buildMacMenu(h menuHandlers, withSystemRoles bool) *application.Menu {
 	})
 
 	file := menu.AddSubmenu("File")
-	file.Add("New Session").SetAccelerator("CmdOrCtrl+N").OnClick(h.action(menuActionNewSession))
+	file.Add("New Thread").SetAccelerator("CmdOrCtrl+N").OnClick(h.action(menuActionNewSession))
 	file.Add("Open Quickly…").SetAccelerator("CmdOrCtrl+K").OnClick(h.action(menuActionQuickOpen))
 	file.AddSeparator()
 	file.Add("Close Window").SetAccelerator("CmdOrCtrl+W").OnClick(func(*application.Context) {
@@ -77,7 +77,7 @@ func buildMacMenu(h menuHandlers, withSystemRoles bool) *application.Menu {
 	}
 
 	view := menu.AddSubmenu("View")
-	view.Add("Find in Session").SetAccelerator("CmdOrCtrl+F").OnClick(h.action(menuActionFind))
+	view.Add("Find in Thread").SetAccelerator("CmdOrCtrl+F").OnClick(h.action(menuActionFind))
 	view.AddSeparator()
 	view.Add("Actual Size").SetAccelerator("CmdOrCtrl+0").OnClick(h.action(menuActionZoomReset))
 	view.Add("Zoom In").SetAccelerator("CmdOrCtrl+=").OnClick(h.action(menuActionZoomIn))
@@ -92,9 +92,9 @@ func buildMacMenu(h menuHandlers, withSystemRoles bool) *application.Menu {
 
 func buildLinuxMenu(h menuHandlers) *application.Menu {
 	menu := application.NewMenu()
-	menu.Add("New Session").SetAccelerator("CmdOrCtrl+N").OnClick(h.action(menuActionNewSession))
+	menu.Add("New Thread").SetAccelerator("CmdOrCtrl+N").OnClick(h.action(menuActionNewSession))
 	menu.Add("Open Quickly…").SetAccelerator("CmdOrCtrl+K").OnClick(h.action(menuActionQuickOpen))
-	menu.Add("Find in Session").SetAccelerator("CmdOrCtrl+F").OnClick(h.action(menuActionFind))
+	menu.Add("Find in Thread").SetAccelerator("CmdOrCtrl+F").OnClick(h.action(menuActionFind))
 	menu.AddSeparator()
 	menu.Add("Zoom In").SetAccelerator("CmdOrCtrl+=").OnClick(h.action(menuActionZoomIn))
 	menu.Add("Zoom Out").SetAccelerator("CmdOrCtrl+-").OnClick(h.action(menuActionZoomOut))

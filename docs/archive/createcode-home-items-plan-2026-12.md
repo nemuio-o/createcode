@@ -36,7 +36,7 @@
 
 ## c. 日ごとの使用量と費用
 
-### サーバー（cmdc）
+### サーバー（実装担当）
 
 - 移行で表を足す：`usage_daily(day TEXT, session_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, unknown INTEGER, PRIMARY KEY(day, session_id, model))`。`day` はサーバーの地元の日付（`YYYY-MM-DD`）。
 - `AddUsage` と `AddUsageUnknown` で同じ取引の中で足す（モデルはそのセッションのモデル）。
@@ -67,9 +67,9 @@
 
 | PR | 中身 | 書く人 |
 |---|---|---|
-| H-a | 保存 v2・移行・複製・プロジェクトの絞り | Claude |
-| H-b | `timeline` と `TimeBands` | Claude |
-| H-c | サーバー：`usage_daily` と `bucket=day` → 画面：「日ごと」 | Go は cmdc、画面は Claude |
-| H-d | 375 幅の切れ | Claude |
+| H-a | 保存 v2・移行・複製・プロジェクトの絞り | デザイン担当 |
+| H-b | `timeline` と `TimeBands` | デザイン担当 |
+| H-c | サーバー：`usage_daily` と `bucket=day` → 画面：「日ごと」 | Go は実装担当、画面はデザイン担当 |
+| H-d | 375 幅の切れ | デザイン担当 |
 
 - 確かめ方：画面のテスト（`homeOrder.test.ts` に v1→v2 の移行・複製・上限、`charts.test.tsx` に `TimeBands`）、Go のテスト、`design_env.py` の一時データでブラウザ（1280×720・375×812、明るい・暗い）。

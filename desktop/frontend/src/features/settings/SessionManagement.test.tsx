@@ -46,7 +46,9 @@ test("separates active, archived, and trash threads and protects running threads
     assert.notEqual(backup.getAttribute("download"), null);
     assert.match(view.container.textContent || "", /Workspace files referenced by paths and desktop preferences are not included/);
     const runningRow = [...view.container.querySelectorAll("article")].find((row) => row.textContent?.includes("Running work"))!;
-    assert.equal([...runningRow.querySelectorAll("button")].every((button) => button.disabled), true);
+    const button = (name: string) => [...runningRow.querySelectorAll("button")].find((item) => item.textContent === name)!;
+    assert.equal(button("Archive").disabled, true);
+    assert.equal(button("Move to trash").disabled, false, "a running thread can be trashed after a question");
   } finally { globalThis.fetch = originalFetch; view.cleanup(); }
 });
 
@@ -75,6 +77,159 @@ test("archives with the current ETag, then refreshes without repeating the mutat
     assert.equal(upstream.filter((request) => request.method === "PATCH").length, 1);
     assert.equal(refreshes, 1);
     assert.match(view.container.textContent || "", /Archive completed/);
+  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+});
+
+test("permanently deletes a trashed thread only after confirmation and cancels safely", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ method: string; path: string }> = [];
+  let trashed = [session("trash", "Trashed work")];
+  globalThis.fetch = async (_input, init) => {
+    const req = JSON.parse(String(init?.body)) as { method: string; path: string };
+    calls.push({ method: req.method, path: req.path });
+    if (req.path.endsWith("/sessions/archived")) return bridgeResponse(200, { items: [] });
+    if (req.path.endsWith("/trash") && req.method === "GET") return bridgeResponse(200, { items: trashed });
+    if (req.path.endsWith("/sessions/trash") && req.method === "DELETE") { trashed = []; return bridgeResponse(204); }
+    throw new Error(`Unexpected request: ${req.method} ${req.path}`);
+  };
+  const view = setup();
+  try {
+    await act(async () => view.root.render(createElement(SessionManagement, { activeSessions: [], runningSessionIds: new Set<string>(), onSessionsChanged() {} })));
+    const trigger = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Delete permanently")!;
+    await act(async () => { props(trigger).onClick({} as never); });
+    const confirm = view.container.querySelector(".session-management-confirm")!;
+    assert.ok(confirm);
+    assert.match(confirm.textContent || "", /cannot be undone/i);
+    assert.match(confirm.textContent || "", /scheduled runs/i);
+    assert.equal(calls.some((call) => call.method === "DELETE"), false, "opening the confirmation must not delete");
+    const cancel = [...confirm.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!;
+    await act(async () => { props(cancel).onClick({} as never); });
+    assert.equal(view.container.querySelector(".session-management-confirm"), null);
+    assert.equal(calls.some((call) => call.method === "DELETE"), false, "cancelling must not delete");
+    assert.match(view.container.textContent || "", /Trashed work/);
+
+    const triggerAgain = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Delete permanently")!;
+    await act(async () => { props(triggerAgain).onClick({} as never); });
+    const confirmDelete = [...view.container.querySelectorAll(".session-management-confirm button")].find((button) => button.textContent === "Delete permanently")!;
+    await act(async () => { await props(confirmDelete).onClick({} as never); });
+    const deletes = calls.filter((call) => call.method === "DELETE");
+    assert.equal(deletes.length, 1);
+    assert.ok(deletes[0].path.endsWith("/sessions/trash"));
+    assert.match(view.container.textContent || "", /Delete permanently completed/);
+    assert.doesNotMatch(view.container.textContent || "", /Trashed work/);
+  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+});
+
+type Call = { method: string; path: string; body?: string };
+async function withTrash(options: { active?: Session[]; trashed?: Session[]; running?: string[]; answer: (call: Call) => Response }, check: (view: ReturnType<typeof setup>, calls: Call[], press: (name: string, inside?: string) => Promise<void>) => Promise<void>) {
+  const originalFetch = globalThis.fetch;
+  const calls: Call[] = [];
+  globalThis.fetch = async (_input, init) => {
+    const req = JSON.parse(String(init?.body)) as Call;
+    if (req.method === "GET") return bridgeResponse(200, { items: req.path.endsWith("/trash") ? options.trashed || [] : [] });
+    calls.push(req);
+    return options.answer(req);
+  };
+  const view = setup();
+  const press = async (name: string, inside = "") => {
+    const button = [...view.container.querySelectorAll<HTMLButtonElement>(`${inside} button`)].find((item) => item.textContent === name);
+    assert.ok(button, `no button ${name}`);
+    assert.equal(button.disabled, false, `${name} is disabled`);
+    await act(async () => { await props(button).onClick({} as never); });
+  };
+  try {
+    await act(async () => view.root.render(createElement(SessionManagement, { activeSessions: options.active || [], runningSessionIds: new Set<string>(options.running), onSessionsChanged() {} })));
+    await check(view, calls, press);
+  } finally { globalThis.fetch = originalFetch; view.cleanup(); }
+}
+const question = ".session-management-confirm";
+
+test("asks before stopping and deleting a running thread", async () => {
+  await withTrash({ trashed: [session("run", "Running work")], running: ["run"], answer: () => bridgeResponse(204) }, async (view, calls, press) => {
+    await press("Delete permanently");
+    assert.match(view.container.querySelector(question)!.textContent || "", /This thread is running.*cannot be undone/);
+    assert.equal(calls.length, 0);
+    await press("Cancel", question);
+    assert.equal(calls.length, 0, "cancelling stops and deletes nothing");
+    await press("Delete permanently");
+    await press("Stop and delete", question);
+    assert.deepEqual(calls.map((call) => `${call.method} ${call.path}`), ["DELETE /api/v1/sessions/run?stopRunning=true"]);
+    await press("Empty trash");
+    assert.match(view.container.querySelector(question)!.textContent || "", /threads in the trash are running/);
+    await press("Stop and empty trash", question);
+    assert.deepEqual(JSON.parse(calls[1].body!), { confirm: true, stopRunning: true });
+  });
+});
+
+test("asks before stopping a running thread and moving it to the trash", async () => {
+  await withTrash({ active: [session("run", "Running work")], running: ["run"], answer: () => bridgeResponse(204) }, async (view, calls, press) => {
+    await press("Move to trash");
+    assert.match(view.container.querySelector(question)!.textContent || "", /This thread is running/);
+    assert.equal(calls.length, 0);
+    await press("Stop and move to trash", question);
+    assert.deepEqual(calls.map((call) => call.path), ["/api/v1/sessions/run/trash?stopRunning=true"]);
+  });
+});
+
+test("asks again when only the server knows that the thread is running", async () => {
+  let stopped = true;
+  const answer = (call: Call) => call.path.includes("stopRunning=true") && stopped ? bridgeResponse(204) : bridgeResponse(409, { code: "run_active", detail: "active run" });
+  await withTrash({ trashed: [session("run", "Running elsewhere")], answer }, async (view, calls, press) => {
+    await press("Delete permanently");
+    assert.doesNotMatch(view.container.querySelector(question)!.textContent || "", /is running/);
+    await press("Delete permanently", question);
+    assert.match(view.container.querySelector(question)!.textContent || "", /This thread is running/);
+    assert.equal(view.container.querySelector('[role="alert"]'), null);
+    stopped = false;
+    await press("Stop and delete", question);
+    assert.match(view.container.querySelector('[role="alert"]')!.textContent || "", /did not stop, so nothing was deleted/);
+    assert.equal(calls.length, 2, "a refused delete is not repeated on its own");
+  });
+});
+
+test("empties the trash after confirmation and explains a non-admin token", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ method: string; path: string; body?: string }> = [];
+  let trashed = [session("t1", "First trashed"), session("t2", "Second trashed")];
+  globalThis.fetch = async (_input, init) => {
+    const req = JSON.parse(String(init?.body)) as { method: string; path: string; body?: string };
+    calls.push(req);
+    if (req.path.endsWith("/sessions/archived")) return bridgeResponse(200, { items: [] });
+    if (req.path.endsWith("/trash") && req.method === "GET") return bridgeResponse(200, { items: trashed });
+    if (req.path.endsWith("/trash/purge") && req.method === "POST") { trashed = []; return bridgeResponse(200, { purged: 2 }); }
+    throw new Error(`Unexpected request: ${req.method} ${req.path}`);
+  };
+  const view = setup();
+  try {
+    await act(async () => view.root.render(createElement(SessionManagement, { activeSessions: [], runningSessionIds: new Set<string>(), onSessionsChanged() {} })));
+    const empty = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Empty trash")!;
+    await act(async () => { props(empty).onClick({} as never); });
+    const confirm = view.container.querySelector(".session-management-confirm")!;
+    assert.ok(confirm);
+    assert.match(confirm.textContent || "", /cannot be undone/i);
+    assert.equal(calls.some((call) => call.path.endsWith("/trash/purge")), false, "opening the confirmation must not purge");
+    const cancel = [...confirm.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!;
+    await act(async () => { props(cancel).onClick({} as never); });
+    assert.equal(calls.some((call) => call.path.endsWith("/trash/purge")), false, "cancelling must not purge");
+
+    const emptyAgain = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Empty trash")!;
+    await act(async () => { props(emptyAgain).onClick({} as never); });
+    const confirmEmpty = [...view.container.querySelectorAll(".session-management-confirm button")].find((button) => button.textContent === "Empty trash")!;
+    await act(async () => { await props(confirmEmpty).onClick({} as never); });
+    const purges = calls.filter((call) => call.path.endsWith("/trash/purge"));
+    assert.equal(purges.length, 1);
+    assert.deepEqual(JSON.parse(purges[0].body || "{}"), { confirm: true });
+    assert.match(view.container.textContent || "", /Empty trash completed/);
+    assert.match(view.container.textContent || "", /Trash is empty/);
+
+    await act(async () => { view.root.unmount(); });
+    view.root = createRoot(view.container);
+    trashed = [session("t1", "First trashed")];
+    await act(async () => view.root.render(createElement(SessionManagement, { activeSessions: [], runningSessionIds: new Set<string>(), admin: false, onSessionsChanged() {} })));
+    const nonAdminEmpty = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Empty trash")!;
+    assert.ok(nonAdminEmpty, "the empty trash button stays visible for a non-admin token");
+    assert.equal(nonAdminEmpty.disabled, true);
+    assert.match(view.container.textContent || "", /does not have the admin scope/);
   } finally { globalThis.fetch = originalFetch; view.cleanup(); }
 });
 

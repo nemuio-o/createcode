@@ -73,6 +73,7 @@ func webConnectionBody(origin string, view webSessionView) map[string]any {
 		"recoveryScope":      webRecoveryScope(origin),
 		"csrfToken":          view.csrf,
 		"via":                view.via,
+		"admin":              view.info.scopes["admin"],
 	}
 }
 
@@ -207,7 +208,7 @@ func (s *server) desktopConnectionPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSessionCookie(w, r, id)
-	body := webConnectionBody(origin, webSessionView{csrf: csrf, via: "token"})
+	body := webConnectionBody(origin, webSessionView{info: info, csrf: csrf, via: "token"})
 	writeJSON(w, http.StatusOK, body)
 }
 

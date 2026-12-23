@@ -30,6 +30,7 @@ var (
 	ErrPlanNotFound            = errors.New("no plan has been submitted for this session")
 	ErrPlanAlreadyApproved     = errors.New("the plan is already approved")
 	ErrPlanNotAwaitingApproval = errors.New("the plan is not awaiting approval")
+	ErrPlanChanged             = errors.New("the plan changed after it was read; read the newest version before deciding")
 )
 
 const PlanKindContract = "contract"
@@ -149,6 +150,48 @@ func (s *Store) SubmitPlan(ctx context.Context, sessionID string, in PlanInput, 
 		return nil, err
 	}
 	return s.GetPlan(ctx, sessionID)
+}
+
+// WaitingPlan is a plan that nobody has decided yet, without its full text.
+type WaitingPlan struct {
+	Session   string `json:"session"`
+	Version   int    `json:"version"`
+	Summary   string `json:"summary"`
+	Steps     int    `json:"steps"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+// ListWaitingPlans returns the threads whose newest plan awaits approval, oldest first.
+// Archived and trashed threads are left out: they are not in any list the user works from.
+func (s *Store) ListWaitingPlans(ctx context.Context, limit int) ([]WaitingPlan, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT p.session_id,p.version,p.summary,p.steps,p.created_at
+		 FROM session_plans p JOIN sessions s ON s.id=p.session_id
+		 WHERE p.status=? AND s.archived=0
+		   AND p.version=(SELECT MAX(version) FROM session_plans WHERE session_id=p.session_id)
+		   AND p.session_id NOT IN (SELECT session_id FROM trashed_sessions)
+		 ORDER BY p.created_at, p.session_id LIMIT ?`, PlanStatusAwaitingApproval, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []WaitingPlan{}
+	for rows.Next() {
+		var item WaitingPlan
+		var raw string
+		if err := rows.Scan(&item.Session, &item.Version, &item.Summary, &raw, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		var steps []string
+		if err := decodePlanList(raw, &steps); err != nil {
+			return nil, fmt.Errorf("decode plan steps: %w", err)
+		}
+		item.Steps = len(steps)
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) GetPlan(ctx context.Context, sessionID string) (*Plan, error) {
@@ -288,6 +331,12 @@ func PlanPromptConstraint(p *Plan, max int) string {
 }
 
 func (s *Store) DecidePlan(ctx context.Context, sessionID, decision, comment, actor string) (*Plan, error) {
+	return s.DecidePlanVersion(ctx, sessionID, 0, decision, comment, actor)
+}
+
+// DecidePlanVersion decides the version the caller read. When a newer one has been submitted since,
+// it changes nothing and returns ErrPlanChanged. Version 0 decides whichever version is newest.
+func (s *Store) DecidePlanVersion(ctx context.Context, sessionID string, version int, decision, comment, actor string) (*Plan, error) {
 	decision = strings.ToLower(strings.TrimSpace(decision))
 	switch decision {
 	case PlanDecisionApprove, PlanDecisionRevise, PlanDecisionReject:
@@ -304,6 +353,9 @@ func (s *Store) DecidePlan(ctx context.Context, sessionID, decision, comment, ac
 	}
 	if p == nil {
 		return nil, ErrPlanNotFound
+	}
+	if version != 0 && version != p.Version {
+		return nil, ErrPlanChanged
 	}
 	now := time.Now().UnixMilli()
 	switch decision {
@@ -349,9 +401,12 @@ func (s *Store) DecidePlan(ctx context.Context, sessionID, decision, comment, ac
 			return nil, err
 		}
 		defer tx.Rollback()
-		var version int
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version),0)+1 FROM session_plans WHERE session_id=?`, sessionID).Scan(&version); err != nil {
+		var next int
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version),0)+1 FROM session_plans WHERE session_id=?`, sessionID).Scan(&next); err != nil {
 			return nil, err
+		}
+		if next != p.Version+1 {
+			return nil, ErrPlanChanged
 		}
 		stepsJSON, _ := json.Marshal(p.Steps)
 		filesJSON, _ := json.Marshal(p.Files)
@@ -359,7 +414,7 @@ func (s *Store) DecidePlan(ctx context.Context, sessionID, decision, comment, ac
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO session_plans(session_id,version,summary,steps,files,verification,status,comment,decision,decided_by,created_at,updated_at,decided_at,approved_after_seq)
 			 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
-			sessionID, version, p.Summary, string(stepsJSON), string(filesJSON), string(verifyJSON),
+			sessionID, next, p.Summary, string(stepsJSON), string(filesJSON), string(verifyJSON),
 			PlanStatusDraft, comment, PlanDecisionRevise, actor, now, now, now); err != nil {
 			return nil, err
 		}
@@ -368,7 +423,7 @@ func (s *Store) DecidePlan(ctx context.Context, sessionID, decision, comment, ac
 			PlanStatusSuperseded, now, sessionID, p.Version); err != nil {
 			return nil, err
 		}
-		if err := recordPlanEvent(ctx, tx, sessionID, version, PlanDecisionRevise, PlanStatusDraft, comment, actor, now); err != nil {
+		if err := recordPlanEvent(ctx, tx, sessionID, next, PlanDecisionRevise, PlanStatusDraft, comment, actor, now); err != nil {
 			return nil, err
 		}
 		if err := tx.Commit(); err != nil {
@@ -383,11 +438,15 @@ func (s *Store) DecidePlan(ctx context.Context, sessionID, decision, comment, ac
 			return nil, err
 		}
 		defer tx.Rollback()
-		if _, err := tx.ExecContext(ctx,
+		res, err := tx.ExecContext(ctx,
 			`UPDATE session_plans SET status=?,decision=?,comment=?,decided_by=?,updated_at=?,decided_at=?
-			 WHERE session_id=? AND version=?`,
-			PlanStatusRejected, PlanDecisionReject, comment, actor, now, now, sessionID, p.Version); err != nil {
+			 WHERE session_id=? AND version=? AND status=?`,
+			PlanStatusRejected, PlanDecisionReject, comment, actor, now, now, sessionID, p.Version, PlanStatusAwaitingApproval)
+		if err != nil {
 			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return nil, ErrPlanNotAwaitingApproval
 		}
 		if err := recordPlanEvent(ctx, tx, sessionID, p.Version, PlanDecisionReject, PlanStatusRejected, comment, actor, now); err != nil {
 			return nil, err

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -78,6 +79,21 @@ type numstatEntry struct {
 	added   int
 	deleted int
 	binary  bool
+}
+
+// gitRead runs a command that only reads. It returns stdout alone, so a warning never ends up in the
+// parsed text, and asks for no optional lock, so a stopped `git status` leaves no index.lock behind.
+// `git diff` ignores that request: it also needs diff.autoRefreshIndex=false.
+func gitRead(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks"}, args...)...)
+	cmd.Dir = dir
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return stdout.String(), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stdout.String()+"\n"+stderr.String()))
+	}
+	return stdout.String(), nil
 }
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
@@ -279,7 +295,7 @@ func Status(ctx context.Context, dir string) (RepoStatus, error) {
 			}
 		}
 	}
-	out, err := git(ctx, dir, "status", "--porcelain", "-z", "-uall")
+	out, err := gitRead(ctx, dir, "status", "--porcelain", "-z", "-uall")
 	if err != nil {
 		return RepoStatus{}, err
 	}
@@ -373,8 +389,10 @@ func lineStatRow(path string, entry numstatEntry) FileLineStat {
 	return FileLineStat{Path: path, Added: &added, Deleted: &deleted, Kind: "text"}
 }
 
+// boundedGitOutput runs a command that only reads and stops it when it prints more than limit. A stopped
+// `git diff` must not leave an index.lock behind, so it does not refresh the index either.
 func boundedGitOutput(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "diff.autoRefreshIndex=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.Stderr = io.Discard
 	stdout, err := cmd.StdoutPipe()
@@ -457,15 +475,15 @@ func parseNumstatZ(out []byte) (map[string]numstatEntry, error) {
 
 func State(ctx context.Context, dir string) (string, error) {
 	hash := sha256.New()
-	for _, args := range [][]string{{"rev-parse", "--verify", "HEAD"}, {"symbolic-ref", "-q", "HEAD"}, {"for-each-ref", "--format=%(refname)%00%(objectname)"}, {"status", "--porcelain=v1", "-z", "-uall"}, {"--no-pager", "diff", "--no-ext-diff", "--binary"}, {"--no-pager", "diff", "--cached", "--no-ext-diff", "--binary"}} {
-		out, err := git(ctx, dir, args...)
+	for _, args := range [][]string{{"rev-parse", "--verify", "HEAD"}, {"symbolic-ref", "-q", "HEAD"}, {"for-each-ref", "--format=%(refname)%00%(objectname)"}, {"status", "--porcelain=v1", "-z", "-uall"}, {"-c", "diff.autoRefreshIndex=false", "--no-pager", "diff", "--no-ext-diff", "--binary"}, {"--no-pager", "diff", "--cached", "--no-ext-diff", "--binary"}} {
+		out, err := gitRead(ctx, dir, args...)
 		if err != nil && args[0] != "rev-parse" && args[0] != "symbolic-ref" {
 			return "", err
 		}
 		_, _ = io.WriteString(hash, out)
 		_, _ = hash.Write([]byte{0})
 	}
-	untracked, err := git(ctx, dir, "ls-files", "--others", "--exclude-standard", "-z")
+	untracked, err := gitRead(ctx, dir, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
 		return "", err
 	}
@@ -640,7 +658,7 @@ func history(ctx context.Context, dir string, branches bool, offset, limit int) 
 		args = append(args, "--branches", "--remotes")
 	}
 	args = append(args, "--topo-order", "--decorate=short", "--format=%H%x00%s%x00%an%x00%aI%x00%P%x00%D", "--skip="+strconv.Itoa(offset), "-n", strconv.Itoa(limit))
-	out, err := git(ctx, dir, args...)
+	out, err := gitRead(ctx, dir, args...)
 	if err != nil {
 		if _, headErr := git(ctx, dir, "rev-parse", "--verify", "HEAD"); headErr != nil && IsRepo(ctx, dir) {
 			return []HistoryItem{}, nil
@@ -686,10 +704,10 @@ func Show(ctx context.Context, dir, revision, path string) (map[string]string, e
 		if !validRepoPath(path) {
 			return nil, errors.New("invalid repository path")
 		}
-		content, err := git(ctx, dir, "--no-pager", "show", hash+":"+filepath.ToSlash(filepath.Clean(path)))
+		content, err := gitRead(ctx, dir, "--no-pager", "show", hash+":"+filepath.ToSlash(filepath.Clean(path)))
 		return map[string]string{"revision": hash, "content": content}, err
 	}
-	diff, err := git(ctx, dir, "--no-pager", "show", "--no-ext-diff", "--no-color", "--format=fuller", hash, "--")
+	diff, err := gitRead(ctx, dir, "--no-pager", "show", "--no-ext-diff", "--no-color", "--format=fuller", hash, "--")
 	return map[string]string{"revision": hash, "diff": diff}, err
 }
 
@@ -772,6 +790,62 @@ func Apply(ctx context.Context, dir string, action Action) (string, error) {
 	}
 }
 
+const (
+	maxExpandedFolderFiles = 50
+	maxExpandedFiles       = 200
+	maxExpandOutputBytes   = 4 << 20
+	expandTimeout          = 2 * time.Second
+)
+
+// ParseStatus reads the output of "git status --porcelain -z".
+func ParseStatus(out string) []FileStatus { return parsePorcelain(out) }
+
+// ExpandUntracked replaces an untracked folder by the files in it, so that new files are named one by one.
+// A folder with many files (a build output, a dependency folder) stays one row. When Git cannot answer, files comes back as it was.
+func ExpandUntracked(ctx context.Context, dir string, files []FileStatus) []FileStatus {
+	if !slices.ContainsFunc(files, untrackedFolder) {
+		return files
+	}
+	ctx, cancel := context.WithTimeout(ctx, expandTimeout)
+	defer cancel()
+	// Without the lock: a scan that is stopped at the time limit would leave index.lock behind and block the user's own Git commands.
+	out, err := boundedGitOutput(ctx, dir, maxExpandOutputBytes, "status", "--porcelain", "-z", "-uall")
+	if err != nil {
+		return files
+	}
+	var single []FileStatus
+	for _, file := range parsePorcelain(string(out)) {
+		if file.Untracked() {
+			single = append(single, file)
+		}
+	}
+	slices.SortFunc(single, func(a, b FileStatus) int { return strings.Compare(a.Path, b.Path) })
+	result := make([]FileStatus, 0, len(files))
+	left := maxExpandedFiles
+	for _, file := range files {
+		if !untrackedFolder(file) {
+			result = append(result, file)
+			continue
+		}
+		first, _ := slices.BinarySearchFunc(single, file.Path, func(item FileStatus, path string) int { return strings.Compare(item.Path, path) })
+		last := first
+		for last < len(single) && strings.HasPrefix(single[last].Path, file.Path) {
+			last++
+		}
+		if n := last - first; n == 0 || n > maxExpandedFolderFiles || n > left {
+			result = append(result, file)
+			continue
+		}
+		left -= last - first
+		result = append(result, single[first:last]...)
+	}
+	return result
+}
+
+func untrackedFolder(file FileStatus) bool {
+	return file.Untracked() && strings.HasSuffix(file.Path, "/")
+}
+
 func parsePorcelain(out string) []FileStatus {
 	fields := strings.Split(out, "\x00")
 	var files []FileStatus
@@ -796,11 +870,11 @@ func Diff(ctx context.Context, dir string, staged bool) (string, error) {
 	if !IsRepo(ctx, dir) {
 		return "", fmt.Errorf("%s is not a git repository", dir)
 	}
-	args := []string{"--no-pager", "diff", "--no-color"}
+	args := []string{"-c", "diff.autoRefreshIndex=false", "--no-pager", "diff", "--no-color"}
 	if staged {
 		args = append(args, "--cached")
 	}
-	return git(ctx, dir, args...)
+	return gitRead(ctx, dir, args...)
 }
 
 func DiffContains(ctx context.Context, dir, revision string, match func([]byte) bool) (bool, error) {
@@ -824,7 +898,7 @@ func DiffContains(ctx context.Context, dir, revision string, match func([]byte) 
 		}
 	}
 	if revision == "" {
-		out, err := git(ctx, dir, "diff", "--name-status", "-z", "--no-renames", "--")
+		out, err := gitRead(ctx, dir, "diff", "--name-status", "-z", "--no-renames", "--")
 		if err != nil {
 			return false, err
 		}

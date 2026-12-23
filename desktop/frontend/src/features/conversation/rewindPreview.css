@@ -120,7 +120,7 @@
   margin: 0;
   color: var(--cc-muted);
   font-size: var(--cc-type-xs);
-  line-height: 1.4;
+  line-height: var(--cc-leading-tight);
 }
 
 .rewind-preview-result {
@@ -297,8 +297,8 @@
   cursor: pointer;
 }
 
-.rewind-picker-item:hover,
-.rewind-picker-item:focus-visible { background: var(--cc-accent-soft); }
+.rewind-picker-item:hover { background: var(--cc-hover); }
+.rewind-picker-item:focus-visible { background: var(--cc-overlay); box-shadow: inset 2px 0 0 var(--cc-accent); }
 
 .queued-instructions { display: grid; gap: var(--cc-space-4); }
 .message.user.is-queued { color: var(--cc-muted); opacity: 0.72; }

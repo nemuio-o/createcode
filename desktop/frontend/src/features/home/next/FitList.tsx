@@ -18,14 +18,14 @@ export function moreText(hidden: number, t: Translate): string {
   return hidden > 0 ? t(`${hidden} more`, `ほか ${hidden} 件`) : "";
 }
 
-export default function FitList({ items, total = items.length, className, t }: { items: readonly FitItem[]; total?: number; className?: string; t: Translate }) {
+export default function FitList({ items, total = items.length, className, end, t }: { items: readonly FitItem[]; total?: number; className?: string; /** Rests on the foot of the card while every row fits. */ end?: boolean; t: Translate }) {
   const box = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ shown: items.length, top: 0 });
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
     const measure = () => {
-      const top = element.getBoundingClientRect().top;
+      const top = (element.querySelector(":scope > ul") ?? element).getBoundingClientRect().top;
       const rows = [...element.querySelectorAll<HTMLElement>(":scope > ul > li")];
       const bottoms = rows.map((row) => row.getBoundingClientRect().bottom - top);
       const more = element.querySelector<HTMLElement>(":scope > .nh-fit-more");
@@ -45,7 +45,7 @@ export default function FitList({ items, total = items.length, className, t }: {
   }, [items.length, total]);
   const shown = Math.min(fit.shown, items.length);
   const hidden = total - shown;
-  return <div className="nh-fit" ref={box}>
+  return <div className="nh-fit" data-end={(end && hidden <= 0) || undefined} ref={box}>
     <ul className={className ? `nh-rows ${className}` : "nh-rows"}>
       {items.map((item, index) => <li key={item.key} className={item.className} data-cut={index >= shown || undefined}>{item.node}</li>)}
     </ul>

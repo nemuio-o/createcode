@@ -61,6 +61,7 @@ test("team run retries an unknown result with the same key and opens a returned 
     const open = [...container.querySelectorAll("button")].find((button) => button.textContent === "Open conversation")!;
     await act(async () => { open.click(); });
     assert.deepEqual(opened, [["ses_team_child", "C:/synthetic/project"]]);
+    assert.equal(container.querySelector("dialog"), null, "the dialog does not stay over the opened conversation");
   } finally {
     globalThis.fetch = originalFetch;
     await act(async () => root.unmount());

@@ -83,7 +83,7 @@ export default function HomeSettings({
             setSaved(false);
           }}
         />
-        {t("Restore tabs and workspace layout", "タブと作業場所の配置を復元")}
+        {t("Restore tabs and workspace layout", "タブと作業パネルの配置を復元")}
       </label>
       {error && (
         <p className="field-error" role="alert">

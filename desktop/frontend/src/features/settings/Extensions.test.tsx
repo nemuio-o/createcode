@@ -20,6 +20,11 @@ type Answer = unknown | { status: number; body: unknown };
 const server = (name: string, rest: object = {}) => ({ name, source: "createcode-user", transport: "http", enabled: true, trusted: true, needsTrust: false, envKeys: [], headerKeys: [], native: true, digest: "d1", url: `https://${name}.example/mcp`, disabledTools: [], ...rest });
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+test("a server that leaves out an empty hook list does not break the page", async () => {
+  const page = await open((call) => call.path === "/hooks" ? { pre_tool: null } : undefined);
+  try { assert.doesNotMatch(page.container.textContent || "", /Cannot read|undefined/); assert.ok(page.container.querySelector("button")); } finally { page.close(); }
+});
+
 /** The page against a small stand-in server; `answer` wins over the defaults. */
 async function open(answer: (call: Call) => Answer | undefined = () => undefined, page: ComponentType<{ cwd?: string; onTry?: (text: string) => void }> = Extensions, props: { cwd?: string; onTry?: (text: string) => void } = {}) {
   const originalFetch = globalThis.fetch;

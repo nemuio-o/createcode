@@ -6,6 +6,8 @@ export const DEFAULT_PANELS: string[] = [];
 const OLD_DEFAULT_PANELS = ["Files", "Shell", "Git", "Diff:*"];
 /** The tab + opens. It is never saved, and goes away once something else is in front. */
 export const NEW_PANEL = "New";
+/** The thread details. Never saved with a layout: the preference decides whether they are a tab. */
+export const DETAILS_PANEL = "Details";
 export const SITE_PREFIX = "Site:";
 export const FIXED_PANELS = ["Files", "Shell", "Git", "Diff:*"];
 

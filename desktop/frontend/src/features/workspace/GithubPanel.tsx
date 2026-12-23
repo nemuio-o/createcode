@@ -161,7 +161,7 @@ export default function GithubPanel({
       {branch && <p className="capability-note"><GitBranch size={12} aria-hidden="true" /> {branch}</p>}
       {hintMessage && <p className="work-pane-hint" role="status">{hintMessage}</p>}
       {error && <p className="field-error" role="alert">{error}</p>}
-      {!cwd && <p className="subtle">{t("Choose a workspace to view its GitHub repository.", "GitHubリポジトリを表示する作業場所を選択してください。")}</p>}
+      {!cwd && <p className="subtle">{t("Choose a workspace to view its GitHub repository.", "GitHubリポジトリを表示する作業フォルダを選択してください。")}</p>}
       {cwd && !hint && !error && state === "loading" && <p className="subtle" role="status">{t("Loading pull requests, checks and releases…", "プルリクエスト・チェック・リリースを読み込み中…")}</p>}
 
       {cwd && (state === "ready" || hint) && (

@@ -9,7 +9,8 @@ import { CELL_MIN_HEIGHT, gridColumns, gridGap, layoutGrid, MAX_WIDGETS, OVERFLO
 import { addEntry, arrangeEntries, cannotAdd, defaultEntries, duplicateEntry, entryCells, holdEntry, homeOrderKey, MAX_COPIES, parseEntries, PROJECT_KINDS, projectEntries, removeEntry, restoreEntry, serializeEntries, setEntryProject, type HomeEntry } from "./homeOrder";
 import Gallery, { type PointerHandlers } from "./Gallery";
 import WidgetFrame from "./WidgetFrame";
-import { HomeMenu, MenuList } from "./HomeMenu";
+import { MenuList } from "../../app/MenuList";
+import { HomeMenu } from "./HomeMenu";
 import { CORNERS, nearestFree, freeCells, pushAside, transformRect, type Corner, type Mode, type Rect, type Spot } from "./editGeometry";
 import { clampToKind, widgetKind, type WidgetKind, type WidgetKindId } from "./widgetKinds";
 import type { NextHomeActions, NextHomeData, Translate, WidgetView } from "./widgetTypes";
@@ -44,7 +45,7 @@ function useBoardSize(): [React.RefObject<HTMLDivElement | null>, Board] {
 
 /** What App passes in; the board adds git, GitHub, feeds, project and time. */
 export type NextHomeInput = Pick<NextHomeData,
-  "approvals" | "questions" | "runs" | "sessions" | "projects" | "notices" | "sessionProjects"
+  "approvals" | "questions" | "plans" | "runs" | "sessions" | "projects" | "notices" | "sessionProjects"
   | "approvalsState" | "questionsState" | "noticesState" | "statusAt" | "loading" | "runState" | "connected">;
 
 export type NextHomeProps = {
@@ -134,7 +135,7 @@ function MovedNotice({ serverURL, t }: { serverURL: string; t: Translate }) {
   if (!moved.length) return null;
   const where: Record<string, string> = {
     conversation: t("agent runs, tool history and task links are in each conversation", "エージェントの実行・ツールの履歴・タスクのつながりは各会話に"),
-    workPane: t("the project file tree is in the work pane", "プロジェクトのファイルは作業ペインに"),
+    workPane: t("the project file tree is in the work pane", "プロジェクトのファイルは作業パネルに"),
     settings: t("plugins and skills are in Settings", "プラグインとスキルは設定に"),
   };
   return <p className="nh-moved" role="status">
@@ -153,6 +154,7 @@ function scopedData(data: NextHomeInput, path: string): NextHomeInput {
     projects: data.projects.filter((project) => projectKey(project.path) === key),
     approvals: data.approvals.filter((approval) => ids.has(approval.session)),
     questions: data.questions?.filter((question) => ids.has(question.session)),
+    plans: data.plans?.filter((plan) => ids.has(plan.session)),
     runs: data.runs.filter((run) => ids.has(run.SessionID) || (!!run.CWD && projectKey(run.CWD) === key)),
     notices: data.notices.filter((notice) => ids.has(notice.session)),
   };
@@ -550,7 +552,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
           const cells = clampToKind(kind, { w: 4, h: 2 });
           const view = viewOf(entry, cells);
           return <div className="nh-more-panel" id={`nh-more-${openMore}`}>
-            <WidgetFrame id={`more-${openMore}`} name={kindName(entry.kind)} icon={kind.icon} cells={cells} {...view} detail={view.detail ?? (own ? projectName(own) : undefined)} />
+            <WidgetFrame id={`more-${openMore}`} name={kindName(entry.kind)} cells={cells} {...view} detail={view.detail ?? (own ? projectName(own) : undefined)} />
           </div>;
         })()}
   </nav>;
@@ -601,7 +603,7 @@ export default function NextHome({ serverURL, data: allData, actions, top, first
             if ((event.target as HTMLElement).closest("button:not(.nh-move), a, input, select, textarea, [contenteditable]")) return;
             begin(uid, "move", event);
           } : undefined}>
-          <WidgetFrame id={uid} name={kindName(entry.kind)} icon={kind.icon} cells={cells} {...view} detail={view.detail ?? (own ? projectName(own) : undefined)}
+          <WidgetFrame id={uid} name={kindName(entry.kind)} cells={cells} {...view} detail={view.detail ?? (own ? projectName(own) : undefined)}
             editing={editing} />
           {editing && <EditControls name={entryName} at={{ x: placement.column, y: placement.row }} size={cells}
             onMoveKey={stepKey(entry, kind, "move")} onRemove={() => remove(uid)} corner={(corner) => pointerHandlers(uid, corner)}

@@ -65,10 +65,11 @@ export function sandboxFallback(status: SandboxStatus | null): boolean {
 
 export function SandboxFallbackNotice({ status, onReview }: { status: SandboxStatus; onReview: () => void }) {
   const { t } = useI18n();
+  const text = `${sandboxOffReason(status, t)} ${t("Commands ask before they run.", "コマンドは実行前に確認します。")}`;
   return (
     <p className="composer-connection composer-restricted" role="status">
       <ShieldAlert size={14} aria-hidden="true" />
-      <span>{sandboxOffReason(status, t)} {t("Commands ask before they run.", "コマンドは実行前に確認します。")}</span>
+      <span title={text}>{text}</span>
       <button type="button" className="text-button" onClick={onReview}>{t("Review sandbox", "サンドボックスを確認")}</button>
     </p>
   );
@@ -84,7 +85,7 @@ export function SandboxSettings({ cwd, refreshKey }: { cwd: string; refreshKey?:
       <p className="phase4-note">
         {t(
           "Work inside this folder runs without asking. Sending data over the network, deleting, changing files outside this folder, editing protected files, and leaving an approved plan always stop for your decision.",
-          "このフォルダー内の作業は確認なしで進みます。ネットワーク送信・削除・フォルダー外の変更・保護されたファイルの編集・承認済み計画の範囲外の変更は、必ず判断を求めます。",
+          "このフォルダ内の作業は確認なしで進みます。ネットワーク送信・削除・フォルダ外の変更・保護されたファイルの編集・承認済み計画の範囲外の変更は、必ず判断を求めます。",
         )}
       </p>
       {!cwd && <p className="phase4-status">{t("Open a conversation or project to check its sandbox.", "サンドボックスの状態を見るには会話かプロジェクトを開いてください。")}</p>}
@@ -99,14 +100,14 @@ export function SandboxSettings({ cwd, refreshKey }: { cwd: string; refreshKey?:
                 ? t(`Approval mode is "${status.mode}", so the sandbox does not decide.`, `承認モードが「${status.mode}」のため、サンドボックスは判断に使われません。`)
                 : status.shellSandboxed
                   ? status.trusted
-                    ? t("Run inside the OS sandbox without asking: no network, writes only inside this folder.", "OS サンドボックス内で確認なしに実行します（ネットワークなし、書き込みはこのフォルダー内のみ）。")
-                    : t("Run inside the OS sandbox, but ask first because this folder is not trusted.", "OS サンドボックス内で実行しますが、フォルダーが未信頼のため先に確認します。")
+                    ? t("Run inside the OS sandbox without asking: no network, writes only inside this folder.", "OS サンドボックス内で確認なしに実行します（ネットワークなし、書き込みはこのフォルダ内のみ）。")
+                    : t("Run inside the OS sandbox, but ask first because this folder is not trusted.", "OS サンドボックス内で実行しますが、フォルダが未信頼のため先に確認します。")
                   : `${sandboxOffReason(status, t)} ${t("Commands ask before they run.", "コマンドは実行前に確認します。")}`}
             </span>
           </li>
           {sandboxMode && <li>
             <ShieldCheck size={14} aria-hidden="true" />
-            <span><strong>{t("File edits", "ファイルの編集")}</strong>{" "}{t("Inside this folder run without asking and can be rewound.", "このフォルダー内は確認なしで進み、巻き戻せます。")}</span>
+            <span><strong>{t("File edits", "ファイルの編集")}</strong>{" "}{t("Inside this folder run without asking and can be rewound.", "このフォルダ内は確認なしで進み、巻き戻せます。")}</span>
           </li>}
           {sandboxMode && status.protectedPaths.length > 0 && <li>
             <ShieldAlert size={14} aria-hidden="true" />

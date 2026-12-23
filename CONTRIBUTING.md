@@ -100,7 +100,7 @@ npm run build
 
 If you change an HTTP route, register it in `internal/server/serve.go` and
 `internal/apiroutes/routes.go`, regenerate `docs/openapi.json` with
-`go run ./cmd/openapi-gen`, and keep `go test ./cmd/createcode -run TestOpenAPISync`
+`go run ./cmd/openapi-gen`, and keep `go test ./internal/server -run TestOpenAPISync`
 green.
 
 Visual changes to the desktop or web UI also need before/after screenshots at

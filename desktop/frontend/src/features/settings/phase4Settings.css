@@ -21,7 +21,7 @@
 .settings-phase4 li {
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
-  line-height: 1.6;
+  line-height: var(--cc-leading-ui);
 }
 
 .settings-phase4 .phase4-note {
@@ -45,7 +45,7 @@
 .settings-phase4 .trust-state svg {
   flex: 0 0 auto;
   margin-top: var(--cc-space-2);
-  color: var(--cc-warning);
+  color: var(--cc-warn);
 }
 
 .settings-phase4 .trust-state[data-trusted="true"] svg {
@@ -62,7 +62,7 @@
   border: 1px solid var(--cc-border);
   border-left: 3px solid var(--cc-warn);
   border-radius: var(--cc-radius-lg);
-  background: color-mix(in srgb, var(--cc-warn) 8%, var(--cc-bg));
+  background: var(--cc-warn-bg);
   color: var(--cc-text);
 }
 
@@ -219,8 +219,9 @@
 }
 
 .settings-phase4 .phase4-entry-tabs button.is-active {
-  border-color: var(--cc-accent);
-  background: color-mix(in srgb, var(--cc-accent) 12%, var(--cc-bg));
+  border-color: var(--cc-border);
+  background: var(--cc-overlay);
+  box-shadow: inset 2px 0 0 var(--cc-accent);
   color: var(--cc-text);
 }
 
@@ -232,16 +233,16 @@
   border-radius: var(--cc-radius-lg);
   background: var(--cc-bg);
   color: var(--cc-text);
-  font: 11px/1.55 var(--cc-font-code);
+  font: var(--cc-type-code)/var(--cc-leading-code) var(--cc-font-code);
   resize: vertical;
 }
 
 .settings-phase4 .phase4-code {
   padding: var(--cc-space-2) var(--cc-space-4);
   border-radius: var(--cc-radius-sm);
-  background: color-mix(in srgb, var(--cc-hover) 70%, var(--cc-bg));
+  background: var(--cc-subtle);
   color: var(--cc-text);
-  font: 11px var(--cc-font-code);
+  font: var(--cc-type-code)/var(--cc-leading-code) var(--cc-font-code);
   overflow-wrap: anywhere;
 }
 
@@ -302,7 +303,7 @@
 
 .settings-phase4 .phase4-list-actions button.is-primary {
   border-color: var(--cc-accent);
-  background: color-mix(in srgb, var(--cc-accent) 12%, var(--cc-bg));
+  background: var(--cc-accent-soft);
 }
 
 .settings-phase4 .phase4-memory-preview {
@@ -312,9 +313,9 @@
   overflow: auto;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
-  background: color-mix(in srgb, var(--cc-hover) 40%, var(--cc-bg));
+  background: var(--cc-subtle);
   color: var(--cc-text);
-  font: 11px/1.55 var(--cc-font-code);
+  font: var(--cc-type-code)/var(--cc-leading-code) var(--cc-font-code);
   white-space: pre-wrap;
 }
 

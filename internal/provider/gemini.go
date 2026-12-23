@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 const defaultGeminiBaseURL = "https://generativelanguage.googleapis.com"
@@ -39,7 +38,7 @@ func NewGeminiWithKeys(baseURL string, keys []string) *GeminiClient {
 		APIKey:   apiKey,
 		APIKeys:  keys,
 		Provider: "gemini",
-		HTTP:     &http.Client{Timeout: 120 * time.Second},
+		HTTP:     newHTTPClient(),
 		ring:     newKeyRing("gemini", keys),
 	}
 }
@@ -249,12 +248,12 @@ func (c *GeminiClient) Chat(ctx context.Context, model string, messages []Messag
 
 		resp, err := httpClient.Do(req)
 		if err != nil {
-			return nil, fmt.Errorf("request failed: %w", err)
+			return nil, requestError(ctx, "request failed", err)
 		}
 		body, err = io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 		resp.Body.Close()
 		if err != nil {
-			return nil, fmt.Errorf("read response: %w", err)
+			return nil, requestError(ctx, "read response", err)
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			lastErr = statusError(resp.StatusCode, "")

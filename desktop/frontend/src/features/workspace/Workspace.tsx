@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import {
   AlertCircle,
@@ -24,6 +25,7 @@ import {
   GitBranch,
   GitPullRequest,
   Globe,
+  LayoutList,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -36,6 +38,7 @@ import {
 } from "lucide-react";
 import { APIError, items, json, query, request } from "../../api";
 import type { Change, EventRow } from "../../api";
+import { clampTopHeight, TOP_HEIGHT, type DetailsPlace } from "../details/detailsModel";
 import { displayDate } from "../../state";
 import {
   canAutoSave,
@@ -78,6 +81,7 @@ import {
   movePanel,
   movePanelTo,
   normalizePanels,
+  DETAILS_PANEL,
 } from "./workspaceTabs";
 import {
   getWorkingTreeLock,
@@ -119,6 +123,8 @@ type Props = {
   connected: boolean;
   server: string;
   cwd: string;
+  /** The project the folder belongs to, named as in every list. */
+  projectName?: string;
   version: number;
   restore: boolean;
   visible: boolean;
@@ -135,6 +141,18 @@ type Props = {
   width: number;
   onWidth: (width: number) => void;
   onOpenSession?: (sessionID: string) => void;
+
+  /** The thread details, as the first tab or kept above the tabs. Off: only listed among the panels to open. */
+  details?: {
+    place: DetailsPlace;
+    height: number;
+    onHeight: (height: number) => void;
+    onOpen: () => void;
+    onClose: () => void;
+    /** Whether the details are on screen, so the chat need not repeat them. */
+    onFront: (front: boolean) => void;
+    render: (openPanel: (panel: string) => void) => ReactNode;
+  };
 };
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -151,7 +169,7 @@ function savedLayout(key: string): Layout {
     const stored = typeof value.tab === "string" && isValidPanel(value.tab)
       ? value.tab
       : value.tab === "Changes" ? "Diff:*" : "Files";
-    const tab = panels.includes(stored) ? stored : panels[0] || "";
+    const tab = value.tab === DETAILS_PANEL ? DETAILS_PANEL : panels.includes(stored) ? stored : panels[0] || "";
     return {
       paths: Array.isArray(value.paths)
         ? value.paths.filter(
@@ -180,13 +198,18 @@ function savedLayout(key: string): Layout {
     };
   }
 }
-function UntrackedPreview({ path, cwd, sessionID, version, onOpenFolder }: { path: string; cwd: string; sessionID: string; version: number; onOpenFolder: (path: string) => void }) {
+/** New files whose content is read at once under "All changes"; the others are read when asked. */
+const UNTRACKED_PREVIEWS = 10;
+
+function UntrackedPreview({ path, cwd, sessionID, version, auto, onOpenFolder }: { path: string; cwd: string; sessionID: string; version: number; auto: boolean; onOpenFolder: (path: string) => void }) {
   const { t } = useI18n();
+  const [asked, setAsked] = useState(false);
+  const shown = auto || asked;
   const [content, setContent] = useState<string>();
   const [error, setError] = useState("");
   const directory = /[\\/]$/.test(path);
   useEffect(() => {
-    if (directory) return;
+    if (directory || !shown) return;
     let current = true;
     setContent(undefined);
     setError("");
@@ -196,12 +219,12 @@ function UntrackedPreview({ path, cwd, sessionID, version, onOpenFolder }: { pat
       if (current) setError(message(error));
     });
     return () => { current = false; };
-  }, [path, cwd, sessionID, version, directory]);
+  }, [path, cwd, sessionID, version, directory, shown]);
   if (directory) return <section className="untracked-preview" aria-label={t(`Untracked folder ${path}`, `未追跡フォルダ ${path}`)}><h3>{path}</h3><p className="capability-note">{t("Untracked folder. Open the file tree to see its contents.", "未追跡のフォルダです。ファイル一覧で中身を確認できます。")}</p><button className="text-button" onClick={() => onOpenFolder(path.replace(/[\\/]+$/, ""))}>{t("Open in Files", "ファイル一覧で開く")}</button></section>;
   return <section className="untracked-preview" aria-label={t(`Untracked file ${path}`, `未追跡ファイル ${path}`)}>
     <h3>{path}</h3>
-    <p className="capability-note">{t("New file · not tracked by Git. Current file content is shown below.", "新規ファイル・Gitで追跡されていません。現在の内容を表示します。")}</p>
-    {error ? <p className="workspace-error" role="alert">{error}</p> : content === undefined ? <p role="status">{t("Loading file…", "ファイルを読み込み中…")}</p> : content.includes("\0") ? <p className="subtle">{t("Binary file. A text preview is unavailable.", "バイナリファイルのため、テキストをプレビューできません。")}</p> : <pre className="git-output">{content || t("Empty file", "空のファイル")}</pre>}
+    <p className="capability-note">{shown ? t("New file · not tracked by Git. Current file content is shown below.", "新規ファイル・Gitで追跡されていません。現在の内容を表示します。") : t("New file · not tracked by Git.", "新規ファイル・Gitで追跡されていません。")}</p>
+    {!shown ? <button className="text-button" onClick={() => setAsked(true)}>{t("Show content", "内容を表示")}</button> : error ? <p className="workspace-error" role="alert">{error}</p> : content === undefined ? <p role="status">{t("Loading file…", "ファイルを読み込み中…")}</p> : content.includes("\0") ? <p className="subtle">{t("Binary file. A text preview is unavailable.", "バイナリファイルのため、テキストをプレビューできません。")}</p> : <pre className="git-output">{content || t("Empty file", "空のファイル")}</pre>}
   </section>;
 }
 export default function Workspace(props: Props) {
@@ -444,7 +467,7 @@ export default function Workspace(props: Props) {
       })
       .catch(() => {
         if (active && key === identityRef.current)
-          setRecoveryError("Secure crash recovery is unavailable. Unsaved edits may be lost if the app closes.");
+          setRecoveryError(t("Secure crash recovery is unavailable. Unsaved edits may be lost if the app closes.", "未保存の編集を退避できません。アプリを閉じると失われることがあります。"));
       });
     return () => { active = false; };
   }, [identity, props.connected, props.cwd, props.server]);
@@ -472,7 +495,7 @@ export default function Workspace(props: Props) {
         if (key === identityRef.current) setRecoveryError("");
       }).catch(() => {
         if (key === identityRef.current)
-          setRecoveryError("Secure crash recovery could not save this draft. Unsaved edits may be lost if the app closes.");
+          setRecoveryError(t("Secure crash recovery could not save this draft. Unsaved edits may be lost if the app closes.", "この編集を退避できませんでした。アプリを閉じると失われることがあります。"));
       });
     }, 500);
     return () => clearTimeout(timer);
@@ -846,10 +869,30 @@ export default function Workspace(props: Props) {
   useEffect(() => {
     if (diffElement.current) diffElement.current.scrollTop = diffScroll;
   }, [tab, identity]);
+  const detailsPlace = props.details?.place ?? "off";
+  const lastDetailsPlace = useRef(detailsPlace);
   useEffect(() => {
+    // Back from the top part: the details stay in view as the open tab.
+    if (lastDetailsPlace.current === "top" && detailsPlace === "tab") setTab(DETAILS_PANEL);
+    lastDetailsPlace.current = detailsPlace;
+  }, [detailsPlace]);
+  const detailsFront = props.visible && (detailsPlace === "top" || (detailsPlace === "tab" && tab === DETAILS_PANEL));
+  const reportFront = props.details?.onFront;
+  useEffect(() => { reportFront?.(detailsFront); }, [detailsFront, reportFront]);
+  useEffect(() => {
+    const listed = panelTabs.includes(DETAILS_PANEL);
+    if (detailsPlace === "tab" && !listed) {
+      setPanelTabs((panels) => panels.includes(DETAILS_PANEL) ? panels : [DETAILS_PANEL, ...panels]);
+      return;
+    }
+    if (detailsPlace !== "tab" && listed) setPanelTabs((panels) => panels.filter((panel) => panel !== DETAILS_PANEL));
+  }, [detailsPlace, panelTabs]);
+  useEffect(() => {
+    // Wait for the details tab to be listed before deciding that the open tab is gone.
+    if (detailsPlace === "tab" && !panelTabs.includes(DETAILS_PANEL)) return;
     if (panelTabs.length === 0 ? tab === "" : panelTabs.includes(tab)) return;
     setTab(panelTabs[0] || "");
-  }, [panelTabs, tab]);
+  }, [detailsPlace, panelTabs, tab]);
   // A new tab that was left for another one has nothing in it to come back to.
   useEffect(() => {
     if (tab !== NEW_PANEL && panelTabs.includes(NEW_PANEL)) setPanelTabs((panels) => panels.filter((panel) => panel !== NEW_PANEL));
@@ -905,7 +948,7 @@ export default function Workspace(props: Props) {
       setReviewedRecovery((values) => values.filter((value) => value !== record.id));
       if (recovering?.id === record.id) setRecovering(null);
     } catch {
-      setRecoveryError("The encrypted recovery draft could not be deleted.");
+      setRecoveryError(t("The encrypted recovery draft could not be deleted.", "退避した編集を削除できませんでした。"));
     }
   }
   function resolve(
@@ -934,7 +977,7 @@ export default function Workspace(props: Props) {
     if (!fileOperation || !props.connected || !props.cwd || busy) return;
     const name = fileOperation.name.trim();
     if (!name || name === "." || name === ".." || /[\\/]/.test(name)) {
-      setFileOperation((value) => value ? { ...value, error: t("Enter a single file or folder name.", "ファイル名またはフォルダー名を1つ入力してください。") } : null);
+      setFileOperation((value) => value ? { ...value, error: t("Enter a single file or folder name.", "ファイル名またはフォルダ名を1つ入力してください。") } : null);
       return;
     }
     const selectedPath = selectedTreeEntry?.path || "";
@@ -998,7 +1041,7 @@ export default function Workspace(props: Props) {
       const detail = message(operationError);
       setFileOperation((value) => value ? {
         ...value,
-        error: `${detail} ${t("Refresh the directory and inspect it before retrying.", "再試行する前にフォルダーを更新して状態を確認してください。")}`,
+        error: `${detail} ${t("Refresh the directory and inspect it before retrying.", "再試行する前にフォルダを更新して状態を確認してください。")}`,
       } : null);
     } finally {
       setBusy(false);
@@ -1077,6 +1120,8 @@ export default function Workspace(props: Props) {
             ? "GitHub"
             : value === "Worktrees"
               ? t("Worktrees", "ワークツリー")
+              : value === DETAILS_PANEL
+                ? t("Overview", "概要")
               : value === "Workflows"
                 ? t("Workflows", "ワークフロー")
                 : value === "Diff:*"
@@ -1089,7 +1134,9 @@ export default function Workspace(props: Props) {
                     ? `${t("Edit ·", "編集 ·")} ${value.slice(7).split(/[\\/]/).at(-1)}`
                     : `${t("Diff", "差分")} · ${value.slice(5).split(/[\\/]/).at(-1)}`;
   const panelIcon = (value: string) =>
-    value === "Files" ? (
+    value === DETAILS_PANEL ? (
+      <LayoutList size={13} />
+    ) : value === "Files" ? (
       <Folder size={13} />
     ) : value.startsWith("Editor:") ? (
       <FileCode2 size={13} />
@@ -1132,6 +1179,7 @@ export default function Workspace(props: Props) {
       close(value.slice(7));
       return;
     }
+    if (value === DETAILS_PANEL) props.details?.onClose();
     const result = closePanel(panelTabs, value);
     setPanelTabs(result.panels);
     if (tab === value) {
@@ -1153,6 +1201,7 @@ export default function Workspace(props: Props) {
     focusPanelTab(source);
   }
   const panelDetail: Record<string, string> = {
+    [DETAILS_PANEL]: t("Goal, progress, usage and changes of this thread", "このスレッドの目標・進み具合・使用量・変更"),
     Files: t("Browse and edit the project", "プロジェクトを見て編集する"),
     Shell: t("Run commands", "コマンドを実行する"),
     Git: t("Stage, commit and switch branches", "ステージ・コミット・ブランチの切り替え"),
@@ -1163,7 +1212,12 @@ export default function Workspace(props: Props) {
   };
   const launcher = <WorkspaceLauncher
     server={props.server} cwd={props.cwd} sessionID={props.sessionID} focus={tab === NEW_PANEL}
-    panels={props.cwd ? closedPanelsForMenu(panelTabs).map((value) => ({ key: value, icon: panelIcon(value), label: panelLabel(value), detail: panelDetail[value], run: () => openPanel(value) })) : []}
+    panels={[
+      ...(props.details?.place === "off" ? [DETAILS_PANEL] : []),
+      ...(props.cwd ? closedPanelsForMenu(panelTabs) : []),
+    ].map((value) => ({ key: value, icon: panelIcon(value), label: panelLabel(value), detail: panelDetail[value], run: () => {
+      if (value === DETAILS_PANEL) { props.details?.onOpen(); setTab(DETAILS_PANEL); } else openPanel(value);
+    } }))}
     onFile={(file) => void open(file)}
     onSite={(address) => openPanel(SITE_PREFIX + address)}
   />;
@@ -1175,14 +1229,14 @@ export default function Workspace(props: Props) {
   return (
     <aside
       className="workspace"
-      aria-label={t("Workspace", "作業スペース")}
+      aria-label={t("Workspace", "作業パネル")}
       style={!props.visible ? { display: "none" } : undefined}
     >
       <div
         className="workspace-resizer"
         role="separator"
         tabIndex={0}
-        aria-label={t("Workspace width", "作業スペースの幅")}
+        aria-label={t("Workspace width", "作業パネルの幅")}
         aria-orientation="vertical"
         aria-valuemin={280}
         aria-valuemax={800}
@@ -1214,6 +1268,33 @@ export default function Workspace(props: Props) {
             );
         }}
       />
+      {detailsPlace === "top" && props.visible && props.details && <>
+        <div className="workspace-top" style={{ flexBasis: `${props.details.height}%` }}>{props.details.render(openPanel)}</div>
+        <div className="workspace-split"><input
+          type="range"
+          aria-label={t("Height of the overview", "概要の高さ")}
+          min={TOP_HEIGHT.min}
+          max={TOP_HEIGHT.max}
+          value={props.details.height}
+          onChange={(event) => props.details?.onHeight(clampTopHeight(Number(event.target.value)))}
+          onKeyDown={(event) => {
+            // The line moves the way the key points: down makes the part above it taller.
+            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+            event.preventDefault();
+            props.details?.onHeight(clampTopHeight(props.details.height + (event.key === "ArrowDown" ? 5 : -5)));
+          }}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.currentTarget.focus();
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId) || event.buttons !== 1) return;
+            const box = event.currentTarget.closest(".workspace")?.getBoundingClientRect();
+            if (box?.height) props.details?.onHeight(clampTopHeight((event.clientY - box.top) / box.height * 100));
+          }}
+        /></div>
+      </>}
       <div
         className="workspace-tabs"
         ref={panelTabList}
@@ -1221,7 +1302,7 @@ export default function Workspace(props: Props) {
 
         <div
           role="tablist"
-          aria-label={t("Workspace panels", "作業スペースのパネル")}
+          aria-label={t("Workspace panels", "作業パネルのパネル")}
           aria-owns={panelTabs.length ? panelTabs.map((_, index) => `workspace-tab-${index}`).join(" ") : undefined}
           style={{ display: "contents" }}
         />
@@ -1301,7 +1382,7 @@ export default function Workspace(props: Props) {
           </div>
         )}
       </div>
-      <div className="workspace-caption">
+      <div className={`workspace-caption ${tab === DETAILS_PANEL ? "of-details" : ""}`}>
         <button
           className="icon mobile-back"
           aria-label={t("Back to conversation", "会話に戻る")}
@@ -1310,14 +1391,14 @@ export default function Workspace(props: Props) {
         >
           <ArrowLeft size={14} />
         </button>
-        <span>
-          {props.cwd.split(/[\\/]/).filter(Boolean).at(-1) ||
+        <span title={props.cwd || undefined}>
+          {props.projectName || props.cwd.split(/[\\/]/).filter(Boolean).at(-1) ||
             t("No project selected", "プロジェクトが選択されていません")}
         </span>
         <button
           className="icon"
-          aria-label={t("Refresh workspace", "作業スペースを更新")}
-          title={t("Refresh workspace", "作業スペースを更新")}
+          aria-label={t("Refresh workspace", "作業パネルを更新")}
+          title={t("Refresh workspace", "作業パネルを更新")}
           disabled={!props.connected || !props.cwd || busy}
           onClick={() => {
             props.onRefresh();
@@ -1333,8 +1414,8 @@ export default function Workspace(props: Props) {
             ref={captionMenuButton}
             className="icon"
             type="button"
-            aria-label={t("More workspace actions", "作業スペースのその他の操作")}
-            title={t("More workspace actions", "作業スペースのその他の操作")}
+            aria-label={t("More workspace actions", "作業パネルのその他の操作")}
+            title={t("More workspace actions", "作業パネルのその他の操作")}
             aria-haspopup="menu"
             aria-expanded={captionMenu}
 
@@ -1348,7 +1429,7 @@ export default function Workspace(props: Props) {
               ref={captionMenuList}
               className="workspace-tab-menu workspace-caption-menu"
               role="menu"
-              aria-label={t("More workspace actions", "作業スペースのその他の操作")}
+              aria-label={t("More workspace actions", "作業パネルのその他の操作")}
             >
               <button
                 role="menuitem"
@@ -1388,7 +1469,7 @@ export default function Workspace(props: Props) {
         </div>
       )}
 
-      {props.error && props.connected && (
+      {props.error && props.connected && !(tab === DETAILS_PANEL && props.error.kind === "not-git") && (
         <div className="workspace-error workspace-failure" role="alert">
           <AlertCircle size={14} aria-hidden="true" />
           <p>{workspaceFailureText(props.error, t)}</p>
@@ -1416,11 +1497,11 @@ export default function Workspace(props: Props) {
           )}
         </div>
       )}
-      {!props.connected ? (
+      {tab === DETAILS_PANEL && detailsPlace === "tab" ? props.visible && props.details?.render(openPanel) : !props.connected ? (
         <div className="workspace-empty">
           <Folder size={26} />
-          <h2>{t("Your workspace", "作業スペース")}</h2>
-          <p>{t("Connect a server to open your workspace.", "作業スペースを開くにはサーバーに接続してください。")}</p>
+          <h2>{t("Your workspace", "作業パネル")}</h2>
+          <p>{t("Connect a server to open your workspace.", "作業パネルを開くにはサーバーに接続してください。")}</p>
           {props.onConnect && (
             <button type="button" className="secondary" onClick={props.onConnect}>
               {t("Connect a server", "サーバーに接続")}
@@ -1500,8 +1581,8 @@ export default function Workspace(props: Props) {
                 <button className="secondary" type="button" aria-label={t("New file", "新しいファイル")} disabled={!props.connected || !props.cwd || busy} onClick={() => startFileOperation("create-file")}>
                   <FilePlus2 size={14} />{t("New file", "新しいファイル")}
                 </button>
-                <button className="secondary" type="button" aria-label={t("New folder", "新しいフォルダー")} disabled={!props.connected || !props.cwd || busy} onClick={() => startFileOperation("create-folder")}>
-                  <FolderPlus size={14} />{t("New folder", "新しいフォルダー")}
+                <button className="secondary" type="button" aria-label={t("New folder", "新しいフォルダ")} disabled={!props.connected || !props.cwd || busy} onClick={() => startFileOperation("create-folder")}>
+                  <FolderPlus size={14} />{t("New folder", "新しいフォルダ")}
                 </button>
 
                 {selectedTreeEntry && !selectedTreeEntry.directory && (
@@ -1512,9 +1593,9 @@ export default function Workspace(props: Props) {
               </div>
               {fileOperation && (
                 <form className="file-operation-form" onSubmit={(event) => void submitFileOperation(event)}>
-                  <label htmlFor="workspace-file-operation-name">{fileOperation.action === "create-file" ? t("New file name", "新しいファイル名") : fileOperation.action === "create-folder" ? t("New folder name", "新しいフォルダー名") : t("New file name", "新しいファイル名")}</label>
+                  <label htmlFor="workspace-file-operation-name">{fileOperation.action === "create-file" ? t("New file name", "新しいファイル名") : fileOperation.action === "create-folder" ? t("New folder name", "新しいフォルダ名") : t("New file name", "新しいファイル名")}</label>
                   <div>
-                    <input id="workspace-file-operation-name" aria-label={fileOperation.action === "create-folder" ? t("New folder name", "新しいフォルダー名") : t("New file name", "新しいファイル名")} autoComplete="off" value={fileOperation.name} onChange={(event) => setFileOperation((value) => value ? { ...value, name: event.target.value, error: "" } : null)} />
+                    <input id="workspace-file-operation-name" aria-label={fileOperation.action === "create-folder" ? t("New folder name", "新しいフォルダ名") : t("New file name", "新しいファイル名")} autoComplete="off" value={fileOperation.name} onChange={(event) => setFileOperation((value) => value ? { ...value, name: event.target.value, error: "" } : null)} />
                     <button className="primary" disabled={busy || !fileOperation.name.trim()}>{busy ? t("Working…", "処理中…") : fileOperation.action === "rename-file" ? t("Rename", "名前を変更") : t("Create", "作成")}</button>
                     <button className="secondary" type="button" disabled={busy} onClick={() => setFileOperation(null)}>{t("Cancel", "キャンセル")}</button>
                   </div>
@@ -1522,11 +1603,11 @@ export default function Workspace(props: Props) {
                 </form>
               )}
               <div className="file-tree" aria-label={t("File tree", "ファイルツリー")}>
-                {!props.connected ? <p className="subtle">{t("Connect to view files.", "ファイルを表示するには接続してください。")}</p> : !props.cwd ? <p className="subtle">{t("Choose a workspace to view files.", "ファイルを表示する作業場所を選択してください。")}</p> : <>{rootTreeState === "loading" && <p className="subtle" role="status">{t("Loading files…", "ファイルを読み込み中…")}</p>}
+                {!props.connected ? <p className="subtle">{t("Connect to view files.", "ファイルを表示するには接続してください。")}</p> : !props.cwd ? <p className="subtle">{t("Choose a workspace to view files.", "ファイルを表示する作業フォルダを選択してください。")}</p> : <>{rootTreeState === "loading" && <p className="subtle" role="status">{t("Loading files…", "ファイルを読み込み中…")}</p>}
                 {rootTreeState === "failed" && <div className="subtle" role="status"><p>{t("Could not load the file list.", "ファイル一覧を読み込めませんでした。")} {rootTreeError}</p><button className="text-button" onClick={() => void loadDirectory("")}>{t("Retry", "再試行")}</button></div>}
                 {rootTreeState === "ready" && <>{tree("")}{!entries[""]?.length ? <p className="subtle">{t("No files in this directory.", "このフォルダにはファイルがありません。")}</p> : !current && <p className="subtle editor-placeholder">{t("Choose a file to open it in its own tab.", "ファイルを選ぶと別のタブで開きます。")}</p>}</>}</>}
               </div>
-              <div className="file-tabs">
+              {files.length > 0 && <div className="file-tabs">
                 {files.map((file) => (
                   <div
                     className={
@@ -1551,7 +1632,7 @@ export default function Workspace(props: Props) {
                     </button>
                   </div>
                 ))}
-              </div>
+              </div>}
               </>}
               {current && (tab === "Files" || tab === `Editor:${current.path}`) ? (
                 <>
@@ -1778,7 +1859,7 @@ export default function Workspace(props: Props) {
               ) : !untrackedFiles.length ? (
                 <p className="subtle">{t("No unstaged changes to display.", "表示する未ステージの変更はありません。")}</p>
               ) : null}
-              {untrackedFiles.map((change) => <UntrackedPreview key={JSON.stringify([props.server, props.cwd, props.sessionID, change.path])} path={change.path} cwd={props.cwd} sessionID={props.sessionID} version={props.version} onOpenFolder={(folder) => { const parts = folder.replace(/\\/g, "/").split("/").filter(Boolean); const ancestors = parts.map((_, index) => parts.slice(0, index + 1).join("/")); setExpanded((value) => [...new Set([...value, ...ancestors])]); openPanel("Files"); for (const ancestor of ancestors) void loadDirectory(ancestor); }} />)}
+              {untrackedFiles.map((change, index) => <UntrackedPreview auto={index < UNTRACKED_PREVIEWS} key={JSON.stringify([props.server, props.cwd, props.sessionID, change.path])} path={change.path} cwd={props.cwd} sessionID={props.sessionID} version={props.version} onOpenFolder={(folder) => { const parts = folder.replace(/\\/g, "/").split("/").filter(Boolean); const ancestors = parts.map((_, index) => parts.slice(0, index + 1).join("/")); setExpanded((value) => [...new Set([...value, ...ancestors])]); openPanel("Files"); for (const ancestor of ancestors) void loadDirectory(ancestor); }} />)}
             </>
           ) : tab === "Shell" && panelTabs.includes("Shell") ? (
             <Suspense

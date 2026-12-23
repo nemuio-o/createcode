@@ -234,7 +234,7 @@ export function ModelsOverview({ onModelSelected, onProvidersChanged, activeConv
   const usable = !!settings && (settings.apiKeySet || inUse === CUSTOM_PROVIDER || settings.keyNeeded === false);
   const fixed = ([["model", settings?.configSources?.model], ["endpoint", settings?.configSources?.baseURL]] as const).filter(([, source]) => isOverridden(source));
   const conversationSources: Record<string, string> = {
-    config: t("folder or user settings", "フォルダーまたはユーザー設定"),
+    config: t("folder or user settings", "フォルダまたはユーザー設定"),
     agent: t("the selected Agent", "選択中のAgent"),
     session: t("chosen for that conversation", "会話ごとの選択"),
     flag: t("server start option", "サーバーの起動オプション"),

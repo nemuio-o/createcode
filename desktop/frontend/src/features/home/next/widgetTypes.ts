@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Approval, Notice, PendingQuestion, Project, Run, Session } from "../../../api";
+import type { Approval, Notice, PendingQuestion, Project, Run, Session, WaitingPlan } from "../../../api";
 import type { Feeds } from "./feeds";
 import type { GitSummary } from "./gitSummary";
 import type { GithubSummary } from "./githubSummary";
@@ -11,12 +11,14 @@ export type Translate = (en: string, ja: string) => string;
 
 export type LoadState = "loading" | "ready" | "failed";
 
-/** Colour of the icon chip; always paired with words in the answer or rows. */
+/** State of a widget's answer; always paired with words in the answer or rows. */
 export type ChipTone = "needs" | "running" | "done" | "failed" | "warn" | "neutral";
 
 export type NextHomeData = {
   approvals: Approval[];
   questions?: PendingQuestion[];
+  /** Plans waiting for a decision; missing when the server cannot list them. */
+  plans?: WaitingPlan[];
   runs: Run[];
   sessions: Session[];
   projects: Project[];
@@ -55,6 +57,8 @@ export type NextHomeData = {
 
 export type NextHomeActions = {
   openSession: (id: string) => void;
+  /** Opens the schedules of a thread; falls back to openSession. */
+  openSchedules?: (sessionID: string) => void;
   newSection: () => void;
   refresh: () => void;
   stopRun?: (run: Run) => void;
@@ -75,13 +79,22 @@ export type WidgetState = "loading" | "ready" | "empty" | "unavailable" | "faile
 
 export type WidgetView = {
   state: WidgetState;
-  /** Short answer next to the name (the headline number or word). */
+  /** The headline number or word; its numbers are drawn large and its words small. */
   answer?: string;
+  /**
+   * How the card opens when it is two rows or taller. value (default): the name over a large answer.
+   * count: a very large number beside the name. line: name and answer on one line, for a card whose chart or list says the most.
+   */
+  lead?: "value" | "count" | "line";
+  /** The answer is lines added and removed: + and − parts take the diff colours. */
+  signed?: boolean;
+  /** Tints the whole card: only for something the user has to decide. */
+  tint?: "needs";
   /** Spoken form of the answer. */
   answerLabel?: string;
   answerTone?: "needs" | "muted";
   answerNote?: string;
-  /** Icon chip colour; defaults to failed on failure, else neutral. */
+  /** State of the answer; needs, failed and warn colour it, always next to words that say the same. */
   tone?: ChipTone;
   /** Shown after the name, e.g. the project name. */
   detail?: string;

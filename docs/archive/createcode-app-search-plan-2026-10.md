@@ -3,15 +3,15 @@
 ChatGPT 共有ログの検索機能仕様（機能108「セッション・タスク・ログ検索」／機能119「全セッション横断検索・フィルター」）を、CreateCode デスクトップアプリの設計書とクリック可能モックへ反映する。
 
 - 作成: 2026-10-14
-- 対象: 設計書 `docs/archive/createcode-app-design-2026-10.md`（メイン担当）+ モック GUI `docs/archive/createcode-app-mock-2026-10.html`（**Sonnet 担当**）
+- 対象: 設計書 `docs/archive/createcode-app-design-2026-10.md`（メイン担当）+ モック GUI `docs/archive/createcode-app-mock-2026-10.html`（**デザイン担当**）
 - 要件源: `docs/archive/createcode-app-search-spec-108-119-2026-10.md`
-- 予定終了: 承認後　約 120 分（設計書＝メイン / モック GUI＝Sonnet へ委譲）
+- 予定終了: 承認後　約 120 分（設計書＝メイン / モック GUI＝デザイン担当へ委譲）
 
 ## 1. 目的
 
 1. 検索機能仕様（108・119）を**設計書に反映**する（IA・画面サーフェス・検索設計・136 ID 対応）。
 2. その仕様を**モック GUI に反映**する（独立した検索画面・入口3種・詳細フィルター・結果カード・ショートカット）。
-3. 設計書はメインが、モック GUI は Sonnet が実装する（役割分担）。
+3. 設計書はメインが、モック GUI はデザイン担当が実装する（役割分担）。
 
 ## 2. 確定仕様（要件源 §8 より）
 
@@ -27,7 +27,7 @@ ChatGPT 共有ログの検索機能仕様（機能108「セッション・タス
 | `docs/archive/createcode-app-search-spec-108-119-2026-10.md` | メイン（作成済） | 要件源の記録 |
 | `docs/archive/createcode-app-search-plan-2026-10.md` | メイン（本書） | 計画書 |
 | `docs/archive/createcode-app-design-2026-10.md` | **メイン** | サーフェス S22 追加、§2 IA 追記、検索設計節の新設、136 ID 対応表 108/119 を S22 へ |
-| `docs/archive/createcode-app-mock-2026-10.html` | **Sonnet** | 検索ビュー（`#searchView`）新規、入口3種、フィルター、結果カード、ショートカット |
+| `docs/archive/createcode-app-mock-2026-10.html` | **デザイン担当** | 検索ビュー（`#searchView`）新規、入口3種、フィルター、結果カード、ショートカット |
 
 `createcode-trace-136.csv` は**変更しない**（機能台帳であり画面 ID 台帳ではない）。
 
@@ -95,7 +95,7 @@ ChatGPT 共有ログの検索機能仕様（機能108「セッション・タス
 - 性能は小規模・大量データ・ログ集中の3パターンで計測。
 - 失敗シナリオ SR-01〜SR-15（要件源 §7）を設計のテスト項目として記載。
 
-## 5. モック GUI 実装内容（Sonnet 担当）
+## 5. モック GUI 実装内容（デザイン担当）
 
 `docs/archive/createcode-app-mock-2026-10.html` に **Search ビュー**を追加する。既存の `view-conv` / `view-home` と同じ `data-view` 方式に合わせる。
 
@@ -119,7 +119,7 @@ ChatGPT 共有ログの検索機能仕様（機能108「セッション・タス
 ## 7. 手順
 
 1. 要件源（本書 §2）と設計書反映（§6）をメインが実施。
-2. Sonnet へモック GUI 実装（§5）を委譲。
+2. デザイン担当へモック GUI 実装（§5）を委譲。
 3. メインが Check（§8）を実施。設計書は `grep`、モックは Playwright 実ブラウザで確認。
 4. 独立レビュー（別コンテキスト）へ diff を渡す。
 

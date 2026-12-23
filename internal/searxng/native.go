@@ -29,9 +29,9 @@ import (
 
 const (
 	uvVersion       = "0.13.15"
-	searxngCommit   = "24d2ed53d4df3d2693700beae5c2db3a610e67e3"
+	searxngCommit   = "3d7dbb6a3d56a70ee3126750a152168a9baca078"
 	nativeVersion   = searxngCommit
-	nativeTarSHA256 = "78d5db70b14fd811389e302d9efec858884054aa0ba7f04d81390709b17c6931"
+	nativeTarSHA256 = "32015f6208b00456ebca0cb435f2ce621c0e9e62f6c49601bd8512188904c87d"
 
 	uvDownloadLimit     = 120 << 20
 	sourceDownloadLimit = 60 << 20
@@ -1254,7 +1254,7 @@ func (m *Manager) startInstalled(ctx context.Context, inst nativeInstall, save f
 				return fmt.Errorf("SearXNG is running, but its address could not be saved: %w", err)
 			}
 		}
-		if err := m.writeInstalled(nativeVersion, port); err != nil {
+		if err := m.writeInstalled(inst.Version, port); err != nil {
 			return fmt.Errorf("SearXNG could not be recorded: %w", err)
 		}
 	}

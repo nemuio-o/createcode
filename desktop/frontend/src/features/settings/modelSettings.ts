@@ -51,9 +51,9 @@ export function safeProviderHost(baseURL: string) {
 export function configSourceLabel(source: string | undefined, language: "en" | "ja") {
   const labels: Record<string, [string, string]> = {
     environment: ["Environment variable", "環境変数"],
-    "project profile": ["Server launch folder profile", "サーバー起動フォルダーのプロファイル"],
+    "project profile": ["Server launch folder profile", "サーバー起動フォルダのプロファイル"],
     "user profile": ["User profile", "ユーザーのプロファイル"],
-    project: ["Server launch folder config", "サーバー起動フォルダーの設定"],
+    project: ["Server launch folder config", "サーバー起動フォルダの設定"],
     user: ["User config", "ユーザー設定"],
     default: ["Built-in default", "組み込みの既定値"],
   };
@@ -72,7 +72,7 @@ export function configOverrideAction(field: "endpoint" | "model", source: string
   if (source === "project" || source === "project profile") {
     const profile = source === "project profile" ? `profile.<active profile>.${key}` : key;
     return language === "ja"
-      ? `サーバーの起動時作業フォルダー内にある .createcode/config を開き、${profile} を変更または削除してください。`
+      ? `サーバーの起動時作業フォルダ内にある .createcode/config を開き、${profile} を変更または削除してください。`
       : `Open .createcode/config in the server's launch workspace and change or remove ${profile}.`;
   }
   if (source === "user profile") {

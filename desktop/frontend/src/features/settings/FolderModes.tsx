@@ -11,14 +11,8 @@ import {
   folderModesFrom,
   type FolderModeRow,
 } from "./behaviourModel";
+import { modeLabel } from "../app/modeWords";
 import { useBehaviourSettings } from "./useBehaviourSettings";
-
-const modeLabels: Record<string, [string, string]> = {
-  ask: ["Ask", "質問"],
-  plan: ["Plan", "計画"],
-  build: ["Build", "実装"],
-  architect: ["Architect", "設計"],
-};
 
 export function FolderModes() {
   const { t } = useI18n();
@@ -124,7 +118,7 @@ export function FolderModes() {
                           onChange={(event) => updateRow(index, { mode: event.target.value })}
                         >
                           {FOLDER_MODE_VALUES.map((mode) => (
-                            <option key={mode} value={mode}>{t(modeLabels[mode][0], modeLabels[mode][1])}</option>
+                            <option key={mode} value={mode}>{modeLabel(mode, t)}</option>
                           ))}
                         </select>
                       </td>

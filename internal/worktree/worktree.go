@@ -300,7 +300,7 @@ func List(ctx context.Context, repoRoot string) ([]Entry, error) {
 }
 
 func SummarizeChanges(ctx context.Context, worktreePath string) (ChangeSummary, error) {
-	out, err := git(ctx, worktreePath, "status", "--porcelain=v1", "-z", "-uall")
+	out, err := git(ctx, worktreePath, "--no-optional-locks", "status", "--porcelain=v1", "-z", "-uall")
 	if err != nil {
 		return ChangeSummary{}, err
 	}
@@ -353,7 +353,7 @@ func ChangedFiles(ctx context.Context, wtPath, baseRef string) ([]string, error)
 		}
 	}
 
-	out, err := git(ctx, wtPath, "status", "--porcelain", "-z", "-uall")
+	out, err := git(ctx, wtPath, "--no-optional-locks", "status", "--porcelain", "-z", "-uall")
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +418,7 @@ func Remove(ctx context.Context, repoRoot, name string, force bool) error {
 		return fmt.Errorf("refusing to remove %s: not a registered git worktree", dest)
 	}
 	if !force {
-		out, err := git(ctx, dest, "status", "--porcelain")
+		out, err := git(ctx, dest, "--no-optional-locks", "status", "--porcelain")
 		if err != nil {
 			return fmt.Errorf("cannot determine worktree status; refusing to remove %s: %w", dest, err)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -94,5 +95,48 @@ func TestAddColumn(t *testing.T) {
 	ok, err := ColumnExists(ctx, db, "t", "name")
 	if err != nil || !ok {
 		t.Fatalf("ColumnExists = %v, %v", ok, err)
+	}
+}
+
+// racingRunner adds the column on another connection between the check and the
+// ALTER TABLE, as a second run starting at the same moment does.
+type racingRunner struct {
+	Runner
+	before func()
+}
+
+func (r racingRunner) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if strings.HasPrefix(query, "ALTER TABLE") {
+		r.before()
+	}
+	return r.Runner.ExecContext(ctx, query, args...)
+}
+
+func TestAddColumnAcceptsAColumnSomeoneElseJustAdded(t *testing.T) {
+	db := openDB(t)
+	ctx := context.Background()
+	if _, err := db.Exec(`CREATE TABLE items (id INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	racing := racingRunner{db, func() {
+		if _, err := db.Exec(`ALTER TABLE items ADD COLUMN note TEXT`); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	if err := AddColumn(ctx, racing, "items", "note", "note TEXT"); err != nil {
+		t.Fatalf("the column is there, so this is not a failure: %v", err)
+	}
+	if ok, err := ColumnExists(ctx, db, "items", "note"); err != nil || !ok {
+		t.Fatalf("column = %v, err = %v", ok, err)
+	}
+}
+
+func TestAddColumnStillReportsARealFailure(t *testing.T) {
+	db := openDB(t)
+	if _, err := db.Exec(`CREATE TABLE items (id INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddColumn(context.Background(), db, "items", "note", "note TEXT PRIMARY KEY"); err == nil {
+		t.Fatal("SQLite cannot add a primary key, and that must be reported")
 	}
 }

@@ -51,7 +51,7 @@ export function EditorSettings({ cwd }: { cwd: string }) {
         const tree = await json<unknown>(`/files/tree?cwd=${encodeURIComponent(cwd)}&depth=2`);
         relative = firstFileFromTree(tree);
         if (!relative) {
-          setTestError(t("No file was found in this workspace. Enter a relative path to test the editor.", "この作業場所にファイルが見つかりません。テストする相対パスを入力してください。"));
+          setTestError(t("No file was found in this workspace. Enter a relative path to test the editor.", "この作業フォルダにファイルが見つかりません。テストする相対パスを入力してください。"));
           return;
         }
         setTestPath(relative);
@@ -140,8 +140,8 @@ export function EditorSettings({ cwd }: { cwd: string }) {
           <h4>{t("Test the editor", "エディタを試す")}</h4>
           <p className="phase4-status">
             {cwd
-              ? t("Opens a file in the current workspace through the server, using the saved command.", "保存済みのコマンドで、現在の作業場所のファイルをサーバー経由で開きます。")
-              : t("Open a conversation or project first so the test knows which workspace to use.", "テスト先の作業場所を決めるため、先に会話かプロジェクトを開いてください。")}
+              ? t("Opens a file in the current workspace through the server, using the saved command.", "保存済みのコマンドで、現在の作業フォルダのファイルをサーバー経由で開きます。")
+              : t("Open a conversation or project first so the test knows which workspace to use.", "テスト先の作業フォルダを決めるため、先に会話かプロジェクトを開いてください。")}
           </p>
           <label>
             {t("File to open (relative path)", "開くファイル（相対パス）")}
@@ -149,7 +149,7 @@ export function EditorSettings({ cwd }: { cwd: string }) {
               type="text"
               spellCheck={false}
               autoComplete="off"
-              placeholder={t("Leave empty to use the first file in the workspace", "空の場合は作業場所の最初のファイルを使います")}
+              placeholder={t("Leave empty to use the first file in the workspace", "空の場合は作業フォルダの最初のファイルを使います")}
               value={testPath}
               disabled={!cwd || testing}
               onChange={(event) => setTestPath(event.target.value)}

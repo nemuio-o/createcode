@@ -1,51 +1,33 @@
 :root {
   --cc-bg: #ffffff;
   --cc-sidebar: #f7f8fa;
+  --cc-subtle: #f7f8fa;
   --cc-surface: #ffffff;
   --cc-elevated: #ffffff;
-  --cc-overlay: #f0f1f3;
+  --cc-overlay: #f0f1f4;
   --cc-text: #202124;
   --cc-muted: #62666d;
-  --cc-faint: #737880;
+  --cc-faint: #868b92;
   --cc-border: #e6e8eb;
   --cc-border-control: #868b92;
   --cc-hover: #f0f1f4;
-  --cc-accent: #356ac3;
-  --cc-accent-soft: #edf2fb;
+  --cc-accent: #2261dd;
+  --cc-accent-soft: #eaf1ff;
   --cc-on-accent: #fff;
-  --cc-success: #257a4a;
-  --cc-warn: #94610b;
-  --cc-error: #bf3737;
+  --cc-success: #067a4b;
+  --cc-warn: #a45801;
+  --cc-error: #cb1f17;
   --cc-error-bg: #fff1f0;
-  --cc-success-bg: #edf8ef;
-  --cc-warn-bg: #fdf5e6;
-  --cc-add-bg: #edf8ef;
-  --cc-delete-bg: #fff0f0;
+  --cc-success-bg: #e5f9ee;
+  --cc-warn-bg: #fff1cf;
+  --cc-add-bg: #e5f9ee;
+  --cc-delete-bg: #fff1f0;
   --cc-on-danger: #ffffff;
   --cc-window-close-hover: #c42b1c;
-  --cc-code-bg: #f3f4f6;
-  --cc-syntax-comment: #737880;
-  --cc-highlight: #e2ae45;
-  --cc-highlight-border: #d49b28;
-  --cc-highlight-soft: #f1d87c;
-
-  --cc-preview-attention: #d85d54;
-  --cc-preview-notifications: #db8a39;
-  --cc-preview-projects: #2d9b81;
-  --cc-preview-news: #559d9a;
-  --cc-preview-activity: #8059d8;
-  --cc-preview-note: #cf9535;
-  --cc-preview-git: #319b69;
-  --cc-preview-timeline: #547db9;
-  --cc-preview-code-1: #36a579;
-  --cc-preview-code-2: #d36c63;
-  --cc-preview-code-3: #4b83cf;
-  --cc-preview-image-1: #89b8db;
-  --cc-preview-image-2: #d8e7ca;
-  --cc-preview-image-3: #7a9ab2;
+  --cc-code-bg: #f0f1f4;
+  --cc-highlight: #f5e78f;
   --cc-shadow: #11182712;
   --cc-backdrop: #10131870;
-
   --cc-scrim: #0000001f;
   --cc-shadow-pane: -12px 0 32px var(--cc-shadow);
   --cc-font-ui: "Segoe UI", Arial, sans-serif;
@@ -82,6 +64,8 @@
 
   --cc-conversation-column: 840px;
   --cc-target-gap: var(--cc-space-4);
+  --cc-keyboard-inset: 0px;
+  --cc-thread-gutter: 0px;
 
   --cc-control-h-sm: 24px;
   --cc-control-h-md: 32px;
@@ -95,72 +79,47 @@
   --cc-radius-md: 6px;
   --cc-radius-lg: 8px;
 
-  --cc-type-xs: 10px;
-  --cc-type-sm: 11px;
-  --cc-type-md: 12px;
-  --cc-type-base: 13px;
-  --cc-type-lg: 14px;
-  --cc-type-xl: 16px;
-  --cc-type-2xl: 20px;
-  --cc-type-3xl: 28px;
+  --cc-type-xs: max(10px, calc(10px * var(--app-text-scale, 1)));
+  --cc-type-sm: max(10px, calc(11px * var(--app-text-scale, 1)));
+  --cc-type-md: max(10px, calc(12px * var(--app-text-scale, 1)));
+  --cc-type-base: max(10px, calc(13px * var(--app-text-scale, 1)));
+  --cc-type-lg: max(10px, calc(14px * var(--app-text-scale, 1)));
+  --cc-type-xl: max(10px, calc(16px * var(--app-text-scale, 1)));
+  --cc-type-2xl: max(10px, calc(20px * var(--app-text-scale, 1)));
+  --cc-type-3xl: max(10px, calc(28px * var(--app-text-scale, 1)));
+  --cc-type-display: max(10px, calc(44px * var(--app-text-scale, 1)));
+  --cc-type-code: max(10px, calc(12px * var(--app-text-scale, 1)));
+  --cc-leading-code: max(10px, calc(20px * var(--app-text-scale, 1)));
+  --cc-leading-tight: 1.3;
+  --cc-leading-ui: 1.5;
+  --cc-leading-read: 1.7;
   --cc-weight-regular: 400;
   --cc-weight-medium: 500;
   --cc-weight-strong: 600;
   --cc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Home charts: three names told apart (models, parts of a disk); checked for colour vision and 3:1 on the surface. */
-  --cc-series-1: #356ac3;
+  /* The same three states as fills: bars, dots and marks, never text. */
+  --cc-fill-needs: #d07d00;
+  --cc-fill-done: #05a56e;
+  --cc-fill-failed: #d91f26;
+
+  /* Home charts: shared series tokens plus heatmap steps. */
+  --cc-series-1: #347df5;
   --cc-series-2: #e2702f;
   --cc-series-3: #00a887;
-  --cc-chart-blue-1: #3171d3;
-  --cc-chart-blue-2: #62b8a3;
-  --cc-chart-blue-3: #dcaa61;
-  --cc-chart-teal-1: #3c8892;
-  --cc-chart-teal-2: #81b1ab;
-  --cc-chart-teal-3: #dbac68;
-  --cc-chart-violet-1: #8067be;
-  --cc-chart-violet-2: #75abb1;
-  --cc-chart-violet-3: #d2a565;
-  --cc-chart-clay-1: #b57855;
-  --cc-chart-clay-2: #6489be;
-  --cc-chart-clay-3: #a4b877;
-  --cc-chart-green-1: #508c69;
-  --cc-chart-green-2: #9aa56b;
-  --cc-chart-green-3: #b58cae;
-  --cc-chart-azure-1: #4a78ae;
-  --cc-chart-azure-2: #76b8aa;
-  --cc-chart-azure-3: #d4ac65;
-  --cc-chart-plum-1: #95719c;
-  --cc-chart-plum-2: #75a4a5;
-  --cc-chart-plum-3: #c6a45f;
-  --cc-diff-add: #25865e;
-  --cc-diff-delete: #b84d4d;
-  --cc-diff-hunk: #4f83c2;
-  --cc-mode-accent: #8a4bb5;
-
-  --cc-terminal-bg: #1e2631;
-  --cc-terminal-text: #e5edf6;
-  --cc-terminal-muted: #aab4bf;
-  --cc-terminal-border: #394657;
-  --cc-terminal-string: #91d4a4;
+  --cc-heat-1: #c0d9fe;
+  --cc-heat-2: #8fbdfe;
+  --cc-heat-3: #609efa;
   --cc-shadow-dialog: 0 32px 90px #00000040;
 
   --cc-state-needs: var(--cc-warn);
   --cc-state-needs-bg: var(--cc-warn-bg);
-  --cc-state-running: #0f6f7a;
-  --cc-state-running-bg: #e6f4f5;
+  --cc-state-running: var(--cc-text);
+  --cc-state-running-bg: var(--cc-overlay);
   --cc-state-done: var(--cc-success);
   --cc-state-done-bg: var(--cc-success-bg);
   --cc-state-failed: var(--cc-error);
   --cc-state-failed-bg: var(--cc-error-bg);
-
-  --cc-danger: var(--cc-error);
-  --cc-warning: var(--cc-warn);
-  --cc-fg: var(--cc-text);
-  --cc-text-muted: var(--cc-muted);
-
-  --cc-subtle: color-mix(in srgb, var(--cc-hover) 60%, var(--cc-bg));
-  --cc-mono: var(--cc-font-code);
 }
 
 :root[data-narrow] {
@@ -176,85 +135,50 @@
   --cc-bg: #191b1e;
   --cc-sidebar: #17191c;
   --cc-surface: #1d2024;
+  --cc-subtle: #1d2024;
 
   --cc-elevated: #23272c;
-  --cc-overlay: #262a30;
+  --cc-overlay: #25292f;
   --cc-text: #e8eaed;
   --cc-muted: #b1b6be;
-  --cc-faint: #969da7;
+  --cc-faint: #737880;
   --cc-border: #363b42;
   --cc-border-control: #737880;
   --cc-hover: #25292f;
   --cc-accent: #82aaff;
   --cc-accent-soft: #222f45;
-  --cc-on-accent: #111c2e;
-  --cc-success: #79c593;
-  --cc-warn: #e6b663;
-  --cc-error: #ffaaaa;
-  --cc-error-bg: #3a2425;
-  --cc-success-bg: #1f3328;
-  --cc-warn-bg: #362c19;
-  --cc-state-running: #6cc5cf;
-  --cc-state-running-bg: #173033;
-  --cc-add-bg: #21382a;
-  --cc-delete-bg: #40292c;
+  --cc-on-accent: #17191c;
+  --cc-success: #62d9a0;
+  --cc-warn: #fcc952;
+  --cc-error: #ff7e77;
+  --cc-error-bg: #462626;
+  --cc-success-bg: #1c3729;
+  --cc-warn-bg: #41320e;
+  --cc-state-running: var(--cc-text);
+  --cc-state-running-bg: var(--cc-overlay);
+  --cc-add-bg: #1c3729;
+  --cc-delete-bg: #462626;
 
-  --cc-on-danger: #2b0d0d;
-  --cc-window-close-hover: #d13b2b;
-  --cc-code-bg: #15171a;
-  --cc-syntax-comment: #969da7;
+  --cc-on-danger: #17191c;
+  --cc-window-close-hover: #c42b1c;
+  --cc-code-bg: #17191c;
 
-  --cc-highlight: #e3b552;
-  --cc-highlight-border: #d8a63c;
-  --cc-highlight-soft: #f2dd8f;
-
-  --cc-preview-attention: #e58a83;
-  --cc-preview-notifications: #e8a866;
-  --cc-preview-projects: #5fbfa5;
-  --cc-preview-news: #7fbdba;
-  --cc-preview-activity: #ab8ee8;
-  --cc-preview-note: #dcb265;
-  --cc-preview-git: #5fc08d;
-  --cc-preview-timeline: #7fa3d6;
-  --cc-preview-code-1: #5fc497;
-  --cc-preview-code-2: #e58f88;
-  --cc-preview-code-3: #7aa7e0;
-  --cc-preview-image-1: #8fbdd9;
-  --cc-preview-image-2: #b9d6a8;
-  --cc-preview-image-3: #7f9fb5;
+  --cc-highlight: #574e0e;
   --cc-shadow: #00000050;
   --cc-backdrop: #00000090;
   --cc-scrim: #00000066;
   --cc-shadow-pane: none;
 
-  --cc-series-1: #4d8df0;
+  --cc-fill-needs: #fbb02d;
+  --cc-fill-done: #3dd69b;
+  --cc-fill-failed: #ff5350;
+
+  --cc-series-1: #5598f9;
   --cc-series-2: #e76624;
   --cc-series-3: #00a888;
-  --cc-chart-blue-1: #86a7da;
-  --cc-chart-blue-2: #a2cec3;
-  --cc-chart-blue-3: #ddbf92;
-  --cc-chart-teal-1: #71b1b9;
-  --cc-chart-teal-2: #aac5c2;
-  --cc-chart-teal-3: #dcbe94;
-  --cc-chart-violet-1: #aea0cf;
-  --cc-chart-violet-2: #a7c5c8;
-  --cc-chart-violet-3: #d8bd98;
-  --cc-chart-clay-1: #cbac9a;
-  --cc-chart-clay-2: #a0b3d0;
-  --cc-chart-clay-3: #bfcaa5;
-  --cc-chart-green-1: #86b298;
-  --cc-chart-green-2: #bfc5a7;
-  --cc-chart-green-3: #c4abc0;
-  --cc-chart-azure-1: #8ea8c6;
-  --cc-chart-azure-2: #a5cac2;
-  --cc-chart-azure-3: #d9c197;
-  --cc-chart-plum-1: #bca9bf;
-  --cc-chart-plum-2: #abc3c4;
-  --cc-chart-plum-3: #d3c19c;
-  --cc-diff-add: #58c095;
-  --cc-diff-delete: #ca8c8c;
-  --cc-diff-hunk: #9ab4d3;
-  --cc-mode-accent: #d0a6f2;
+  --cc-heat-1: #2a426a;
+  --cc-heat-2: #325a98;
+  --cc-heat-3: #4176c9;
   --cc-shadow-dialog: 0 0 0 1px #363b42;
 }
 

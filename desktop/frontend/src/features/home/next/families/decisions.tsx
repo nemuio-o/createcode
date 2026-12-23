@@ -1,24 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import type { Notice } from "../../../../api";
+import { waitingKindWord, waitingKindsText } from "../../../app/waiting";
+import { runStatusLabel } from "../../../conversation/stateWords";
 import { Dials, type Dial } from "../charts";
 import FitList, { moreText } from "../FitList";
 import type { WidgetKindId } from "../widgetKinds";
 import type { NextHomeActions, NextHomeData, Translate, WidgetCtx, WidgetImpl, WidgetView } from "../widgetTypes";
 import { dialsFit, UNKNOWN, approvalTarget, shortenPaths, clockDuration, isOneByOne, ms, rowsFit, sessionProjectName, sessionTitle, twoLineRowsFit, waitingItems, type Waiting } from "../widgetUtils";
 
-// Decisions family: approvals (what waits), decision-wait (how long each waits), needs-check (unresolved failures).
+// Decisions family: approvals (what waits: approvals, questions and plans), decision-wait (how long each waits), needs-check (unresolved failures).
 
 /** Server default window for an approval or a question when expires_at is missing (agentrun.ApprovalTimeout / askTimeout). */
 export const DEFAULT_DECISION_WINDOW = 300 * 1000;
 
 const LINE_LIMIT = 120;
-const META_LIMIT = 32;
 
 const clip = (text: string, limit: number) => text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
 const joinParts = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ");
 const untitled = (t: Translate) => t("Untitled thread", "無題のスレッド");
 const threadName = (data: NextHomeData, session: string, t: Translate) => sessionTitle(data, session, untitled(t));
-const kindWord = (item: Waiting, t: Translate) => item.kind === "question" ? t("Question", "質問") : t("Approval", "承認");
+const kindWord = (item: Waiting, t: Translate) => waitingKindWord(item.kind, t);
 
 /** Rows that fit, keeping room for the "N more" line when not all fit. */
 function rowLimit(fit: number, total: number) {
@@ -37,9 +38,10 @@ function decisionGate(data: NextHomeData, actions: NextHomeActions, t: Translate
   return {};
 }
 
-/** Short title of a waiting item: the tool of an approval, the header (or text) of a question. */
+/** Short title of a waiting item: the tool of an approval, the header (or text) of a question, the summary of a plan. */
 function shortTitle(data: NextHomeData, item: Waiting, t: Translate) {
   if (item.kind === "approval") return data.approvals.find((approval) => approval.id === item.id)?.tool || t("Command", "コマンド");
+  if (item.kind === "plan") return clip(item.label.replace(/\s+/g, " ").trim(), LINE_LIMIT) || t("Plan to review", "確かめる計画");
   const question = data.questions?.find((entry) => entry.id === item.id)?.questions[0];
   return question?.header?.trim() || clip(item.label.replace(/\s+/g, " ").trim(), LINE_LIMIT);
 }
@@ -51,7 +53,7 @@ function detailLine(data: NextHomeData, item: Waiting) {
   return question?.header?.trim() ? clip(item.label.replace(/\s+/g, " ").trim(), LINE_LIMIT) : "";
 }
 
-// approvals: which approvals and questions wait for me.
+// approvals: which approvals, questions and plans wait for me.
 
 function approvalsView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const gate = decisionGate(data, actions, t);
@@ -64,30 +66,46 @@ function approvalsView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const oldest = waiting[0];
 
   if (isOneByOne(cells)) {
-    return { ...ready, children: <button type="button" className="nh-row" onClick={() => actions.openSession(oldest.session)}
+    return { ...ready, children: <button type="button" className="nh-row" data-thread-id={oldest.session} onClick={() => actions.openSession(oldest.session)}
       aria-label={t(`Open the oldest waiting thread: ${threadName(data, oldest.session, t)}`, `一番古い判断待ちのスレッドを開く：${threadName(data, oldest.session, t)}`)}>
       <span className="nh-needs-mark" aria-hidden="true" />
       <span className="nh-row-main"><small>{t("waiting", "件の判断待ち")}</small></span>
     </button> };
   }
 
-  const wide = cells.w >= 4 && cells.h >= 2;
   const row = (item: Waiting) => {
-    const thread = threadName(data, item.session, t);
-    const project = sessionProjectName(data, item.session);
-    const title = `${kindWord(item, t)}: ${shortTitle(data, item, t)}`;
-    const detail = wide ? detailLine(data, item) : "";
-    const place = joinParts(thread, project);
-    return <button type="button" className="nh-row" title={joinParts(item.label, place)} onClick={() => actions.openSession(item.session)}>
+    const place = joinParts(threadName(data, item.session, t), sessionProjectName(data, item.session));
+    return <button type="button" className="nh-row" data-thread-id={item.session} title={joinParts(item.label, place)} onClick={() => actions.openSession(item.session)}>
       <span className="nh-needs-mark" aria-hidden="true" />
-      <span className="nh-row-main"><strong>{title}</strong><small>{wide ? detail || place : place}</small></span>
-      {wide && detail && <span className="nh-row-meta">{joinParts(clip(thread, META_LIMIT), clip(project, META_LIMIT))}</span>}
+      <span className="nh-row-main"><strong>{`${kindWord(item, t)}: ${shortTitle(data, item, t)}`}</strong><small>{place}</small></span>
     </button>;
   };
-
   if (cells.h === 1) return { ...ready, children: <ul className="nh-rows"><li>{row(oldest)}</li></ul> };
-  const shown = waiting.slice(0, twoLineRowsFit(cells.h) + 2);
-  return { ...ready, children: <FitList t={t} total={count} items={shown.map((item) => ({ key: item.key, node: row(item) }))} /> };
+
+  const left = ms(oldest.expiresAt) - data.now;
+  const thread = threadName(data, oldest.session, t);
+  const project = sessionProjectName(data, oldest.session);
+  const rest = waiting.slice(1);
+  const What = oldest.kind === "approval" ? "code" : "p";
+  return {
+    ...ready, lead: "count", tint: "needs",
+    answerNote: count > 1 ? waitingKindsText({ approval: waiting.filter((item) => item.kind === "approval").length, question: waiting.filter((item) => item.kind === "question").length, plan: waiting.filter((item) => item.kind === "plan").length }, t) : undefined,
+    children: <div className="nh-decide">
+      <div className="nh-decide-first">
+        <div className="nh-decide-who"><strong title={thread}>{thread}</strong><small>{joinParts(project, kindWord(oldest, t), left > 0 ? leftText(Math.floor(left / 60_000), t) : "")}</small></div>
+        <What className="nh-decide-what" title={oldest.label}>{oldest.kind === "approval" ? joinParts(shortTitle(data, oldest, t), detailLine(data, oldest)) : oldest.kind === "plan" ? shortTitle(data, oldest, t) : clip(oldest.label.replace(/\s+/g, " ").trim(), LINE_LIMIT)}</What>
+        <div className="nh-decide-go">
+          <button type="button" className="primary" aria-label={t(`Review and decide: ${thread}`, `内容を見て決める：${thread}`)} onClick={() => actions.openSession(oldest.session)}>{t("Review and decide", "内容を見て決める")}</button>
+          {rest.length > 0 && cells.h === 2 && <button type="button" className="nh-decide-next" title={threadName(data, rest[0].session, t)} onClick={() => actions.openSession(rest[0].session)}>{t("Next: ", "次：")}{joinParts(kindWord(rest[0], t), threadName(data, rest[0].session, t), rest.length > 1 ? moreText(rest.length - 1, t) : "")}</button>}
+        </div>
+      </div>
+      {rest.length > 0 && cells.h > 2 && <FitList t={t} total={rest.length} items={rest.slice(0, twoLineRowsFit(cells.h)).map((item) => ({ key: item.key, node: row(item) }))} />}
+    </div>,
+  };
+}
+
+function leftText(minutes: number, t: Translate) {
+  return minutes < 1 ? t("under 1 min left", "残り 1 分未満") : t(`${minutes} min left`, `残り ${minutes} 分`);
 }
 
 // decision-wait: how long each decision has waited, against its window.
@@ -104,11 +122,13 @@ export function waitRows(data: NextHomeData, t: Translate): WaitRow[] {
 
 /** "3:40 / 5:00"; unknown parts are "—". */
 export function waitText(row: WaitRow) {
+  if (row.item.kind === "plan") return row.waited === undefined ? UNKNOWN : clockDuration(row.waited);
   return `${row.waited === undefined ? UNKNOWN : clockDuration(row.waited)} / ${row.window === undefined ? UNKNOWN : clockDuration(row.window)}`;
 }
 
 function waitSpoken(row: WaitRow, t: Translate) {
   const waited = row.waited === undefined ? t("unknown", "不明") : clockDuration(row.waited);
+  if (row.item.kind === "plan") return t(`waited ${waited}, no time limit`, `${waited} 待ち、時間の上限なし`);
   const window = row.window === undefined ? t("an unknown limit", "不明な上限") : clockDuration(row.window);
   return t(`waited ${waited} of ${window}`, `${window} のうち ${waited} 待ち`);
 }
@@ -124,7 +144,7 @@ function decisionWaitView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const open = (row: WaitRow) => () => actions.openSession(row.item.session);
 
   if (isOneByOne(cells)) {
-    return { ...ready, children: <button type="button" className="nh-row" onClick={open(longest)}
+    return { ...ready, children: <button type="button" className="nh-row" data-thread-id={longest.item.session} onClick={open(longest)}
       aria-label={t(`Open ${threadName(data, longest.item.session, t)}, ${waitSpoken(longest, t)}`, `${threadName(data, longest.item.session, t)}を開く、${waitSpoken(longest, t)}`)}>
       <span className="nh-row-main"><small>{t("longest wait", "最長の待ち")}</small></span>
     </button> };
@@ -132,7 +152,7 @@ function decisionWaitView({ cells, data, actions, t }: WidgetCtx): WidgetView {
 
   if (cells.h === 1) {
     return { ...ready, children: <ul className="nh-rows"><li>
-      <button type="button" className="nh-row" title={threadName(data, longest.item.session, t)} onClick={open(longest)}>
+      <button type="button" className="nh-row" data-thread-id={longest.item.session} title={threadName(data, longest.item.session, t)} onClick={open(longest)}>
         <span className="nh-row-main"><strong>{threadName(data, longest.item.session, t)}</strong></span>
         <span className="nh-row-meta">{waitText(longest)}</span>
       </button>
@@ -143,7 +163,7 @@ function decisionWaitView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const dials: Dial[] = rows.slice(0, limit).map((row) => ({
     key: row.item.key,
     label: threadName(data, row.item.session, t),
-    sub: row.window === undefined ? t("No time limit known", "上限は不明") : t(`of ${clockDuration(row.window)}`, `上限 ${clockDuration(row.window)}`),
+    sub: row.item.kind === "plan" ? t("No time limit", "上限なし") : row.window === undefined ? t("No time limit known", "上限は不明") : t(`of ${clockDuration(row.window)}`, `上限 ${clockDuration(row.window)}`),
     value: row.waited === undefined ? UNKNOWN : clockDuration(row.waited),
     fraction: row.waited === undefined || row.window === undefined ? undefined : row.waited / row.window,
     tone: "needs",
@@ -151,7 +171,7 @@ function decisionWaitView({ cells, data, actions, t }: WidgetCtx): WidgetView {
     onClick: open(row),
   }));
   const hidden = rows.length - dials.length;
-  return { ...ready, children: <div className="nh-chart-stack">
+  return { ...ready, lead: "line", answerNote: undefined, children: <div className="nh-chart-stack">
     <Dials dials={dials} label={t("How long each decision has waited, against its time limit", "それぞれの判断が許された時間のうちどれだけ待っているか")} />
     {hidden > 0 && <p className="nh-note">{moreText(hidden, t)}</p>}
   </div> };
@@ -177,7 +197,7 @@ export function openFailures(notices: readonly Notice[]): Notice[] {
 export { shortenPaths };
 
 function failureWord(notice: Notice, t: Translate) {
-  return notice.type === INTERRUPTED ? t("Interrupted", "中断") : t("Failed", "失敗");
+  return runStatusLabel(notice.type === INTERRUPTED ? "interrupted_unknown" : "failed", t);
 }
 
 /** First line of the reason, at most 120 characters; interruptions use a fixed sentence. */
@@ -231,7 +251,7 @@ function needsCheckView({ cells, data, actions, t }: WidgetCtx): WidgetView {
   const failures = openFailures(data.notices);
   const count = failures.length;
   const head = { answer: String(count), answerLabel: t(`${count} runs need checking`, `${count} 件の確認が必要な実行`) };
-  if (!count) return { state: "empty", ...head, tone: "neutral", message: t("No failed or interrupted runs are waiting to be checked.", "確認を待っている失敗・中断の実行はありません。") };
+  if (!count) return { state: "empty", ...head, tone: "neutral", message: t("No failed runs or runs with an unknown outcome are waiting to be checked.", "失敗した実行と結果が分からない実行のうち、確認を待っているものはありません。") };
   const ready = { state: "ready" as const, ...head, tone: "warn" as const };
   const latest = failures[0];
   const open = (notice: Notice) => notice.session ? () => actions.openSession(notice.session) : actions.openNotice ? () => actions.openNotice?.(notice) : undefined;
@@ -244,21 +264,21 @@ function needsCheckView({ cells, data, actions, t }: WidgetCtx): WidgetView {
     </button> };
   }
 
-  // The reason is what tells which run to open first, so every list size shows it; resolving needs the wider row.
+  // The reason is what tells which run to open first, so it is the headline of the row; resolving needs the wider row.
   const wide = cells.w >= 4 && cells.h >= 2;
   const row = (notice: Notice) => {
     const project = notice.session ? sessionProjectName(data, notice.session) : "";
     const word = failureWord(notice, t);
-    const small = cells.h >= 2 ? joinParts(project, failureReason(notice, t)) : joinParts(word, project);
-    return <button type="button" className="nh-row" title={joinParts(word, name(notice), project, failureReason(notice, t))} disabled={!open(notice)} onClick={open(notice)}>
-      <span className="nh-row-main"><strong>{cells.h >= 2 ? `${word}: ${name(notice)}` : name(notice)}</strong>{small && <small>{small}</small>}</span>
+    const reason = notice.type === INTERRUPTED ? word : failureReason(notice, t) || word;
+    return <button type="button" className="nh-row" data-result={notice.type === INTERRUPTED ? undefined : "failed"} title={joinParts(word, name(notice), project, failureReason(notice, t))} disabled={!open(notice)} onClick={open(notice)}>
+      <span className="nh-row-main"><strong className="nh-reason">{reason}</strong><small>{joinParts(reason === word ? "" : word, name(notice), project)}</small></span>
     </button>;
   };
 
   if (cells.h === 1) return { ...ready, children: <ul className="nh-rows"><li>{row(latest)}</li></ul> };
   const resolve = wide ? actions.resolveNotice : undefined;
   const shown = failures.slice(0, twoLineRowsFit(cells.h) + 2);
-  return { ...ready, children: <FitList t={t} total={count} items={shown.map((notice) => ({
+  return { ...ready, lead: "line", children: <FitList end={cells.h === 2} className="nh-reasons" t={t} total={count} items={shown.map((notice) => ({
     key: notice.incident_id || String(notice.id),
     className: resolve ? "nh-row-with-action" : undefined,
     node: resolve ? <>{row(notice)}<ResolveControl notice={notice} name={name(notice)} resolve={resolve} t={t} /></> : row(notice),

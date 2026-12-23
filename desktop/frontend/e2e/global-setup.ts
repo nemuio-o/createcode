@@ -24,6 +24,7 @@ export default async function globalSetup() {
     const reused = JSON.parse(readFileSync(process.env.CC_E2E_ENV, "utf8"));
     if (typeof reused.root === "string") assertInsideTemp("reused env root", reused.root);
     process.env.CC_E2E_UI = reused.ui;
+    if (typeof reused.work === "string") process.env.CC_E2E_WORK = reused.work;
     return () => {};
   }
   const server = process.env.CC_E2E_SERVER;
@@ -51,6 +52,7 @@ export default async function globalSetup() {
   const env = JSON.parse(readFileSync(envPath, "utf8"));
   if (!env.api_ok || !env.ui_ok) throw new Error(`The test environment is not healthy; see ${out}`);
   process.env.CC_E2E_UI = env.ui;
+  if (typeof env.work === "string") process.env.CC_E2E_WORK = env.work;
   return async () => {
     writeFileSync(join(out, "stop"), "");
     for (let i = 0; i < 100 && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));

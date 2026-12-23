@@ -11,6 +11,7 @@ if (typeof document !== "undefined") void import("./app.css").catch(() => {});
 export default function QuickSwitcher({
   sessions,
   projects,
+  associations,
   currentId,
   onOpenSession,
   onOpenProject,
@@ -22,6 +23,8 @@ export default function QuickSwitcher({
   projects: SwitchProject[];
 
   currentId?: string;
+  /** Project a thread was linked to by hand. */
+  associations?: Record<string, string>;
   onOpenSession: (id: string, cwd: string) => void;
   onOpenProject: (path: string) => void;
 
@@ -40,13 +43,13 @@ export default function QuickSwitcher({
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const all = useMemo(() => switchItems(sessions, projects), [sessions, projects]);
+  const all = useMemo(() => switchItems(sessions, projects, associations, t), [sessions, projects, associations, t]);
   const addLabel = t("Add project…", "プロジェクトを追加…");
   const options = useMemo(() => {
 
     const found = rankItems(all, query);
     const ranked: Array<ReturnType<typeof rankItems>[number] | { kind: "add"; id: string; title: string; detail: string; label: string }> = !query.trim() && statusOf
-      ? waitingFirst(found, (item) => statusOf(item.id)?.status === "approval")
+      ? waitingFirst(found, (item) => statusOf(item.id)?.status === "waiting")
       : found;
     const q = query.trim().toLowerCase();
     const addMatches = !q || ["add project", "new project", "プロジェクトを追加", "追加", addLabel.toLowerCase()].some((phrase) => phrase.startsWith(q) || phrase.split(/s+/).some((word) => word.startsWith(q)));
@@ -155,7 +158,7 @@ export default function QuickSwitcher({
             >
               <span className="app-switcher-mark">
                 {state && state.status !== "idle" ? (
-                  <SessionStatusIcon status={state.status} approvalCount={state.approvalCount} />
+                  <SessionStatusIcon status={state.status} waiting={state.waiting} />
                 ) : item.kind === "session" ? (
                   <FileText size={14} aria-hidden="true" />
                 ) : item.kind === "add" ? (
@@ -164,12 +167,8 @@ export default function QuickSwitcher({
                   <Folder size={14} aria-hidden="true" />
                 )}
               </span>
-              <span className="app-switcher-title">
-                {item.title || t("Untitled thread", "無題のスレッド")}
-                {item.kind === "session" && item.id === currentId && (
-                  <span className="app-switcher-current">{t("Open", "表示中")}</span>
-                )}
-              </span>
+              <span className="app-switcher-title" title={item.title || undefined}>{item.title || t("Untitled thread", "無題のスレッド")}</span>
+              {item.kind === "session" && item.id === currentId && <span className="app-switcher-current">{t("Open", "表示中")}</span>}
               <span className={`app-switcher-detail${item.kind === "project" ? " is-path" : ""}`} title={item.detail || undefined}>
                 <bdi dir="ltr">{item.label}</bdi>
               </span>

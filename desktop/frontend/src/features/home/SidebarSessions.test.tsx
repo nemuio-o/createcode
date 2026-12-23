@@ -91,16 +91,16 @@ test("the sidebar renders the shared status icon with an accessible name", () =>
     approvals: [{ id: "approval", run_id: "run", session: "waiting", tool: "bash", args: "", status: "pending" } as Approval],
   });
   try {
-    const icon = view.container.querySelector(".session-status-icon.is-approval");
+    const icon = view.container.querySelector(".session-status-icon.is-waiting");
     assert.ok(icon);
-    assert.match(icon?.getAttribute("aria-label") || "", /Waiting for your approval \(1\)/);
+    assert.match(icon?.getAttribute("aria-label") || "", /Waiting for you: Approval/);
     assert.equal(view.container.querySelectorAll(".session-indicator").length, 0);
   } finally {
     view.cleanup();
   }
 });
 
-test("each thread has a trash button beside its pin; a running thread cannot be moved", () => {
+test("each thread has a trash button beside its pin; a running thread says that it asks first", () => {
   const moved: string[] = [];
   const view = renderSidebar({
     sessions: [sidebarSession("idle", "/work"), sidebarSession("busy", "/work")],
@@ -112,7 +112,7 @@ test("each thread has a trash button beside its pin; a running thread cannot be 
     const button = (id: string) => view.container.querySelector<HTMLButtonElement>(`[aria-label="Move ${id} to the trash"]`)!;
     assert.ok(button("idle").previousElementSibling?.classList.contains("session-pin"));
     act(() => { button("busy").click(); button("idle").click(); });
-    assert.equal(button("busy").disabled, true);
-    assert.deepEqual(moved, ["idle"]);
+    assert.match(button("busy").title, /Asks before stopping/);
+    assert.deepEqual(moved, ["busy", "idle"]);
   } finally { view.cleanup(); }
 });

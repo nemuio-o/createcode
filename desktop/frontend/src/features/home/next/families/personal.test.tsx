@@ -212,8 +212,8 @@ test("week-progress counts this week's to-dos as a ratio", async () => {
   const wide = view("week-progress", { w: 2, h: 1 });
   assert.equal(wide.action?.label, "List");
   const { container, done } = await render(wide.children);
-  assert.equal(container.querySelector("figure")!.getAttribute("aria-label"), "This week: 1 of 3 done");
-  assert.match(container.querySelector("figcaption")!.textContent ?? "", /Done 1.*Not done 2.*Overdue 0/);
+  assert.equal(container.querySelector(".nh-week")!.textContent, "1 / 3 done");
+  assert.deepEqual([...container.querySelectorAll(".nh-blocks > i")].map((block) => block.getAttribute("data-tone")), ["done", null, null]);
   done();
 });
 

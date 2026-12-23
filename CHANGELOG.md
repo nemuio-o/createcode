@@ -25,6 +25,113 @@ CreateCode is pre-1.0. Until `1.0.0`:
 - `docs/openapi.json` is the contract for the HTTP API; a change to it that
   removes or renames a field is a breaking change.
 
+## Unreleased
+
+## [0.12.0] - 2026-12-23
+
+### Breaking
+
+- Moving a thread to the trash, emptying the trash, and `POST /api/v1/purge`
+  answer 409 with code `run_active` while one of the threads has a pending or
+  running run. Before, they did not look for a run. `DELETE
+  /api/v1/sessions/{id}` already answered 409 for a running thread; it now has
+  the same code. Add `stopRunning=true` (in the body of the two purge routes:
+  `"stopRunning": true`) to stop the run first. The app asks and then does that.
+- `createcode delete`, `createcode trash empty`, and `createcode purge` refuse
+  while one of the threads has a pending or running run. Stop it first.
+
+### Added
+
+- The work panel has an Overview of the open thread: goal, checklist, context and
+  usage, changes and the next scheduled run, with child runs, branch, CI, usage
+  today, disk space and a note to add. Choose and reorder the items with Edit,
+  and keep it as a tab or above the tabs with files or a diff below.
+- A temporary thread can be moved into a project together with its files, with a
+  list of the files and conflicts first. On the command line: `createcode promote
+  <sessionID> --to <projectPath> [--dry-run] [--overwrite <relative path>]
+  [--json]`. In the API: `POST /api/v1/sessions/{id}/promote`. The temporary
+  folder is kept when a file changes or a run starts while the files are copied.
+- Threads and projects have the same menu everywhere: right-click, or the menu
+  key, in the sidebar, on tabs, on Home and in search. Threads and projects can
+  be renamed there.
+- Settings can delete a thread for good and empty the trash. Projects can be
+  removed from the list without deleting their files.
+- A text size setting for the whole app.
+- Plans that wait for you count as waiting everywhere, like approvals and
+  questions: in the sidebar, on tabs, on Home and in the notifications
+  (`GET /api/v1/plans`).
+- `GET /api/v1/sessions/{id}/context` also returns `historyTokens`, `model`,
+  `windowTokens` and `windowKnown`, and `GET /api/v1/version` returns whether the
+  token has the `admin` scope.
+
+### Changed
+
+- Colors are brighter in the whole app. Bars, dots and marks have their own vivid
+  green, amber and red; text keeps darker ones that read well.
+- Threads and tabs show their state as a plain circle: a ring for done, a filled
+  one for failed and a half-filled amber one for an unknown outcome, in place of
+  the check and exclamation marks.
+- The states have the same names on every screen, and an unknown outcome is no
+  longer counted as a failure on Home.
+- Home widgets have a new look. Each one leads with its answer in large type, and
+  its shape follows what it says: a count beside its name, bars, meters or marks.
+  Waiting for you shows what the oldest request wants to do and opens that
+  thread; a schedule opens the schedules of its thread. New Homes start with 8
+  widgets; a Home you arranged stays as it is.
+- Setting up web search without Docker installs SearXNG of 2026-12-22 (3d7dbb6a3), which
+  removes the engine that could run commands. A copy that is already set up is
+  replaced after you delete it in Settings and set it up again.
+- Deleting a thread for good also removes its runs, checkpoints, schedules, search
+  entries and temporary folder. `createcode housekeep` removes what earlier
+  versions left behind. The tokens the thread used stay in the daily totals; those
+  of a temporary thread are shown only to its owner and to administrators.
+- A plan decision can name the version that was read (`version`). When a newer
+  plan has arrived, it is shown instead of being decided unseen.
+
+### Fixed
+
+- Runs that start at the same moment on a new or just updated database no longer
+  fail with "duplicate column name".
+- A slow model no longer ends a run: a streamed answer has 180 seconds to start
+  (`CREATECODE_ANSWER_START_TIMEOUT`, `0` for no limit) and no limit to finish.
+  Before, the whole answer had to arrive within 120 seconds. A connection that is
+  gone is still noticed, commands keep their own time limit, and Stop works at any
+  time.
+- A lost or timed-out connection or a server error from a provider is retried up to
+  three times, after 5, 5, and 30 seconds. Each retry is written to stderr by the
+  command line and kept as a `model-retry` event. `CREATECODE_RETRIES=0` turns this
+  off.
+- A run that ends because a provider did not answer in time is shown as failed, with the reason,
+  instead of "Stopped", which is only for runs you stop.
+- Requests to Command Code carry one session id per conversation. From 2026-12-23 00:00 UTC Command
+  Code refuses requests without it.
+- A key that a provider takes in the URL (Gemini) no longer appears in the error
+  text of a failed request.
+- A scheduled run can be stopped, and is stopped when its thread is deleted.
+- Deleting threads no longer takes many seconds when a lot of text is stored for
+  the search.
+- Changes lists the files inside a new folder, not only the folder's name. Diffs
+  no longer contain Git's own warnings, in the app and in `createcode diff`.
+- Reading the Git state in the background no longer takes Git's index lock, so it
+  cannot get in the way of a commit you make at the same moment.
+- Threads in the trash no longer appear in search results.
+- The schedule, agent team and file trigger windows dim the whole app instead of
+  the middle only, keep the focus inside and close with Escape. Schedules say how
+  often they repeat in your language. They stay open when you select text and let
+  go of the mouse outside, "Schedules" shows the reason when a task was not
+  scheduled, and file triggers cannot be changed while the saved rules could not
+  be read. Before, adding a rule then replaced all of them.
+- Escape on a question only answers that question; it no longer closes what lies
+  behind it. Escape with a small window open, such as the confirmation of a fork,
+  closes that window and no longer stops the run.
+- Closing a New thread that had text and a project folder no longer blocks sending
+  from every New thread after the next start. One saved draft that cannot be read
+  now locks only its own thread, and a closed New thread that only had a folder does
+  not come back.
+- Error messages that were in English only are translated.
+- The Windows app and the macOS app have the CreateCode icon instead of a blank
+  one, and the menus on macOS and Linux say "thread" like the rest of the app.
+
 ## [0.11.0] - 2026-12-17
 
 ### Added

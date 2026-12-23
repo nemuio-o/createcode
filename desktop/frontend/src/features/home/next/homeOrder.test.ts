@@ -7,9 +7,9 @@ import { DEFAULT_HOME, widgetKind } from "./widgetKinds";
 const kinds = (entries: readonly HomeEntry[] | undefined) => entries?.map((entry) => entry.kind);
 const sizes = (entries: readonly HomeEntry[] | undefined) => entries?.map((entry) => `${entry.kind} ${entry.w}x${entry.h}`);
 
-test("a new Home starts with the 9 default kinds at their catalog sizes, each named by its kind", () => {
+test("a new Home starts with the 8 default kinds at their catalog sizes, each named by its kind", () => {
   const entries = defaultEntries();
-  assert.equal(entries.length, 9);
+  assert.equal(entries.length, 8);
   assert.deepEqual(kinds(entries), DEFAULT_HOME.map((seed) => seed.id));
   assert.deepEqual(sizes(entries), DEFAULT_HOME.map((seed) => `${seed.id} ${seed.size.w}x${seed.size.h}`));
   assert.equal(entries[0].uid, "approvals");
@@ -105,14 +105,14 @@ test("migration keeps at most 12 widgets", () => {
 test("move, resize, add, remove and undo by uid", () => {
   const start = defaultEntries();
   assert.equal(moveEntry(start, 0, 2)[2].kind, "approvals");
-  assert.equal(moveEntry(start, 8, 99).at(-1)?.kind, start[8].kind);
-  assert.equal(addEntry(start, "news").length, 10);
+  assert.equal(moveEntry(start, 7, 99).at(-1)?.kind, start[7].kind);
+  assert.equal(addEntry(start, "news").length, 9);
   assert.deepEqual(addEntry(start, "news").at(-1), { uid: "news", kind: "news", ...widgetKind("news")!.size });
   const replaced = addEntry(start, "news", "todos");
-  assert.equal(replaced.length, 9);
+  assert.equal(replaced.length, 8);
   assert.ok(replaced.some((entry) => entry.kind === "news") && !replaced.some((entry) => entry.kind === "todos"));
-  const { entries, removed } = removeEntry(start, "projects");
-  assert.equal(entries.length, 8);
+  const { entries, removed } = removeEntry(start, "changed-lines");
+  assert.equal(entries.length, 7);
   assert.deepEqual(restoreEntry(entries, removed!), start);
 });
 
@@ -122,8 +122,8 @@ test("resize clamps to the kind's min/max, and the board's columns", () => {
   assert.deepEqual(size(resizeEntry(start, "running", { w: 9, h: 9 }), "running"), [4, 3]);
   assert.deepEqual(size(resizeEntry(start, "running", { w: 0, h: 0 }), "running"), [2, 2]);
   assert.deepEqual(size(resizeEntry(start, "approvals", { w: 6, h: 2 }, 4), "approvals"), [4, 2]);
-  assert.deepEqual(size(resizeEntry(start, "uncommitted-files", { w: 1, h: 3 }), "uncommitted-files"), [2, 3]);
-  assert.equal(resizeEntry(start, "running", { w: 3, h: 2 })[2], start[2], "an unchanged size keeps the same entry");
+  assert.deepEqual(size(resizeEntry(start, "changed-lines", { w: 1, h: 3 }), "changed-lines"), [2, 3]);
+  assert.equal(resizeEntry(start, "running", { w: 4, h: 2 })[1], start[1], "an unchanged size keeps the same entry");
 });
 
 test("a duplicate goes right after its source with the same size and project, up to the limits", () => {
@@ -142,7 +142,7 @@ test("a duplicate goes right after its source with the same size and project, up
   assert.equal(many.filter((entry) => entry.kind === "running").length, MAX_COPIES);
   assert.equal(cannotAdd(many, "running"), "copies");
   assert.equal(addEntry(many, "running").length, many.length, "adding past the copy limit does nothing");
-  assert.equal(cannotAdd([...defaultEntries(), ...entriesFor([{ id: "news", size: { w: 1, h: 1 } }, { id: "note", size: { w: 1, h: 1 } }, { id: "pinned", size: { w: 1, h: 1 } }])], "activity"), "full");
+  assert.equal(cannotAdd([...defaultEntries(), ...entriesFor([{ id: "news", size: { w: 1, h: 1 } }, { id: "note", size: { w: 1, h: 1 } }, { id: "pinned", size: { w: 1, h: 1 } }, { id: "resume", size: { w: 1, h: 1 } }])], "activity"), "full");
 });
 
 test("each copy is changed and removed on its own; kinds without a project ignore one", () => {

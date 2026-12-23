@@ -43,8 +43,8 @@
   min-width: 0;
   min-height: 0;
 
-  padding: var(--cc-space-8) var(--cc-pad-surface-dense) var(--cc-space-8) var(--cc-space-16);
-  background: color-mix(in srgb, var(--cc-hover) 50%, var(--cc-bg));
+  padding: var(--cc-space-8) var(--cc-pad-surface-dense);
+  background: var(--cc-subtle);
   border-right: 1px solid var(--cc-border);
 }
 
@@ -52,7 +52,7 @@
   display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
-  gap: var(--cc-space-8);
+  gap: var(--cc-space-16);
   min-width: 0;
   min-height: 0;
   margin: 0;
@@ -62,8 +62,8 @@
   border: 0;
 
   background:
-    linear-gradient(to top, color-mix(in srgb, var(--cc-hover) 50%, var(--cc-bg)) 50%, transparent) center bottom / 100% var(--cc-space-24) no-repeat local,
-    linear-gradient(to top, color-mix(in srgb, var(--cc-text) 14%, transparent), transparent) center bottom / 100% var(--cc-space-12) no-repeat scroll;
+    linear-gradient(to top, var(--cc-subtle) 50%, transparent) center bottom / 100% var(--cc-space-24) no-repeat local,
+    linear-gradient(to top, var(--cc-shadow), transparent) center bottom / 100% var(--cc-space-12) no-repeat scroll;
 }
 
 .settings-category-group {
@@ -73,11 +73,11 @@
 }
 
 .settings-category-group h3 {
-  margin: 0 var(--cc-space-8);
+  margin: 0 var(--cc-space-8) var(--cc-gap-stack);
   color: var(--cc-muted);
-  font-size: var(--cc-type-xs);
+  font-size: var(--cc-type-sm);
   font-weight: var(--cc-weight-strong);
-  line-height: 1.2;
+  line-height: var(--cc-leading-tight);
   letter-spacing: .04em;
 }
 
@@ -106,6 +106,8 @@
 .settings-category-group button span {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
   font-size: var(--cc-type-md);
 }
 
@@ -113,6 +115,7 @@
 .settings-dialog .settings-category-group button.active {
   color: var(--cc-text);
   background: var(--cc-hover);
+  box-shadow: inset 2px 0 0 var(--cc-accent);
 }
 
 .settings-dialog .settings-category-group button.active > svg:first-child {
@@ -120,7 +123,7 @@
 }
 
 .settings-dialog .settings-category-group button:hover:not(.active) {
-  background: color-mix(in srgb, var(--cc-hover) 76%, transparent);
+  background: var(--cc-subtle);
 }
 
 .settings-dialog .settings-category-group button:focus-visible {
@@ -167,7 +170,7 @@
   padding: var(--cc-space-4) var(--cc-space-12) var(--cc-space-4) var(--cc-space-32);
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
-  background: color-mix(in srgb, var(--cc-hover) 40%, var(--cc-bg));
+  background: var(--cc-subtle);
   color: var(--cc-text);
   font-size: var(--cc-type-md);
 }
@@ -195,7 +198,7 @@
   overflow: hidden;
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
-  line-height: 1.4;
+  line-height: var(--cc-leading-tight);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -229,7 +232,7 @@
   margin: 0 0 var(--cc-space-16);
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
-  line-height: 1.55;
+  line-height: var(--cc-leading-ui);
 }
 
 .settings-fold {
@@ -293,7 +296,7 @@
   margin: 0 0 var(--cc-space-12);
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
-  line-height: 1.55;
+  line-height: var(--cc-leading-ui);
 }
 
 .settings-fold-body[hidden] {
@@ -315,7 +318,7 @@
   border-radius: var(--cc-radius-lg);
   background: var(--cc-bg);
   color: var(--cc-muted);
-  font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: var(--cc-type-code)/var(--cc-leading-code) var(--cc-font-code);
   white-space: pre-wrap;
 }
 
@@ -352,10 +355,11 @@
 
 .settings-dialog .settings-content .settings-field { margin: var(--cc-space-16) 0; }
 .settings-dialog .settings-content .settings-field > label:not(.check-label) { margin: 0; }
-.settings-dialog .settings-content .settings-field-help { margin: var(--cc-gap-stack-label) 0 0; color: var(--cc-muted); font-size: var(--cc-type-sm); line-height: 1.5; }
+.settings-dialog .settings-content .settings-field-help { margin: var(--cc-gap-stack-label) 0 0; color: var(--cc-muted); font-size: var(--cc-type-sm); line-height: var(--cc-leading-ui); }
 
 .settings-dialog .settings-content .settings-steps { display: grid; gap: var(--cc-space-4); margin: 0; padding-inline-start: var(--cc-space-16); }
 .settings-dialog .settings-inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-gap-inline); }
+.settings-dialog .settings-section > .settings-inline-actions + p { margin-top: var(--cc-gap-stack); }
 
 .settings-dialog .settings-connection-status {
   display: flex;
@@ -383,7 +387,7 @@
   gap: var(--cc-gap-stack);
   padding: var(--cc-space-8) 0 var(--cc-gap-section);
 }
-.settings-dialog .settings-connect-hint p { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); line-height: 1.5; }
+.settings-dialog .settings-connect-hint p { margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); line-height: var(--cc-leading-ui); }
 
 .settings-dialog .settings-disclosure > summary {
   display: flex;

@@ -2,12 +2,15 @@
   display: grid;
   gap: var(--cc-space-8);
   min-width: 0;
-  margin: 0;
+  /* With the 8px on top of the next section: 24px between sections. */
+  margin: 0 0 var(--cc-space-16);
   padding: 0;
   border: 0;
 }
 
 .close-behavior > legend {
+  /* A legend takes no part in the grid's gap. */
+  margin-bottom: var(--cc-gap-stack);
   padding: 0;
   color: var(--cc-text);
   font-size: var(--cc-type-lg);
@@ -52,7 +55,7 @@
   margin: 0;
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
-  line-height: 1.6;
+  line-height: var(--cc-leading-ui);
   overflow-wrap: anywhere;
 }
 
@@ -78,7 +81,7 @@
   border: 1px solid var(--cc-border);
   border-left: 3px solid var(--cc-error);
   border-radius: var(--cc-radius-lg);
-  background: var(--cc-surface);
+  background: var(--cc-elevated);
   color: var(--cc-text);
   box-shadow: var(--cc-shadow-dialog);
 }
@@ -93,7 +96,7 @@
   margin: 0;
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
-  line-height: 1.6;
+  line-height: var(--cc-leading-ui);
   overflow-wrap: anywhere;
 }
 

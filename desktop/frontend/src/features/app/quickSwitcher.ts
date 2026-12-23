@@ -1,4 +1,6 @@
-import { dedupeProjects, normalizePath } from "../conversation/projectLabel";
+import type { Project } from "../../api";
+import { dedupeProjects, sessionProjectLabel } from "../conversation/projectLabel";
+
 export type SwitchItem = {
   kind: "session" | "project";
   id: string;
@@ -33,9 +35,8 @@ export function folderName(path: string): string {
 
 const byRecent = <T extends { updated: number }>(left: T, right: T) => right.updated - left.updated;
 
-export function switchItems(sessions: SwitchSession[], projects: SwitchProject[]): SwitchItem[] {
+export function switchItems(sessions: SwitchSession[], projects: SwitchProject[], associations: Record<string, string> = {}, t: (en: string, ja: string) => string = (en) => en): SwitchItem[] {
   const sessionItems: SwitchItem[] = [];
-  const projectNames = new Map(projects.filter((project) => project.name).map((project) => [normalizePath(project.path), project.name]));
   for (const session of sessions) {
     if (session.archived) continue;
     sessionItems.push({
@@ -43,7 +44,7 @@ export function switchItems(sessions: SwitchSession[], projects: SwitchProject[]
       id: session.id,
       title: session.title || "",
       detail: session.cwd || "",
-      label: session.cwd ? projectNames.get(normalizePath(session.cwd)) || folderName(session.cwd) : "",
+      label: sessionProjectLabel(session.cwd || "", associations[session.id] || "", projects as Project[], t),
       updated: session.updated_at || 0,
     });
   }

@@ -67,3 +67,35 @@ test("known trigger validation errors do not look like unknown saves or reload s
     globalThis.fetch = originalFetch;
   }
 });
+
+test("rules that could not be loaded cannot be overwritten", async () => {
+  const originalFetch = globalThis.fetch;
+  const methods: string[] = [];
+  let failing = true;
+  globalThis.fetch = async (_input, init) => {
+    const request = JSON.parse(String(init?.body)) as { method: string };
+    methods.push(request.method);
+    return failing ? bridgeResponse(503, { detail: "not reachable" }) : bridgeResponse(200, { items: [{ Name: "existing", Glob: "src/**/*.ts", Prompt: "Review changes." }] });
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const press = (button: HTMLButtonElement) => act(async () => { button.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+  try {
+    await act(async () => { root.render(createElement(TriggerControl, { sessionID: "ses_fixture", cwd: "C:/workspace/project" })); });
+    await press(container.querySelector<HTMLButtonElement>('[aria-label="Manage file triggers"]')!);
+    const form = container.querySelector<HTMLFieldSetElement>(".trigger-control-form")!;
+    assert.equal(form.disabled, true);
+    assert.match(container.querySelector('[role="alert"]')?.textContent || "", /could not be loaded.*not reachable/);
+    assert.doesNotMatch(container.textContent || "", /No file triggers are configured/);
+    failing = false;
+    await press([...container.querySelectorAll("button")].find((button) => button.textContent === "Reload")!);
+    assert.equal(form.disabled, false);
+    assert.match(container.textContent || "", /existing/);
+    assert.equal(methods.includes("PUT"), false);
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+    globalThis.fetch = originalFetch;
+  }
+});

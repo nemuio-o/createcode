@@ -18,6 +18,7 @@ func TestFailedRunKeepsUserMessageInSession(t *testing.T) {
 	t.Setenv("CREATECODE_BASE_URL", providerServer.URL)
 	t.Setenv("CREATECODE_API_KEY", "local-test")
 	t.Setenv("CREATECODE_MODEL", "local")
+	t.Setenv("CREATECODE_RETRIES", "0") // the failure itself is under test, not the retries
 
 	workspace := t.TempDir()
 	s := newTestServer(t, 1, time.Second)

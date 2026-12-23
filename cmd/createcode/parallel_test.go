@@ -25,6 +25,7 @@ import (
 	"github.com/nemuio-o/createcode/internal/provider"
 	"github.com/nemuio-o/createcode/internal/run"
 	"github.com/nemuio-o/createcode/internal/session"
+	"github.com/nemuio-o/createcode/internal/testenv"
 	"github.com/nemuio-o/createcode/internal/tool"
 	"github.com/nemuio-o/createcode/internal/worktree"
 	_ "modernc.org/sqlite"
@@ -213,6 +214,7 @@ func TestBuildParallelReport(t *testing.T) {
 }
 
 func TestParallelSubagentMCPDisconnectPreservesUnknownLedgerState(t *testing.T) {
+	testenv.IsolateHome(t)
 	var mcpCalls, mcpEffects, providerCalls atomic.Int32
 	mcpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

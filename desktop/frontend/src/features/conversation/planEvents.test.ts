@@ -44,7 +44,7 @@ test("latest plan signal tracks the newest object payload and ignores arrays and
 
 test("plan status labels describe the approval state", () => {
   const t = (english: string, _japanese: string) => english;
-  assert.equal(planStatusLabel("awaiting_approval", t), "Awaiting your approval");
+  assert.equal(planStatusLabel("awaiting_approval", t), "Waiting for you");
   assert.equal(planStatusLabel("approved", t), "Approved");
   assert.equal(planStatusLabel("draft", t), "Changes requested");
   assert.equal(planStatusLabel("rejected", t), "Rejected");

@@ -585,6 +585,26 @@ func (s *Store) FinishOwned(ctx context.Context, runID, leaseID, status string) 
 	return tx.Commit()
 }
 
+// ReconcileSession ends the running runs of one session that have no live lease. The runs of other
+// sessions stay as they are: a long run in this process can have a lease that has expired.
+func (s *Store) ReconcileSession(ctx context.Context, sessionID string, now int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE run SET status='interrupted_unknown', time_updated=?, time_ended=?
+		WHERE session_id=? AND status='running' AND kind!='job'
+		AND id NOT IN (SELECT run_id FROM process_lease WHERE expires_at >= ?)`, now, now, sessionID, now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE tool_intent SET outcome='interrupted_unknown', ended_at=?
+		WHERE outcome IS NULL AND run_id IN (SELECT id FROM run WHERE session_id=? AND status='interrupted_unknown')`, now, sessionID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Store) Reconcile(ctx context.Context, now int64) (runs, intents int, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -1229,7 +1249,11 @@ func (l *LiveStore) Adopt(ctx context.Context, runID string) (string, error) {
 	leaseID, err := l.Store.Adopt(ctx, runID)
 	if err == nil {
 		if l.Reg != nil {
-			l.Reg.Add(runID, "", l.Cancel)
+			sessionID := ""
+			if adopted, getErr := l.Store.GetRun(ctx, runID); getErr == nil && adopted != nil {
+				sessionID = adopted.SessionID
+			}
+			l.Reg.Add(runID, sessionID, l.Cancel)
 		}
 		if l.OnBegin != nil {
 			l.OnBegin(runID, "")

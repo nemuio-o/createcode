@@ -165,7 +165,7 @@ func runShell(ctx context.Context, dir, command string, env []string, stdin stri
 	}
 	out := lim.buf.String()
 	if lim.truncated {
-		out += fmt.Sprintf("\n... (output truncated at %d bytes)", maxShellOutput)
+		out += TruncationNote()
 	}
 	exitCode := 0
 	if runErr != nil {
@@ -175,7 +175,7 @@ func runShell(ctx context.Context, dir, command string, env []string, stdin stri
 			exitCode = ee.ExitCode()
 		}
 	}
-	res := Result{Title: command, Output: out, Stdout: stdout.buf.String(), Stderr: stderr.buf.String(), ExitCode: exitCode}
+	res := Result{Title: command, Output: out, Stdout: stdout.buf.String(), Stderr: stderr.buf.String(), ExitCode: exitCode, StdoutTruncated: stdout.truncated}
 	if runErr != nil {
 		res.IsError = true
 		res.Output = fmt.Sprintf("%s\n%s", out, runErr)
@@ -186,6 +186,11 @@ func runShell(ctx context.Context, dir, command string, env []string, stdin stri
 		res.Output = fmt.Sprintf("TIMEOUT after %s; the command process tree was terminated. Partial output follows:\n%s", timeout, out)
 	}
 	return res, nil
+}
+
+// TruncationNote is the line that ends a command output cut at the output limit.
+func TruncationNote() string {
+	return fmt.Sprintf("\n... (output truncated at %d bytes)", maxShellOutput)
 }
 
 type limitedBuffer struct {

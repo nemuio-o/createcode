@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 	_ "time/tzdata"
+
+	"github.com/nemuio-o/createcode/internal/migrate"
 )
 
 const ClaimLease = 90 * time.Second
@@ -66,41 +68,11 @@ CREATE INDEX IF NOT EXISTS schedules_status_runat_idx ON schedules(status, run_a
 		"stop_at": "INTEGER NOT NULL DEFAULT 0", "occurrence": "INTEGER NOT NULL DEFAULT 0",
 		"claim_owner": "TEXT NOT NULL DEFAULT ''", "claimed_at": "INTEGER NOT NULL DEFAULT 0",
 	} {
-		if err := ensureColumn(db, name, definition); err != nil {
+		if err := migrate.AddColumn(context.Background(), db, "schedules", name, name+" "+definition); err != nil {
 			return nil, err
 		}
 	}
 	return &Store{db: db}, nil
-}
-
-func ensureColumn(db *sql.DB, name, definition string) error {
-	rows, err := db.Query(`PRAGMA table_info(schedules)`)
-	if err != nil {
-		return err
-	}
-	exists := false
-	for rows.Next() {
-		var cid, notnull, pk int
-		var column, kind string
-		var defaultValue any
-		if err := rows.Scan(&cid, &column, &kind, &notnull, &defaultValue, &pk); err != nil {
-			rows.Close()
-			return err
-		}
-		if column == name {
-			exists = true
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	rows.Close()
-	if exists {
-		return nil
-	}
-	_, err = db.Exec(`ALTER TABLE schedules ADD COLUMN ` + name + ` ` + definition)
-	return err
 }
 
 func validateRecurrence(item *Item) error {

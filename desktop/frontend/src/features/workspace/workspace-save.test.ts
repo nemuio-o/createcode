@@ -838,6 +838,26 @@ test("file tree distinguishes loading, failure, retry and an empty directory", a
   } finally { if (release) release(); act(() => root.unmount()); container.remove(); restoreFetch(); }
 });
 
+test("with many untracked files only the first ones are read; the rest are read when asked", async () => {
+  const names = Array.from({ length: 12 }, (_, index) => `src/new ${String(index).padStart(2, "0")}.ts`);
+  const backend: Backend = { files: new Map(names.map((name) => [`/repo|${name}`, { text: `content of ${name}`, etag: '"1"' }])), putResults: [], putCount: 0 };
+  const restoreFetch = installBackend(backend);
+  const container = document.createElement("div"); document.body.append(container);
+  const root = createRoot(container);
+  act(() => root.render(createElement(Workspace, props("/repo", { changes: names.map((path) => ({ status: "??", path })) }))));
+  try {
+    await flush();
+    act(() => container.querySelector<HTMLButtonElement>('[data-panel-tab-id="Diff:*"]')?.click());
+    await flush();
+    assert.equal((container.textContent?.match(/content of src/g) || []).length, 10);
+    const last = container.querySelector(`[aria-label="Untracked file ${names[11]}"]`);
+    assert.ok(last, "every new file is named");
+    act(() => (last.querySelector("button") as HTMLButtonElement).click());
+    await flush();
+    assert.match(last.textContent || "", /content of src\/new 11\.ts/);
+  } finally { act(() => root.unmount()); container.remove(); restoreFetch(); }
+});
+
 test("untracked directories are opened in the file tree, not fetched as files", async () => {
   const backend: Backend = { files: new Map(), putResults: [], putCount: 0 };
   const restoreFetch = installBackend(backend);

@@ -424,6 +424,11 @@ func integer() map[string]any { return map[string]any{"type": "integer"} }
 
 func boolean() map[string]any { return map[string]any{"type": "boolean"} }
 
+func runActiveRule(verb string) string {
+	return "Answers 409 with code run_active and changes nothing while a session it would remove has a pending or " +
+		"running run. With stopRunning it stops those runs, waits for them to end, and then " + verb + "."
+}
+
 func schemas() map[string]any {
 	problem := object(map[string]any{
 		"type":     map[string]any{"type": "string", "description": "URI reference identifying the problem type"},
@@ -523,6 +528,7 @@ func schemas() map[string]any {
 	planDecisionRequest := object(map[string]any{
 		"decision": strEnum("approve", "revise", "reject"),
 		"comment":  str(),
+		"version":  integer(),
 	}, "decision")
 
 	shareMessage := object(map[string]any{
@@ -602,6 +608,16 @@ func schemas() map[string]any {
 	questionsResponse := object(map[string]any{
 		"items": array(ref("PendingQuestion")),
 	}, "items")
+	waitingPlan := object(map[string]any{
+		"session":    str(),
+		"version":    integer(),
+		"summary":    str(),
+		"steps":      map[string]any{"type": "integer", "description": "Number of steps in the plan."},
+		"created_at": map[string]any{"type": "integer", "format": "int64", "description": "When the plan was submitted, in the unit of the plan's own created_at."},
+	}, "session", "version", "summary", "steps", "created_at")
+	waitingPlansResponse := object(map[string]any{
+		"items": array(ref("WaitingPlan")),
+	}, "items")
 	questionAnswerRequest := object(map[string]any{
 		"answers": array(array(str())),
 	}, "answers")
@@ -630,6 +646,22 @@ func schemas() map[string]any {
 		"mode":    strEnum("both", "conversation", "code"),
 		"dryRun":  boolean(),
 	}, "message")
+	promoteRequest := object(map[string]any{
+		"projectPath": str(),
+		"dryRun":      boolean(),
+		"overwrite":   array(str()),
+	}, "projectPath")
+	promoteResponse := object(map[string]any{
+		"sessionID":         str(),
+		"projectPath":       str(),
+		"dryRun":            boolean(),
+		"files":             array(str()),
+		"conflicts":         array(str()),
+		"overwritten":       array(str()),
+		"copied":            array(str()),
+		"destinationHasGit": boolean(),
+		"cleanupWarning":    str(),
+	}, "sessionID", "projectPath", "dryRun", "files", "conflicts", "destinationHasGit")
 	rewindResult := object(map[string]any{
 		"session_id":        str(),
 		"message_seq":       integer(),
@@ -924,7 +956,7 @@ func schemas() map[string]any {
 			"remoteAvailable": boolean(), "repository": str(), "defaultBranch": str(),
 		}, "items", "localTruncated", "remoteTruncated", "remoteAvailable", "repository", "defaultBranch"),
 		"HealthResponse":  object(map[string]any{"status": str()}, "status"),
-		"VersionResponse": object(map[string]any{"version": str(), "apiVersion": str()}, "version", "apiVersion"),
+		"VersionResponse": object(map[string]any{"version": str(), "apiVersion": str(), "admin": boolean()}, "version", "apiVersion", "admin"),
 		"DailyUsageDay": object(map[string]any{
 			"day":            map[string]any{"type": "string", "description": "Local calendar day (YYYY-MM-DD)"},
 			"input_tokens":   integer(),
@@ -1044,6 +1076,8 @@ func schemas() map[string]any {
 		"Question":               question,
 		"PendingQuestion":        pendingQuestion,
 		"QuestionsResponse":      questionsResponse,
+		"WaitingPlan":            waitingPlan,
+		"WaitingPlansResponse":   waitingPlansResponse,
 		"QuestionAnswerRequest":  questionAnswerRequest,
 		"QuestionAnswerResponse": questionAnswerResponse,
 		"UpdateEntry":            updateEntry,
@@ -1051,6 +1085,8 @@ func schemas() map[string]any {
 		"CheckpointChange":       checkpointChange,
 		"RewindRequest":          rewindRequest,
 		"RewindResult":           rewindResult,
+		"PromoteRequest":         promoteRequest,
+		"PromoteResponse":        promoteResponse,
 		"MCPRequest":             mcpRequest,
 		"MCPError":               mcpError,
 		"MCPResponse":            mcpResponse,
@@ -1561,7 +1597,9 @@ func operations() map[string]opDetail {
 			extras: []string{"400", "404", "412", "428"},
 		},
 		"DELETE /api/v1/sessions/{id}": {
-			summary: "Delete (trash) a session", params: []parameter{pathID("Session id")},
+			summary:     "Permanently delete a session",
+			description: "Answers 409 with code run_active and changes nothing while the session has a pending or running run. With stopRunning=true it stops the run, waits for it to end, and then deletes.",
+			params:      []parameter{pathID("Session id"), query("stopRunning", boolean(), false, "Stop an active run first")},
 			successCode: "204", extras: []string{"404", "409"},
 		},
 		"GET /api/v1/sessions/{id}/model": {
@@ -1611,7 +1649,7 @@ func operations() map[string]opDetail {
 		"POST /api/v1/sessions/{id}/plan/decision": {
 			summary: "Approve, request revision of, or reject the current plan",
 			description: "A plan must be submitted first (422), a second approval is 409, " +
-				"and an unknown decision is 400.",
+				"and an unknown decision is 400. With version set, a plan that has a newer version is 409 and stays undecided.",
 			params: []parameter{pathID("Session id")},
 			body:   jsonBody("PlanDecisionRequest"), successSchema: "Plan",
 			extras: []string{"400", "404", "409", "422"},
@@ -2237,6 +2275,11 @@ func operations() map[string]opDetail {
 			},
 			extras: []string{"400"},
 		},
+		"GET /api/v1/plans": {
+			summary:       "List plans waiting for a decision",
+			description:   "One item per thread whose newest plan awaits approval, oldest first. Archived and trashed threads are left out, and temporary-session ownership filtering matches the plan endpoint.",
+			successSchema: "WaitingPlansResponse",
+		},
 		"GET /api/v1/questions": {
 			summary:     "List persisted ask_user questions",
 			description: "Defaults to pending questions and returns them newest first. Each item carries the asking run_id, its status and the expires_at unix-millisecond deadline. Temporary-session ownership filtering matches the answer endpoint.",
@@ -2252,6 +2295,71 @@ func operations() map[string]opDetail {
 			params:      []parameter{{Name: "id", In: "path", Required: true, Description: "Question id", Schema: str()}},
 			body:        jsonBody("QuestionAnswerRequest"), successSchema: "QuestionAnswerResponse",
 			extras: []string{"400", "404", "409"},
+		},
+		"POST /api/v1/sessions/{id}/promote": {
+			summary: "Move a temporary thread and its files into a project",
+			description: "dryRun lists the temporary folder's files and reports which already exist in the " +
+				"project folder without changing anything. A real run copies the files, switches the thread's " +
+				"working folder to the project, and removes the temporary folder. Existing files are replaced " +
+				"only when listed in overwrite. Symbolic links and .git folders in the temporary folder stop " +
+				"the operation. If copying fails, a run starts, or files change meanwhile, the thread stays in " +
+				"its temporary folder and copied lists the files already written.",
+			params: []parameter{pathID("Session id")},
+			body:   jsonBody("PromoteRequest"), successSchema: "PromoteResponse",
+			extras: []string{"400", "404", "409", "422"},
+		},
+		"POST /api/v1/sessions/{id}/trash": {
+			summary:     "Move a session to the trash",
+			description: runActiveRule("moves the session"),
+			params: []parameter{
+				pathID("Session id"), query("stopRunning", boolean(), false, "Stop an active run first"),
+				header("Idempotency-Key", "Unique key for safe retries"),
+			},
+			successCode: "204", extras: []string{"400", "404", "409"},
+		},
+		"DELETE /api/v1/trash": {
+			summary:        "Permanently delete every session in the trash",
+			description:    runActiveRule("deletes"),
+			params:         []parameter{query("stopRunning", boolean(), false, "Stop active runs first")},
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{"purged": integer()}, "purged")},
+			extras:         []string{"409"},
+		},
+		"POST /api/v1/trash/purge": {
+			summary:     "Permanently delete every session in the trash, with a confirmation",
+			description: runActiveRule("deletes"),
+			params:      []parameter{header("Idempotency-Key", "Unique key for safe retries")},
+			body: &requestBody{Required: true, Content: map[string]mediaType{
+				"application/json": {Schema: object(map[string]any{"confirm": boolean(), "stopRunning": boolean()}, "confirm")},
+			}},
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{"purged": integer()}, "purged")},
+			extras:         []string{"400", "409"},
+		},
+		"POST /api/v1/purge": {
+			summary: "Permanently delete sessions that were not updated for a number of days",
+			description: runActiveRule("deletes") + " A session that a stopped run has just written to is no longer " +
+				"old, so it stays.",
+			params: []parameter{header("Idempotency-Key", "Unique key for safe retries")},
+			body: &requestBody{Required: true, Content: map[string]mediaType{
+				"application/json": {Schema: object(map[string]any{
+					"older_than_days": integer(), "confirm": boolean(), "stopRunning": boolean(),
+				}, "older_than_days", "confirm")},
+			}},
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{"purged": integer()}, "purged")},
+			extras:         []string{"400", "409"},
+		},
+		"GET /api/v1/sessions/{id}/context": {
+			summary: "Read what the next run of a session starts with",
+			description: "historyTokens estimates the conversation after compaction. model and windowTokens describe the " +
+				"model the next run would use; windowKnown is false when the size is only a fallback.",
+			params: []parameter{pathID("Session id")},
+			successContent: map[string]map[string]any{"application/json": object(map[string]any{
+				"sessionID": str(), "messageCount": integer(), "totalTokens": integer(), "historyTokens": integer(),
+				"model": str(), "windowTokens": integer(), "windowKnown": boolean(),
+				"parts": array(object(map[string]any{
+					"kind": str(), "name": str(), "path": str(), "text": str(), "tokens": integer(),
+				}, "kind", "name", "text", "tokens")),
+			}, "sessionID", "messageCount", "totalTokens", "historyTokens", "model", "windowTokens", "windowKnown", "parts")},
+			extras: []string{"404"},
 		},
 		"POST /api/v1/sessions/{id}/rewind": {
 			summary: "Rewind a session to a message",

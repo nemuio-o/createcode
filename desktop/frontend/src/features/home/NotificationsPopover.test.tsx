@@ -87,7 +87,8 @@ test("notification popover shows interrupted runs with their thread title", asyn
     const row = document.querySelector('[data-notice-id="7"]')!;
     assert.match(row.textContent ?? "", /stopped before its result was saved/);
     assert.doesNotMatch(row.textContent ?? "", /server text/);
-    assert.match(row.querySelector("small")?.textContent ?? "", /^Release checklist · /);
+    assert.equal(row.querySelector("strong")?.textContent, "Release checklist", "the thread comes first");
+    assert.match(row.querySelector("small")?.textContent ?? "", /^Outcome unknown · /);
   } finally {
     await act(async () => root.unmount());
     container.remove();

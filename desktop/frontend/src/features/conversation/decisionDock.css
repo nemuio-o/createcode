@@ -88,10 +88,6 @@
   min-height: calc(var(--cc-row-h) + 2 * var(--cc-space-8));
 }
 
-.composer-area:has(> .decision-dock.is-expanded) {
-  max-height: calc(100% - 168px);
-}
-
 .decision-dock.is-expanded {
   max-height: none;
 }
@@ -124,6 +120,26 @@
   min-height: 3.2em;
   max-height: none;
   overflow: auto;
+}
+
+.decision-dock .plan-approval-card.is-embedded > .plan-summary {
+  flex: 0 1 auto;
+  min-height: 1.5em;
+  overflow: auto;
+}
+
+.decision-dock .plan-approval-card.is-embedded > .plan-body,
+.decision-dock .approval-dock-item > pre {
+  min-height: 0;
+}
+
+/* More below or above: the edge gets a shade, which the text's own surface covers at the end. */
+.decision-dock :is(.plan-approval-card.is-embedded > :is(.plan-body, .plan-summary), .approval-dock-item > pre) {
+  background:
+    linear-gradient(var(--cc-surface) 40%, transparent) top / 100% 20px no-repeat local,
+    linear-gradient(transparent, var(--cc-surface) 60%) bottom / 100% 20px no-repeat local,
+    linear-gradient(var(--cc-border), transparent) top / 100% 8px no-repeat scroll,
+    linear-gradient(transparent, var(--cc-border)) bottom / 100% 8px no-repeat scroll;
 }
 
 .decision-dock-expand {

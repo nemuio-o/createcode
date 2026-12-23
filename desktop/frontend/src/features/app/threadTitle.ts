@@ -32,6 +32,6 @@ export function isTemporaryWorkspace(cwd: string | undefined | null): boolean {
 
 /** Short, human label for a working folder: its last segment, or "Temporary workspace". */
 export function workspaceLabel(cwd: string | undefined | null, t: (en: string, ja: string) => string): string {
-  if (isTemporaryWorkspace(cwd)) return t("Temporary workspace", "一時ワークスペース");
+  if (isTemporaryWorkspace(cwd)) return t("Temporary workspace", "一時フォルダ");
   return (cwd || "").split(/[\\/]/).filter(Boolean).at(-1) || t("No working folder", "作業フォルダなし");
 }

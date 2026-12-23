@@ -65,11 +65,22 @@ func (s *server) handleTrash(w http.ResponseWriter, r *http.Request) {
 		if !s.requireAdmin(w, r) {
 			return
 		}
-		n, err := s.st.PurgeTrashed(r.Context())
+		temporary, err := s.st.TemporarySessionIDsInTrash(r.Context())
 		if err != nil {
 			writeProblem(w, http.StatusInternalServerError, "purge failed", err.Error())
 			return
 		}
+		var n int64
+		if ok, err := s.removeSessions(w, r, stopRunningQuery(r), func() (err error) {
+			n, err = s.st.PurgeTrashed(r.Context())
+			return err
+		}); !ok {
+			return
+		} else if err != nil {
+			writeProblem(w, http.StatusInternalServerError, "purge failed", err.Error())
+			return
+		}
+		s.removePurgedTemporaryWorkspaces(r.Context(), temporary)
 		writeJSON(w, http.StatusOK, map[string]any{"purged": n})
 	default:
 		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use GET or DELETE")
@@ -130,6 +141,7 @@ func (s *server) handlePurge(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		OlderThanDays int  `json:"older_than_days"`
 		Confirm       bool `json:"confirm"`
+		StopRunning   bool `json:"stopRunning"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeProblem(w, http.StatusBadRequest, "invalid body", "expected JSON")
@@ -144,11 +156,22 @@ func (s *server) handlePurge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := time.Now().Add(-time.Duration(body.OlderThanDays) * 24 * time.Hour).UnixMilli()
-	n, err := s.st.PurgeSessionsBefore(r.Context(), before)
+	temporary, err := s.st.TemporarySessionIDsBefore(r.Context(), before)
 	if err != nil {
 		writeProblem(w, http.StatusInternalServerError, "purge failed", err.Error())
 		return
 	}
+	var n int64
+	if ok, err := s.removeSessions(w, r, body.StopRunning, func() (err error) {
+		n, err = s.st.PurgeSessionsBefore(r.Context(), before)
+		return err
+	}); !ok {
+		return
+	} else if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "purge failed", err.Error())
+		return
+	}
+	s.removePurgedTemporaryWorkspaces(r.Context(), temporary)
 	s.emit("notice", map[string]any{"kind": "purge", "sessions": n})
 	writeJSON(w, http.StatusOK, map[string]any{"purged": n})
 }

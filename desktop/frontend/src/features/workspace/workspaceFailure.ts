@@ -42,7 +42,7 @@ export function workspaceFailureText(failure: WorkspaceFailure, t: Translate): s
     case "not-git":
       return t(
         "This folder is not a Git repository. Changes and diffs are unavailable.",
-        "このフォルダーはGitリポジトリではありません。変更と差分は表示できません。",
+        "このフォルダはGitリポジトリではありません。変更と差分は表示できません。",
       );
     default:
       return t(

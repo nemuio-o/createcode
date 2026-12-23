@@ -418,6 +418,11 @@ func main() {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}
+	case "promote":
+		if err := promoteCmd(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
 	case "trash":
 		if err := trashCmd(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
@@ -1164,6 +1169,11 @@ func runCmd(args []string) (err error) {
 		Nudge:        autoContinue,
 		NudgeMax:     autoContinueMax,
 	})
+	ag.SetRetryObserver(func(e agent.RetryEvent) {
+		payload, _ := json.Marshal(e)
+		_, _ = st.AppendEvent(context.WithoutCancel(ctx), sessionID, "model-retry", string(payload))
+		fmt.Fprintf(os.Stderr, "model request failed (%s); retry %d/%d in %ds\n", e.Error, e.Attempt, e.Max, e.WaitMs/1000)
+	})
 	ag.SetNudgeObserver(func(e agent.NudgeEvent) {
 		nudgeEvents = append(nudgeEvents, runJSONEvent{Type: "nudge", Action: e.Action, Count: e.Count, Max: e.Max})
 		payload, _ := json.Marshal(e)
@@ -1631,6 +1641,40 @@ func archivedCmd(args []string) error {
 	return nil
 }
 
+func removeTemporaryWorkspaces(st *session.Store, sessionIDs []string) int {
+	if len(sessionIDs) == 0 {
+		return 0
+	}
+	root := server.TemporaryWorkspaceRoot()
+	if root == "" {
+		return len(sessionIDs)
+	}
+	failed := 0
+	for _, id := range sessionIDs {
+		if err := server.RemoveTemporaryWorkspace(root, id); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: temporary workspace for %s could not be removed: %v\n", id, err)
+			failed++
+			continue
+		}
+		if err := st.ForgetDeletedTemporaryWorkspace(context.Background(), id); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: temporary workspace record for %s: %v\n", id, err)
+		}
+	}
+	return failed
+}
+
+// removePurgedTemporaryWorkspaces leaves out the threads that the purge kept because they changed after they were listed.
+func removePurgedTemporaryWorkspaces(st *session.Store, listed []string) error {
+	deleted, err := st.DeletedSessionIDs(context.Background(), listed)
+	if err != nil {
+		return err
+	}
+	if failed := removeTemporaryWorkspaces(st, deleted); failed > 0 {
+		fmt.Fprintf(os.Stderr, "warning: %d temporary workspace(s) could not be removed; run createcode housekeep later\n", failed)
+	}
+	return nil
+}
+
 func deleteCmd(args []string) error {
 	trash := false
 	var id string
@@ -1666,12 +1710,28 @@ func deleteCmd(args []string) error {
 		fmt.Printf("moved session %s to trash\n", id)
 		return nil
 	}
+	active, err := st.HasActiveRun(context.Background(), id)
+	if err != nil {
+		return err
+	}
+	if active {
+		return fmt.Errorf("session %s has an active run; stop it before deleting", id)
+	}
+	temporary, err := st.IsTemporarySession(context.Background(), id)
+	if err != nil {
+		return err
+	}
 	n, err := st.DeleteSession(context.Background(), id)
 	if err != nil {
 		return err
 	}
 	if n == 0 {
 		return fmt.Errorf("no such session: %s", id)
+	}
+	if temporary {
+		if failed := removeTemporaryWorkspaces(st, []string{id}); failed > 0 {
+			fmt.Fprintf(os.Stderr, "warning: %d temporary workspace(s) could not be removed; run createcode housekeep later\n", failed)
+		}
 	}
 	fmt.Printf("deleted session %s\n", id)
 	return nil
@@ -1740,8 +1800,15 @@ func trashCmd(args []string) error {
 			return err
 		}
 		defer st.Close()
+		temporary, err := st.TemporarySessionIDsInTrash(context.Background())
+		if err != nil {
+			return err
+		}
 		n, err := st.PurgeTrashed(context.Background())
 		if err != nil {
+			return err
+		}
+		if err := removePurgedTemporaryWorkspaces(st, temporary); err != nil {
 			return err
 		}
 		fmt.Printf("emptied trash (%d session(s))\n", n)
@@ -1790,8 +1857,15 @@ func purgeCmd(args []string) error {
 		return err
 	}
 	defer st.Close()
+	temporary, err := st.TemporarySessionIDsBefore(context.Background(), before)
+	if err != nil {
+		return err
+	}
 	n, err := st.PurgeSessionsBefore(context.Background(), before)
 	if err != nil {
+		return err
+	}
+	if err := removePurgedTemporaryWorkspaces(st, temporary); err != nil {
 		return err
 	}
 	fmt.Printf("purged %d session(s) not updated in the last %d day(s)\n", n, days)
@@ -3525,7 +3599,7 @@ func (r *subAgentRuntime) run(ctx context.Context, req tool.TaskRequest) (string
 	ag := core.NewAgent(opts)
 	applyPromptStrategy(ag, req.Prompt, r.cfg.BudgetSteps)
 
-	return ag.Run(tool.WithChildren(ctx, nil), prompt)
+	return ag.Run(provider.WithSessionID(tool.WithChildren(ctx, nil), ""), prompt)
 }
 
 func readOnlyRegistryForMode(ws *tool.Workspace, mode string) *tool.Registry {
@@ -3642,9 +3716,15 @@ func diffCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Print(res.Output)
 	if res.IsError {
+		fmt.Fprint(os.Stderr, res.Output)
 		return fmt.Errorf("git diff failed (is this a git repository?)")
+	}
+	// Git's own warnings go to stderr, so that the output can be saved as a patch.
+	fmt.Fprint(os.Stderr, res.Stderr)
+	fmt.Print(res.Stdout)
+	if res.StdoutTruncated {
+		fmt.Fprintln(os.Stderr, tool.TruncationNote())
 	}
 	return nil
 }
@@ -6149,9 +6229,10 @@ func usage() {
   createcode archive [--off] <sessionID>  archive (or restore) a session; hidden from the session list
   createcode archived                 list archived sessions
   createcode delete <sessionID> [--trash]  delete a session and its messages (--trash = move to trash)
+  createcode promote <sessionID> --to <projectPath> [--dry-run] [--overwrite <relative path>...] [--json]  move a temporary thread and its files into a project
   createcode trash [list | restore <id> | empty [--yes]]  view/restore/empty trashed sessions
   createcode purge --older-than DAYS --yes  delete sessions not updated in DAYS days
-  createcode housekeep [--dry-run] [--yes]  prune bgjobs, shares, knowledge indexes, audit logs and the update cache
+  createcode housekeep [--dry-run] [--yes]  prune bgjobs, shares, knowledge indexes, audit logs, the update cache, and the data and folders of deleted threads
   createcode version [--json | --check]  print version or check for updates (CREATECODE_UPDATE_URL)
   createcode update [--check] [--force] [--dir DIR] [--url URL] [--json]  download and install the latest release (GitHub by default)
   createcode help                     show this help

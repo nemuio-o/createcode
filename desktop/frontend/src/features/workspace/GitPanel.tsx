@@ -217,7 +217,7 @@ export default function GitPanel({
   async function reviewStageHunks(path: string, layer: "worktree" | "index") {
     if (!status || busy) return;
     if (hasSavingRef.current || hasDirtyRef.current) {
-      setError("Save or explicitly discard your unsaved editor changes before reviewing hunks to stage.");
+      setError(t("Save or explicitly discard your unsaved editor changes before reviewing hunks to stage.", "ステージする変更を確認する前に、エディターの未保存の変更を保存するか破棄してください。"));
       return;
     }
     const target = cwd;
@@ -293,7 +293,7 @@ export default function GitPanel({
     const protectsWorkingTree = ["switch", "restore", "pull", "stash"].includes(input.action);
     const requiresCleanEditor = protectsWorkingTree || input.action === "stage-hunks";
     if (requiresCleanEditor && hasSavingRef.current) {
-      setError("A file save is still in progress. Wait for it to finish, then review the Git operation again.");
+      setError(t("A file save is still in progress. Wait for it to finish, then review the Git operation again.", "ファイルを保存中です。終わってから、Git の操作をもう一度確認してください。"));
       return;
     }
     if (
@@ -321,7 +321,7 @@ export default function GitPanel({
         setStatus(current);
         setStagePreview(undefined);
         setSelectedHunks([]);
-        setError("The unstaged diff changed after review. Refresh and select the hunks again before staging.");
+        setError(t("The unstaged diff changed after review. Refresh and select the hunks again before staging.", "確認したあとに差分が変わりました。更新して、ステージする変更を選び直してください。"));
         onChanged();
         return;
       }
@@ -358,19 +358,19 @@ export default function GitPanel({
     if (protectsWorkingTree && hasDirtyRef.current) {
       setPending(undefined);
       setSnapshot(undefined);
-      setError("New unsaved editor changes were found. Save or explicitly discard them, then review the Git operation again.");
+      setError(t("New unsaved editor changes were found. Save or explicitly discard them, then review the Git operation again.", "エディターに未保存の変更があります。保存するか破棄してから、Git の操作をもう一度確認してください。"));
       return;
     }
     if (protectsWorkingTree && hasSavingRef.current) {
       setPending(undefined);
       setSnapshot(undefined);
-      setError("A file save is still in progress. Wait for it to finish, then review the Git operation again.");
+      setError(t("A file save is still in progress. Wait for it to finish, then review the Git operation again.", "ファイルを保存中です。終わってから、Git の操作をもう一度確認してください。"));
       return;
     }
     if (operationLock && !acquireWorkingTreeLock(operationLock)) {
       setPending(undefined);
       setSnapshot(undefined);
-      setError("A Git operation is already protecting this working tree. Review its status before starting another.");
+      setError(t("A Git operation is already protecting this working tree. Review its status before starting another.", "別の Git の操作がこの作業フォルダを使っています。その状態を確認してから始めてください。"));
       return;
     }
     setBusy(true);
@@ -383,21 +383,21 @@ export default function GitPanel({
         setStatus(current);
         setPending(undefined);
         setSnapshot(undefined);
-        setError("New unsaved editor changes were found. Save or explicitly discard them, then review the Git operation again.");
+        setError(t("New unsaved editor changes were found. Save or explicitly discard them, then review the Git operation again.", "エディターに未保存の変更があります。保存するか破棄してから、Git の操作をもう一度確認してください。"));
         return;
       }
       if (protectsWorkingTree && hasSavingRef.current) {
         setStatus(current);
         setPending(undefined);
         setSnapshot(undefined);
-        setError("A file save is still in progress. Wait for it to finish, then review the Git operation again.");
+        setError(t("A file save is still in progress. Wait for it to finish, then review the Git operation again.", "ファイルを保存中です。終わってから、Git の操作をもう一度確認してください。"));
         return;
       }
       if (current.state !== action.expectedState) {
         setStatus(current);
         setPending(undefined);
         setSnapshot(undefined);
-        setError("The repository changed after review. The operation was not run; review the refreshed state and try again.");
+        setError(t("The repository changed after review. The operation was not run; review the refreshed state and try again.", "確認したあとにリポジトリが変わったため、操作は実行していません。更新後の状態を確認して、もう一度お試しください。"));
         onChanged();
         return;
       }
@@ -418,7 +418,7 @@ export default function GitPanel({
           if (serverRef.current !== server || cwdRef.current !== target || epoch !== epochRef.current) return;
           setStatus(observed);
           preserveLock = false;
-          setError(`The ${action.action} response was lost. Current Git status was fetched; review the working tree before continuing.`);
+          setError(t(`The ${action.action} response was lost. Current Git status was fetched; review the working tree before continuing.`, `${action.action} の応答を受け取れませんでした。今の Git の状態は取得しました。続ける前に作業フォルダを確認してください。`));
           onChanged();
         } catch {
           updateWorkingTreeLock(operationLock, {
@@ -426,7 +426,7 @@ export default function GitPanel({
             detail: `The ${action.action} result is unknown and Git status could not be fetched. Editing and saves remain locked.`,
           });
           if (serverRef.current === server && cwdRef.current === target && epoch === epochRef.current)
-            setError(`The ${action.action} result is unknown and Git status could not be fetched. Editing and saves remain locked.`);
+            setError(t(`The ${action.action} result is unknown and Git status could not be fetched. Editing and saves remain locked.`, `${action.action} の結果が分からず、Git の状態も取得できません。編集と保存はロックしたままです。`));
         }
       }
     } catch (error) {
@@ -484,7 +484,7 @@ export default function GitPanel({
       </div>
       {error && (
         <div className="workspace-error" role="alert">
-          {language === "ja" ? ({ "A file save is still in progress. Wait for it to finish, then review the Git operation again.": "ファイルを保存中です。完了後にGit操作を再確認してください。", "New unsaved editor changes were found. Save or explicitly discard them, then review the Git operation again.": "エディターに新たな未保存の変更があります。保存または破棄してからGit操作を再確認してください。", "A Git operation is already protecting this working tree. Review its status before starting another.": "別のGit操作が作業ツリーを保護しています。新たなGit操作を始める前に状態を確認してください。", "The repository changed after review. The operation was not run; review the refreshed state and try again.": "確認後にリポジトリが変更されたため、操作は実行されていません。更新後の状態を確認して再試行してください。", "This workspace is not a Git repository.": "この作業場所はGitリポジトリではありません。" } as Record<string, string>)[error] || error : error}
+          {language === "ja" ? ({ "A file save is still in progress. Wait for it to finish, then review the Git operation again.": "ファイルを保存中です。完了後にGit操作を再確認してください。", "New unsaved editor changes were found. Save or explicitly discard them, then review the Git operation again.": "エディターに新たな未保存の変更があります。保存または破棄してからGit操作を再確認してください。", "A Git operation is already protecting this working tree. Review its status before starting another.": "別のGit操作が作業ツリーを保護しています。新たなGit操作を始める前に状態を確認してください。", "The repository changed after review. The operation was not run; review the refreshed state and try again.": "確認後にリポジトリが変更されたため、操作は実行されていません。更新後の状態を確認して再試行してください。", "This workspace is not a Git repository.": "この作業フォルダはGitリポジトリではありません。" } as Record<string, string>)[error] || error : error}
         </div>
       )}
       {output && (

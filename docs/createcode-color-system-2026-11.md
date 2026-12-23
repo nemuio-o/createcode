@@ -1,4 +1,6 @@
-# CreateCode 色の決まり（案・第2版）— 2026-11-30
+# CreateCode 色の決まり（第3版）— 2026-12-21
+
+第3版では、判断待ちの色を青から琥珀に直し、実行中の扱いを加えた。色の値の正本は `DESIGN.md` 5 章と `desktop/frontend/src/tokens.css`。第2版の値の節（2-3・3-3）は検討時の記録として残す。
 
 間隔の決まり（docs/createcode-spacing-system-2026-11.md）と同じ手順で色を決める。**ライトモードとダークモードは、別々の理屈で考える**。ダークはライトを反転したものではない。
 
@@ -19,7 +21,7 @@
 
 ### 1-2. 両方のモードで同じにすること
 - トークンの名前と役割（どこに何を使うか）。値はモードごとに別に決める。
-- 強調の青を使うのは3つだけ：その画面の主要な操作、選択とフォーカス、「判断待ち」。
+- 青を使うのは、押す所（その画面の主要な操作・リンク）と「いまここ」（選択・フォーカス・検索で飛んだ先・ドロップ先・通知の新着の点）だけ。判断待ちは琥珀、完了は緑、失敗は赤で示し、実行中は色を使わず回る印と「実行中」の文字で示す。
 - 状態の色（成功・警告・エラー）には、必ずアイコンか文字を添える。
 - 補足の文字は `--cc-muted`。`--cc-faint` は文字に使わない（無効な部品と飾りだけ）。
 
@@ -102,7 +104,7 @@
 | 部分 | ライト | ダーク |
 |---|---|---|
 | ウィジェット | 白い面と `--cc-border` の線。影は付けない | `--cc-surface`（地より一段明るい）と線 |
-| 判断待ちの帯 | `--cc-accent-soft` の地、左端に 2px の `--cc-accent` の線。件数は `--cc-accent` | 同じ構造で、暗く沈めた `--cc-accent-soft` の地。帯の強さは、線と件数の色で出す |
+| 判断待ちの帯 | `--cc-warn-bg` の地、左端に 2px の `--cc-warn` の線。件数は `--cc-warn` | 同じ構造で、警告用の暗い琥珀の地 `--cc-warn-bg`。帯の強さは、線と件数の色で出す |
 | 許可ボタン | `--cc-accent` の塗りに白い文字（5.25） | `--cc-accent` の塗りに `--cc-on-accent` の暗い文字（7.44） |
 | 拒否ボタン | `--cc-border-control` の枠だけ | 同じ |
 | すべて表示のダイアログ | `--cc-elevated`（白）と影 | `--cc-elevated`（#23272c）と細い枠。影には頼らない |
@@ -128,3 +130,10 @@
 - Radix Colors, Understanding the scale: https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale
 - W3C, Understanding SC 1.4.11 Non-text Contrast: https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast
 - APCA の議論（ダークでのハレーション）: https://www.github.com/Myndex/SAPC-APCA/discussions/111
+
+## 7. 実行中の扱い（第3版で追加）
+
+- 実行中は状態の色を使わない。塗りつぶした点や青緑の帯の代わりに、回る印と「実行中」の文字で示す。
+- 回る印：輪は `--cc-border`、4分の1の弧は `--cc-state-running`（= `--cc-text`）。動きを減らす設定では止めるが、形はそのまま残す。
+- 帯とチップ：地は `--cc-overlay`、文字は `--cc-text`、枠は `--cc-border`、先頭に回る印を置く。
+- 待ち（pending・queued）は `--cc-muted` の細い輪、止めた（cancelled）は印なしで文字だけ（`--cc-muted`）。

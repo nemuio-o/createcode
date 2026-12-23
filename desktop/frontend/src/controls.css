@@ -9,7 +9,7 @@
   appearance: none;
   min-height: var(--cc-control-h-md);
   padding: var(--cc-space-4) calc(var(--cc-space-24) + var(--cc-space-4)) var(--cc-space-4) var(--cc-space-12);
-  border: 1px solid var(--cc-border);
+  border: 1px solid var(--cc-border-control);
   border-radius: var(--cc-radius-md);
   background-color: var(--cc-surface);
   /* The arrow: two halves of a small triangle, so it takes the theme's colour. */
@@ -19,11 +19,14 @@
   background-repeat: no-repeat;
   color: var(--cc-text);
   font-size: var(--cc-type-md);
-  line-height: 1.4;
+  line-height: var(--cc-leading-tight);
   text-overflow: ellipsis;
   cursor: pointer;
 }
-:root:root select:not(.composer-mode-select):hover:not(:disabled) { border-color: var(--cc-border-control); background-color: var(--cc-hover); }
+:root:root select:not(.composer-mode-select):hover:not(:disabled) { border-color: var(--cc-muted); background-color: var(--cc-hover); }
+/* The navigation keeps its quieter outline. */
+:root:root .sidebar select:not(.composer-mode-select) { border-color: var(--cc-border); }
+:root:root .sidebar select:not(.composer-mode-select):hover:not(:disabled) { border-color: var(--cc-border-control); }
 :root:root select:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* The open list. Engines without this keep their own list, with the same field above it. */

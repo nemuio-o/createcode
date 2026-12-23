@@ -3,30 +3,33 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import SessionStatusIcon from "./SessionStatusIcon";
+import { NOTHING_WAITING } from "../app/waiting";
 import type { SessionStatus } from "./sessionStatus";
 
-const render = (status: SessionStatus, approvalCount = 0) => renderToStaticMarkup(createElement(SessionStatusIcon, { status, approvalCount }));
+const render = (status: SessionStatus, plan = 0, approval = 0) => renderToStaticMarkup(createElement(SessionStatusIcon, { status, waiting: { ...NOTHING_WAITING, plan, approval } }));
 
 test("every status carries an English accessible name", () => {
-  assert.match(render("approval", 2), /aria-label="Waiting for your approval \(2\)"/);
+  assert.match(render("waiting", 1), /aria-label="Waiting for you: Plan"/);
   assert.match(render("error"), /aria-label="Last run failed"/);
+  assert.match(render("unknown"), /class="session-status-icon is-unknown"[^>]*aria-label="Outcome of the last run is unknown"/);
   assert.match(render("running"), /aria-label="Running"/);
-  assert.match(render("queued"), /aria-label="Queued"/);
+  assert.match(render("queued"), /aria-label="Waiting"/);
   assert.match(render("unread"), /aria-label="Finished with an unread update"/);
-  assert.match(render("idle"), /aria-label="Idle"/);
+  assert.match(render("idle"), /aria-label="Not running"/);
 });
 
-test("approval renders the count in tabular numbers next to the hand icon", () => {
-  const html = render("approval", 4);
-  assert.match(html, /class="session-status-icon is-approval"/);
+test("waiting for a decision renders the count in tabular numbers next to the hand icon", () => {
+  const html = render("waiting", 1, 3);
+  assert.match(html, /class="session-status-icon is-waiting"/);
   assert.match(html, /<svg[^>]*aria-hidden="true"/);
   assert.match(html, /class="session-status-count"[^>]*>4</);
 });
 
-test("error uses the alert icon and the state class", () => {
+test("error is a plain circle with its own class and a spoken name", () => {
   const html = render("error");
   assert.match(html, /class="session-status-icon is-error"/);
-  assert.match(html, /<svg[^>]*aria-hidden="true"/);
+  assert.match(html, /role="img" aria-label="[^"]+" title="[^"]+"/);
+  assert.doesNotMatch(html, /<svg/);
   assert.doesNotMatch(html, /session-status-count/);
 });
 
@@ -38,8 +41,9 @@ test("running, queued and idle render a single state marker", () => {
   }
 });
 
-test("finished with an unread update shows a done check, distinct from the running and queued markers", () => {
+test("finished with an unread update is a plain circle, distinct from the running and queued markers", () => {
   const html = render("unread");
   assert.match(html, /class="session-status-icon is-unread"/);
-  assert.match(html, /<svg/);
+  assert.match(html, /role="img" aria-label="[^"]+" title="[^"]+"/);
+  assert.doesNotMatch(html, /<svg/);
 });

@@ -185,7 +185,8 @@ createcode update           # ダウンロード、SHA-256 検証、置換
 | `CREATECODE_SERVER_URL` | CLI の既定接続先（`--server` と同等） |
 | `CREATECODE_URL` | GUI の既定接続先 |
 | `CREATECODE_DB` | SQLite の保存先を差し替える |
-| `CREATECODE_RETRIES` | 一時的なプロバイダー障害の再試行回数（既定 0） |
+| `CREATECODE_RETRIES` | プロバイダー障害の再試行回数（未設定なら接続の切断・時間切れ・408/409/429/5xx だけ最大 3 回、`0` で再試行なし） |
+| `CREATECODE_ANSWER_START_TIMEOUT` | AI の応答が始まるまで待つ時間（既定 `180s`、`0` で無制限） |
 
 ## 7. トラブルシュート
 

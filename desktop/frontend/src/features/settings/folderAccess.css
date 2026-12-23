@@ -22,7 +22,7 @@
   margin: 0;
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
-  line-height: 1.6;
+  line-height: var(--cc-leading-ui);
   overflow-wrap: anywhere;
 }
 
@@ -68,7 +68,7 @@
 .settings-folder-access .folder-access-path {
   min-width: 0;
   color: var(--cc-text);
-  font: 11px/1.55 var(--cc-font-code);
+  font: var(--cc-type-code)/var(--cc-leading-code) var(--cc-font-code);
   overflow-wrap: anywhere;
   word-break: break-all;
 }
@@ -78,7 +78,7 @@
   margin: var(--cc-space-4) 0 0;
   color: var(--cc-warn);
   font-size: var(--cc-type-sm);
-  line-height: 1.5;
+  line-height: var(--cc-leading-ui);
   overflow-wrap: anywhere;
 }
 
@@ -155,7 +155,7 @@
   border: 1px solid var(--cc-border);
   border-left: 3px solid var(--cc-accent);
   border-radius: var(--cc-radius-md);
-  background: var(--cc-accent-soft);
+  background: var(--cc-overlay);
 }
 
 .settings-folder-access .folder-access-unsaved p {

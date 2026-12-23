@@ -19,7 +19,7 @@ test("server statuses map to the seven DESIGN 7 words in both languages", () => 
     assert.equal(runStatusLabel(status, en), english, status);
     assert.equal(runStatusLabel(status, ja), japanese, status);
   }
-  assert.equal(stateWordLabel("needs-you", ja), "承認待ち");
+  assert.equal(stateWordLabel("needs-you", ja), "判断待ち");
 });
 
 test("an unknown status says it is unavailable instead of going blank", () => {

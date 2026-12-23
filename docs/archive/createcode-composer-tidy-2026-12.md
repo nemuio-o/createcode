@@ -134,7 +134,7 @@
 ## 5. 進め方
 
 - PR は 1 本。`App.tsx` の入力欄の部分と `composer.css`、関係する部品（`VoiceInput`・`TeamRunControl`・`SchedulePromptControl`・`TriggerControl`・`TaskStarterMenu`・`GoalPlanFields`）をメニューの中に入る形にする。新しい会話の画面の入力欄も同じ並びにそろえる。
-- 下書きは DeepSeek、仕上げと確かめは Claude。
+- 下書きは実装担当、仕上げと確かめはデザイン担当。
 - 確かめること：
   - 全部の機能がメニューから使える（録音・予約・チーム実行・トリガー・動画・目標）。
   - キーボードだけでメニューを開いて選べる。フォーカスの輪は `:focus-visible`。

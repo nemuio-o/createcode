@@ -45,7 +45,7 @@
   align-items: baseline;
   gap: var(--cc-space-8);
   font-size: var(--cc-type-md);
-  line-height: 1.4;
+  line-height: var(--cc-leading-tight);
 }
 
 .plan-step-icon {
@@ -104,7 +104,7 @@
 
 .plan-body {
   display: grid;
-  gap: var(--cc-space-8);
+  gap: var(--cc-space-16);
   max-height: 168px;
   overflow: auto;
   padding-right: var(--cc-space-4);
@@ -151,19 +151,18 @@
 }
 
 .plan-status-draft {
-  color: var(--cc-accent);
-  background: var(--cc-accent-soft);
-  border-color: var(--cc-accent);
+  color: var(--cc-muted);
+  background: var(--cc-overlay);
 }
 
 .plan-summary {
   margin: 0;
-  line-height: 1.5;
+  line-height: var(--cc-leading-ui);
 }
 
 .plan-section {
   display: grid;
-  gap: var(--cc-space-4);
+  gap: var(--cc-gap-stack);
 }
 
 .plan-section h3 {
@@ -178,7 +177,7 @@
   gap: var(--cc-space-2);
   margin: 0;
   padding-left: var(--cc-space-16);
-  line-height: 1.4;
+  line-height: var(--cc-leading-tight);
 }
 
 .plan-list-mono {
@@ -240,8 +239,8 @@
 }
 
 .plan-reject-confirm {
-  border: 1px solid var(--cc-danger);
-  background: var(--cc-danger);
+  border: 1px solid var(--cc-error);
+  background: var(--cc-error);
   color: var(--cc-on-danger);
 }
 
@@ -290,5 +289,5 @@
   margin: 0;
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
-  line-height: 1.5;
+  line-height: var(--cc-leading-ui);
 }

@@ -112,6 +112,7 @@ type Client struct {
 
 	mu                   sync.Mutex
 	opencodeSession      string
+	commandcodeSession   string
 	dropReasoningEffort  bool
 	dropStreamOptions    bool
 	sendReasoningContent bool
@@ -138,13 +139,14 @@ func NewWithKeys(baseURL string, keys []string) *Client {
 		}
 	}
 	return &Client{
-		BaseURL:         strings.TrimRight(baseURL, "/"),
-		APIKey:          apiKey,
-		APIKeys:         keys,
-		Provider:        provider,
-		HTTP:            &http.Client{Timeout: 120 * time.Second},
-		ring:            newKeyRing(provider, keys),
-		opencodeSession: session,
+		BaseURL:            strings.TrimRight(baseURL, "/"),
+		APIKey:             apiKey,
+		APIKeys:            keys,
+		Provider:           provider,
+		HTTP:               newHTTPClient(),
+		ring:               newKeyRing(provider, keys),
+		opencodeSession:    session,
+		commandcodeSession: commandCodeSessionFor(baseURL),
 	}
 }
 
@@ -161,6 +163,7 @@ func (c *Client) setCompatibilityHeaders(req *http.Request) {
 	if c.opencodeSession != "" {
 		req.Header.Set("x-opencode-session", c.opencodeSession)
 	}
+	setCommandCodeSession(req, c.commandcodeSession)
 }
 
 func (c *Client) adaptationState() (dropReasoningEffort, dropStreamOptions, sendReasoningContent bool) {
@@ -256,12 +259,17 @@ func statusError(code int, detail string) error {
 		err = fmt.Errorf("provider returned %d: %s", code, detail)
 	}
 	if code == http.StatusTooManyRequests {
-		return fmt.Errorf("%w: %w", ErrRateLimited, err)
+		err = fmt.Errorf("%w: %w", ErrRateLimited, err)
+	}
+	if transientStatus(code) {
+		return Transient(err)
 	}
 	return err
 }
 
 func (c *Client) Ping(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
+	defer cancel()
 	attempts := c.ring.count()
 	if attempts < 1 {
 		attempts = 1
@@ -325,13 +333,13 @@ keyAttempts:
 
 			resp, err := c.HTTP.Do(req)
 			if err != nil {
-				return nil, fmt.Errorf("request failed: %w", err)
+				return nil, requestError(ctx, "request failed", err)
 			}
 
 			body, readErr := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 			resp.Body.Close()
 			if readErr != nil {
-				return nil, fmt.Errorf("read response: %w", readErr)
+				return nil, requestError(ctx, "read response", readErr)
 			}
 			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 				if adaptStatus(resp.StatusCode) && c.applyErrorAdaptation(string(body)) {

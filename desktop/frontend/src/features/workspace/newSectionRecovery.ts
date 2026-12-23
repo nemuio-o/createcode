@@ -48,6 +48,8 @@ export function decodeNewSectionRecovery(value: string, workspace: string, secti
   try {
     const record = JSON.parse(value) as Partial<NewSectionRecovery>;
     const pendingWorkspace = `pending:${sectionId}`;
+    // Up to 0.11.0 a draft that was saved by closing its tab did not name its folder a second time.
+    if (record.phase === "draft" && record.workspace === pendingWorkspace && record.projectPath === undefined && record.draft?.cwd) record.projectPath = record.draft.cwd;
     if (record.version !== 1 || record.sectionId !== sectionId || typeof record.workspace !== "string" || (workspace !== pendingWorkspace && workspace !== record.workspace) || !record.draft || typeof record.draft.text !== "string" || typeof record.draft.cwd !== "string" || (record.projectPath !== undefined && (typeof record.projectPath !== "string" || !record.projectPath.trim() || /[\0\r\n]/.test(record.projectPath))) || (record.draft.cwd && record.draft.cwd !== record.workspace && !(record.workspace === pendingWorkspace && record.draft.cwd === record.projectPath)) || (!record.draft.cwd && record.workspace !== pendingWorkspace) || typeof record.draft.model !== "string" || typeof record.draft.mode !== "string" || typeof record.draft.files !== "string" || (record.draft.attachments !== undefined && !validNewSectionAttachmentSet(record.draft.attachments)) || (record.draft.agentName !== undefined && typeof record.draft.agentName !== "string") || (record.draft.effort !== undefined && !["", "low", "medium", "high"].includes(record.draft.effort)) || (record.draft.goal !== undefined && typeof record.draft.goal !== "string") || (record.draft.done !== undefined && typeof record.draft.done !== "string") || (record.draft.autoContinue !== undefined && typeof record.draft.autoContinue !== "boolean") || (record.draft.maxTurns !== undefined && typeof record.draft.maxTurns !== "string") || !["draft", "creating-session", "session-created", "sending-first-prompt", "needs-verification"].includes(record.phase || "") || typeof record.createdAt !== "string") return null;
     if (record.draft.effort === undefined) record.draft.effort = "";
     if (record.draft.agentName === undefined) record.draft.agentName = "";
@@ -283,18 +285,23 @@ function sameNewSectionOperation(left: NewSectionRecovery, right: NewSectionReco
 
 export async function listNewSectionRecovery(server: string): Promise<{ entries: Array<{ id: string; workspace: string; record: NewSectionRecovery }>; conflicts: NewSectionRecoveryConflict[] }> {
   const stored = await listRecoveryDrafts(server, "", "new-section") as unknown as StoredRecovery[];
-  const decoded = stored.map((entry) => {
+  const unreadable = new Set<string>();
+  const decoded = stored.flatMap((entry) => {
     const match = /^new-sections\/([a-zA-Z0-9-]{1,80})\.json$/.exec(entry.path);
     if (!match) throw new Error("Secure new-section recovery identity is invalid.");
     const record = decodeNewSectionRecovery(entry.draft, entry.workspace, match[1]);
-    if (!record) throw new Error("A secure new-section recovery record is damaged or unsupported.");
-    return { id: entry.id, workspace: entry.workspace, record, updatedAt: entry.updatedAt };
+    if (!record) {
+      unreadable.add(match[1]);
+      return [];
+    }
+    return [{ id: entry.id, workspace: entry.workspace, record, updatedAt: entry.updatedAt }];
   });
   const grouped = new Map<string, typeof decoded>();
   for (const entry of decoded) grouped.set(entry.record.sectionId, [...(grouped.get(entry.record.sectionId) || []), entry]);
   const entries: Array<{ id: string; workspace: string; record: NewSectionRecovery }> = [];
-  const conflicts: NewSectionRecoveryConflict[] = [];
+  const conflicts: NewSectionRecoveryConflict[] = [...unreadable].map((sectionId) => ({ sectionId, warning: "This recovery record cannot be read. It was kept, and only this section is locked." }));
   for (const [sectionId, candidates] of grouped) {
+    if (unreadable.has(sectionId)) continue;
     const sameOperation = candidates.every((candidate) => sameNewSectionOperation(candidates[0].record, candidate.record));
     if (!sameOperation) {
       conflicts.push({ sectionId, warning: "Conflicting encrypted recovery records were retained. This section is locked until the records can be reviewed safely." });

@@ -309,11 +309,11 @@ test("ci-history asks for the default branch's runs once the branch summary is r
   assert.match(ciRunsPath(PROJECT, REPO, "main"), /branch=main&limit=50/);
 });
 
-test("ci-history 2x1 is one workflow with 8 dots and its last state word", () => {
+test("ci-history 2x1 is one workflow, a mark per run, and its last state word", () => {
   const { view, html, rows } = render("ci-history", c(2, 1));
-  assert.equal(rows, 1 + 8);
-  assert.equal(view.answer, "Passed");
-  assert.match(html, /CI: last 8 runs, oldest first/);
+  assert.equal(rows, 12);
+  assert.equal(view.answer, "CI Passed");
+  assert.match(html, /CI: last 12 runs, oldest first/);
 });
 
 test("ci-history 3x2 shows 3 workflows up to 10 runs; 6x3 shows up to 15, without padding", () => {

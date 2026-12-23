@@ -61,7 +61,7 @@ export default function Gallery({ entries, name, onAdd, onClose, target, drag, d
       const handlers = drag(kind.id);
       return <li key={kind.id} className="nh-gallery-item" style={{ "--nh-w": cells.w, "--nh-h": cells.h } as CSSProperties}>
         <div className="nh-gallery-preview" inert>
-          <WidgetFrame id={`gallery-${kind.id}`} name={label} icon={kind.icon} cells={cells} {...widgetView(kind.id, { cells, data: sample, actions: SAMPLE_ACTIONS, t, language })} />
+          <WidgetFrame id={`gallery-${kind.id}`} name={label} cells={cells} {...widgetView(kind.id, { cells, data: sample, actions: SAMPLE_ACTIONS, t, language })} />
         </div>
         <button type="button" aria-disabled={!!why || undefined} aria-label={why ? t(`${label}. ${why}`, `${label}。${why}`) : t(`Add ${label}. ${about}${place}`, `${label}を足す。${about}${place}`)} title={why}
           {...(!why && !full ? { ...handlers, onPointerDown: (event: ReactPointerEvent<HTMLElement>) => { pressed.current = { x: event.clientX, y: event.clientY }; handlers.onPointerDown(event); } } : {})}

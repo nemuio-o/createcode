@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw, Undo2, X } from "lucide-react";
 import { APIError, json, query } from "../../api";
 import { useI18n } from "../../i18n";
+import { useBackdropPress } from "../app/useBackdropPress";
 
 type CheckpointItem = {
   path: string;
@@ -89,7 +90,7 @@ export default function CheckpointRestoreDialog({
       const status = reason instanceof APIError ? reason.status : undefined;
       setPreview(null);
       setError(status === 409
-        ? t("The workspace changed or this thread is still active. The latest preview is being reloaded.", "作業フォルダーが変更されたか、このスレッドが実行中です。最新のプレビューを再読み込みします。")
+        ? t("The workspace changed or this thread is still active. The latest preview is being reloaded.", "作業フォルダが変更されたか、このスレッドが実行中です。最新のプレビューを再読み込みします。")
         : errorMessage(reason));
       if (status === undefined || status === 0 || status >= 500) {
         setNotice(t(
@@ -121,12 +122,13 @@ export default function CheckpointRestoreDialog({
     }
   };
 
+  useBackdropPress(dialog, () => { if (!submitting) onClose(); });
+
   return <dialog
     ref={dialog}
     className="dialog checkpoint-restore-dialog"
     aria-label={t("Restore thread files", "スレッドのファイルを復元")}
     onCancel={(event) => { event.preventDefault(); if (!submitting) onClose(); }}
-    onClick={(event) => { if (!submitting && event.target === event.currentTarget) onClose(); }}
   >
     <div className="dialog-header">
       <h2>{t("Restore files to before this thread", "ファイルをスレッド開始前に戻す")}</h2>

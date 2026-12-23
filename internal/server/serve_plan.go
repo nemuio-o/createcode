@@ -11,7 +11,42 @@ import (
 
 type planDecisionRequest struct {
 	Decision string `json:"decision"`
-	Comment  string `json:"comment,omitempty"`
+	// Version is the plan version the caller read. Without it the newest version is decided.
+	Version int    `json:"version,omitempty"`
+	Comment string `json:"comment,omitempty"`
+}
+
+type waitingPlansResponse struct {
+	Items []session.WaitingPlan `json:"items"`
+}
+
+// handleWaitingPlans lists the plans that wait for a decision in every thread the caller may see.
+func (s *server) handleWaitingPlans(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeProblem(w, http.StatusMethodNotAllowed, "method not allowed", "use GET")
+		return
+	}
+	resp := waitingPlansResponse{Items: []session.WaitingPlan{}}
+	if s.st == nil {
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	plans, err := s.st.ListWaitingPlans(r.Context(), 200)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "list failed", "plans could not be read")
+		return
+	}
+	for _, plan := range plans {
+		allowed, err := s.apiSubjectOwnsTemporarySession(r, plan.Session)
+		if err != nil {
+			writeProblem(w, http.StatusInternalServerError, "list failed", "temporary session ownership could not be checked")
+			return
+		}
+		if allowed {
+			resp.Items = append(resp.Items, plan)
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *server) handleSessionPlan(w http.ResponseWriter, r *http.Request) {
@@ -59,11 +94,14 @@ func (s *server) handleSessionPlanDecision(w http.ResponseWriter, r *http.Reques
 		writeProblem(w, http.StatusBadRequest, "invalid decision", "decision must be approve, revise, or reject")
 		return
 	}
-	plan, err := s.st.DecidePlan(r.Context(), id, decision, body.Comment, s.actorOf(r))
+	plan, err := s.st.DecidePlanVersion(r.Context(), id, body.Version, decision, body.Comment, s.actorOf(r))
 	switch {
 	case err == nil:
 	case errors.Is(err, session.ErrPlanNotFound):
 		writeProblem(w, http.StatusUnprocessableEntity, "plan not submitted", "submit a plan before deciding it")
+		return
+	case errors.Is(err, session.ErrPlanChanged):
+		writeProblemCode(w, http.StatusConflict, "plan_changed", "a newer version of this plan was submitted; read it before deciding")
 		return
 	case errors.Is(err, session.ErrPlanAlreadyApproved):
 		writeProblem(w, http.StatusConflict, "plan already approved", "this plan has already been approved")

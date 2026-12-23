@@ -74,7 +74,7 @@ export function MemorySettings({ cwd, sessionId }: MemorySettingsProps) {
       <p className="phase4-note">
         {t(
           "CreateCode keeps lasting preferences in .createcode/memory.md for this workspace. Nothing is saved until you press Add to memory.",
-          "CreateCodeはこの作業場所の長く続く好みを .createcode/memory.md に保存します。「メモリに追加」を押すまで何も保存されません。",
+          "CreateCodeはこの作業フォルダの長く続く好みを .createcode/memory.md に保存します。「メモリに追加」を押すまで何も保存されません。",
         )}
       </p>
 
@@ -130,7 +130,7 @@ export function MemorySettings({ cwd, sessionId }: MemorySettingsProps) {
             ))}
           </ol>
           <p className="phase4-status">
-            {t("Stored in .createcode/memory.md. Edit the file in the workspace to change these lines.", ".createcode/memory.md に保存されています。変更するには作業場所のファイルを編集してください。")}
+            {t("Stored in .createcode/memory.md. Edit the file in the workspace to change these lines.", ".createcode/memory.md に保存されています。変更するには作業フォルダのファイルを編集してください。")}
           </p>
         </>
       )}

@@ -218,14 +218,14 @@ export default function IsolatedCommandPanel({ cwd, sessionID, server }: {
       </div>
       <button type="button" className="icon" aria-label={t("Refresh isolation availability", "隔離実行の利用可否を更新")} disabled={availabilityState === "loading"} onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={13} /></button>
     </header>
-    {!hasWorkspace ? <p role="status">{t("Open a thread workspace before using isolated commands.", "隔離コマンドを使うにはスレッドの作業場所を開いてください。")}</p>
-      : availabilityState === "loading" ? <p role="status">{t("Checking strict isolation for this workspace…", "この作業場所の隔離実行を確認しています…")}</p>
+    {!hasWorkspace ? <p role="status">{t("Open a thread workspace before using isolated commands.", "隔離コマンドを使うにはスレッドの作業フォルダを開いてください。")}</p>
+      : availabilityState === "loading" ? <p role="status">{t("Checking strict isolation for this workspace…", "この作業フォルダの隔離実行を確認しています…")}</p>
         : availabilityState === "error" ? <p className="field-error" role="alert">{availabilityError}</p>
-          : !availability?.available ? <p role="status">{t(`Strict isolation is unavailable for this workspace on ${availability?.platform || "the current server"}. No normal-privilege fallback is offered.`, `${availability?.platform || "現在のサーバー"}ではこの作業場所の厳格な隔離を利用できません。通常権限での代替実行はありません。`)}</p>
+          : !availability?.available ? <p role="status">{t(`Strict isolation is unavailable for this workspace on ${availability?.platform || "the current server"}. No normal-privilege fallback is offered.`, `${availability?.platform || "現在のサーバー"}ではこの作業フォルダの厳格な隔離を利用できません。通常権限での代替実行はありません。`)}</p>
             : availability.adminScope !== true ? <p role="status">{t("The connected server token does not have the admin scope required to run isolated commands.", "接続中のサーバートークンに隔離コマンド実行に必要なadmin権限がありません。")}</p>
               : <>
                 {availability.managedDir && <p className="isolated-command-path">{t("Managed clones:", "管理対象の複製先:")} <code>{availability.managedDir}</code></p>}
-                {storageCorrupt && <p className="field-error" role="alert">{t("The saved request record is unreadable. A previous command may have run, so this workspace is locked against new isolated commands until its server state is reviewed.", "保存済み要求を読み取れません。前回のコマンドが実行済みかもしれないため、サーバー状態を確認するまでこの作業場所の新しい隔離コマンドを停止します。")}</p>}
+                {storageCorrupt && <p className="field-error" role="alert">{t("The saved request record is unreadable. A previous command may have run, so this workspace is locked against new isolated commands until its server state is reviewed.", "保存済み要求を読み取れません。前回のコマンドが実行済みかもしれないため、サーバー状態を確認するまでこの作業フォルダの新しい隔離コマンドを停止します。")}</p>}
                 <label>
                   {t("Command", "コマンド")}
                   <textarea aria-label={t("Isolated command", "隔離コマンド")} value={command} disabled={formLocked || busy} maxLength={16000} spellCheck={false} onChange={(event) => setCommand(event.target.value)} placeholder={t("Enter a command to run in the isolated clone…", "隔離された複製内で実行するコマンドを入力…")} />

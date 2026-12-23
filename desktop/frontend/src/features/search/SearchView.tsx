@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import SessionStatusIcon from "../home/SessionStatusIcon";
+import type { SessionStatusResult } from "../home/sessionStatus";
 import { CircleAlert } from "lucide-react";
 import { SearchDetail } from "./SearchDetail";
 import { formatSearchTime, formatSearchTimeFull, matchCountLabel, searchFailureText } from "./searchFormat";
@@ -28,6 +30,8 @@ export type SearchHit = {
 };
 type SearchResponse = { items: SearchHit[] | null; nextCursor?: string; hasMore?: boolean };
 type SearchViewProps = {
+  /** The state of a thread, from the same source as the sidebar and the tabs. */
+  statusOf?: (sessionID: string) => SessionStatusResult;
   sessions: Session[];
   projects: Project[];
   currentSessionId?: string;
@@ -54,7 +58,7 @@ function searchURL(values: Record<string, string>, types: SearchKind[]) {
   return `/search?${params.toString()}`;
 }
 
-export function SearchView({ sessions, projects, currentSessionId, currentProjectPath, initialQuery, initialScope, initialKind, initialPeriod, notice, scopeRequest, onClose, onOpenHit }: SearchViewProps) {
+export function SearchView({ sessions, projects, currentSessionId, currentProjectPath, initialQuery, initialScope, initialKind, initialPeriod, notice, scopeRequest, statusOf, onClose, onOpenHit }: SearchViewProps) {
   const { language, t } = useI18n();
   const translatedFilter: Record<string, string> = { "24h": "過去24時間", "7d": "過去7日間", "30d": "過去30日間", user: "ユーザー", assistant: "アシスタント", running: "実行中", in_progress: "進行中", waiting: "要確認", completed: "完了", error: "エラー", oldest: "古い順", relevance: "関連度順" };
   const kindLabel = (kind: SearchKind) => ({ message: t("Messages", "メッセージ"), log: t("Logs", "ログ"), session: t("Threads", "スレッド"), project: t("Projects", "プロジェクト") })[kind];
@@ -208,12 +212,12 @@ export function SearchView({ sessions, projects, currentSessionId, currentProjec
 
   return <section className="search-view" aria-label={t("Search","検索")}>
     <header className="search-view-header">
-      <div><p className="breadcrumb">{t("Workspace / Search","ワークスペース / 検索")}</p><h1>{t("Search","検索")}</h1></div>
-      <button className="secondary" onClick={onClose}>{t("Back to workspace", "作業画面に戻る")} <kbd>Esc</kbd></button>
+      <h1>{t("Search","検索")}</h1>
+      <button className="secondary" onClick={onClose}>{t("Back", "元の画面に戻る")} <kbd>Esc</kbd></button>
     </header>
     {notice && <p className="search-context-notice" role="status">{notice}</p>}
     <div className="search-view-controls">
-      <label className="search-query"><span>{t("Search query","検索キーワード")}</span><input ref={input} value={term} onChange={(event) => setTerm(event.target.value)} placeholder={t("Search messages, logs, threads, and projects","メッセージ、ログ、スレッド、プロジェクトを検索")} onKeyDown={(event) => {
+      <label className="search-query"><span className="sr-only">{t("Search query","検索キーワード")}</span><input ref={input} value={term} onChange={(event) => setTerm(event.target.value)} placeholder={t("Search messages, logs, threads, and projects","メッセージ、ログ、スレッド、プロジェクトを検索")} onKeyDown={(event) => {
         if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); moveResult(1); }
         if (event.key === "F3") { event.preventDefault(); moveResult(event.shiftKey ? -1 : 1); }
       }} /></label>
@@ -245,15 +249,16 @@ export function SearchView({ sessions, projects, currentSessionId, currentProjec
         const session = sessions.find((item) => item.id === hit.sessionId);
         const project = projects.find((item) => item.path === hit.projectPath);
         const title = hit.title || session?.title || project?.name || hit.projectPath || hit.sessionId || t("Search result", "検索結果");
+        const state = hit.kind === "session" && session ? statusOf?.(session.id) : undefined;
         const sessionName = session ? session.title || session.id : hit.sessionId || "";
 
         const showSession = !!sessionName && sessionName !== title;
         const projectLabel = project?.name || hit.projectPath || t("Project unavailable", "プロジェクト不明");
-        return <button className={`search-result ${selectedIndex === index ? "active" : ""}`} aria-current={selectedIndex === index ? "true" : undefined} data-search-result={index} onFocus={() => setActiveIndex(index)} key={hit.id} onClick={() => onOpenHit(hit, term.trim())} onKeyDown={(event) => {
+        return <button className={`search-result ${selectedIndex === index ? "active" : ""}`} aria-current={selectedIndex === index ? "true" : undefined} data-thread-id={hit.sessionId || undefined} data-project-path={hit.kind === "project" ? hit.projectPath : undefined} data-search-result={index} onFocus={() => setActiveIndex(index)} key={hit.id} onClick={() => onOpenHit(hit, term.trim())} onKeyDown={(event) => {
           if (event.key === "F3") { event.preventDefault(); moveResult(event.shiftKey ? -1 : 1); }
         }}>
           <span className="search-result-meta"><strong>{hit.intentId ? t("Tool intent", "ツール操作") : ({ message: t("Message", "メッセージ"), log: t("Log", "ログ"), session: t("Thread", "スレッド"), project: t("Project", "プロジェクト") })[hit.kind]}</strong>{hit.role && <span>{hit.role === "user" ? t("User", "ユーザー") : hit.role === "assistant" ? t("Assistant", "アシスタント") : hit.role}</span>}<time dateTime={hit.updatedAt ? new Date(hit.updatedAt).toISOString() : undefined} title={formatSearchTimeFull(hit.updatedAt, language)}>{formatSearchTime(hit.updatedAt, language)}</time></span>
-          <strong className="search-result-title" title={title}>{title}</strong>
+          <strong className="search-result-title" title={title}>{state && <SessionStatusIcon status={state.status} waiting={state.waiting} />}{title}</strong>
           <span className="search-result-context"><SearchHighlight text={hit.snippet} term={term.trim()} /></span>
           <small className="search-result-detail" title={[hit.projectPath || projectLabel, sessionName, hit.matchCount > 1 ? t(`${hit.matchCount} matches`, `${hit.matchCount}件一致`) : ""].filter(Boolean).join(" · ")}><span className="search-result-project"><bdi dir="ltr">{projectLabel}</bdi></span>{showSession && <span className="search-result-session">{sessionName}</span>}{hit.matchCount > 1 && <span className="search-result-count">{t(`${hit.matchCount} matches`, `${hit.matchCount}件一致`)}</span>}</small>
         </button>;

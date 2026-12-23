@@ -121,7 +121,7 @@ export default function WorktreesPanel({
     }
   }
 
-  if (!cwd) return <p className="subtle">{t("Choose a workspace to manage its worktrees.", "ワークツリーを管理する作業場所を選択してください。")}</p>;
+  if (!cwd) return <p className="subtle">{t("Choose a workspace to manage its worktrees.", "ワークツリーを管理する作業フォルダを選択してください。")}</p>;
   const removable = new Set(removableWorktrees(entries).map((entry) => entry.path));
 
   return (
@@ -133,7 +133,7 @@ export default function WorktreesPanel({
           <RefreshCw size={14} />
         </button>
       </div>
-      <p className="capability-note">{t("Check out another branch in its own folder, side by side.", "別のブランチを隣のフォルダーに展開し、並行して作業できます。")}</p>
+      <p className="capability-note">{t("Check out another branch in its own folder, side by side.", "別のブランチを隣のフォルダに展開し、並行して作業できます。")}</p>
       {error && <p className="field-error" role="alert">{error}</p>}
       {state === "loading" && <p className="subtle" role="status">{t("Loading worktrees…", "ワークツリーを読み込み中…")}</p>}
       {state === "failed" && <button type="button" className="text-button" onClick={() => void load()}>{t("Retry", "再試行")}</button>}
@@ -174,7 +174,7 @@ export default function WorktreesPanel({
                     <p>
                       {confirm.force
                         ? t(`This worktree has uncommitted changes. Removing it anyway deletes them.`, "このワークツリーには未コミットの変更があります。削除すると失われます。")
-                        : t(`Remove the folder for ${confirm.branch || confirm.name}? The branch itself is kept.`, `${confirm.branch || confirm.name}のフォルダーを削除しますか？ブランチ自体は残ります。`)}
+                        : t(`Remove the folder for ${confirm.branch || confirm.name}? The branch itself is kept.`, `${confirm.branch || confirm.name}のフォルダを削除しますか？ブランチ自体は残ります。`)}
                     </p>
                     {removeError && <p className="field-error" role="alert">{removeError}</p>}
                     <div>

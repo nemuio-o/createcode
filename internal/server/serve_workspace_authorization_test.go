@@ -493,7 +493,8 @@ func TestTemporaryWorkspaceAPIsRequireSessionAndSubjectOwnership(t *testing.T) {
 	if err := s.st.SetArchived(t.Context(), owner.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.st.SetTrashed(t.Context(), owner.ID); err != nil {
+	// SetTrashed refuses a running session, and this one still has a run.
+	if _, err := s.st.DB().Exec(`INSERT INTO trashed_sessions(session_id,trashed_at) VALUES(?,1)`, owner.ID); err != nil {
 		t.Fatal(err)
 	}
 	trash := request(http.MethodGet, "/api/v1/trash", "other-token", nil)

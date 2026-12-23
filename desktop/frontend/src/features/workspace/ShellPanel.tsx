@@ -13,6 +13,7 @@ import {
 import { shellInputQueue, ShellInputQueueStatus } from "./shellInputQueue";
 import EnvironmentSetupPanel from "./EnvironmentSetupPanel";
 import IsolatedCommandPanel from "./IsolatedCommandPanel";
+import { TEXT_SIZE_EVENT } from "../app/textSize";
 import "./environment-setup.css";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -29,6 +30,19 @@ type Terminal = {
 };
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+function terminalFontMetrics(): { fontSize: number; lineHeight: number } {
+  if (typeof document === "undefined") return { fontSize: 12, lineHeight: 20 };
+  const probe = document.createElement("span");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;font:var(--cc-type-code)/var(--cc-leading-code) var(--cc-font-code);";
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe);
+  const fontSize = parseFloat(style.fontSize) || 12;
+  const lineHeight = parseFloat(style.lineHeight) || 20;
+  probe.remove();
+  return { fontSize, lineHeight };
+}
 export default function ShellPanel({
   cwd,
   sessionID,
@@ -65,6 +79,7 @@ export default function ShellPanel({
   }
   const output = useRef<HTMLDivElement>(null);
   const renderer = useRef<XTerm | undefined>(undefined);
+  const relayout = useRef<() => void>(() => {});
   const renderedSnapshot = useRef("");
   const terminalRef = useRef(terminal);
   terminalRef.current = terminal;
@@ -80,7 +95,7 @@ export default function ShellPanel({
     )
       return;
     if (!inputQueue.enqueue(text)) {
-      setError("Shell input queue is full. Wait for pending input to finish before typing.");
+      setError(t("Shell input queue is full. Wait for pending input to finish before typing.", "入力の待ちがいっぱいです。先の入力が終わるまで待ってください。"));
     }
   }
   async function list() {
@@ -221,7 +236,7 @@ export default function ShellPanel({
       submitted = input;
     const epoch = epochRef.current;
     if (!inputQueue.enqueue(text)) {
-      setError("Shell input queue is full. Wait for pending input to finish before typing.");
+      setError(t("Shell input queue is full. Wait for pending input to finish before typing.", "入力の待ちがいっぱいです。先の入力が終わるまで待ってください。"));
       return;
     }
     setError("");
@@ -246,12 +261,13 @@ export default function ShellPanel({
       };
     };
     const style = getComputedStyle(document.documentElement);
+    const metrics = terminalFontMetrics();
     const view = new XTerm({
       cols: terminal.cols,
       rows: terminal.rows,
       fontFamily: style.getPropertyValue("--cc-font-code").trim(),
-      fontSize: 12,
-      lineHeight: 1.25,
+      fontSize: metrics.fontSize,
+      lineHeight: metrics.lineHeight / metrics.fontSize,
       screenReaderMode: true,
       scrollback: 5000,
       disableStdin:
@@ -304,6 +320,20 @@ export default function ShellPanel({
     const observer = new ResizeObserver(resize);
     observer.observe(element);
     resize();
+    const applyFont = () => {
+      const next = terminalFontMetrics();
+      const ratio = next.lineHeight / next.fontSize;
+      if (
+        next.fontSize === view.options.fontSize &&
+        Math.abs((view.options.lineHeight || 1) - ratio) < 0.0001
+      )
+        return;
+      view.options.fontSize = next.fontSize;
+      view.options.lineHeight = ratio;
+      view.refresh(0, Math.max(0, view.rows - 1));
+      resize();
+    };
+    relayout.current = applyFont;
     const theme = new MutationObserver(() => {
       view.options.theme = colors();
     });
@@ -322,8 +352,14 @@ export default function ShellPanel({
         renderer.current = undefined;
         renderedSnapshot.current = "";
       }
+      if (relayout.current === applyFont) relayout.current = () => {};
     };
   }, [visible, terminal?.id, identity, deliveryUnknown]);
+  useEffect(() => {
+    const onTextSize = () => relayout.current();
+    window.addEventListener(TEXT_SIZE_EVENT, onTextSize);
+    return () => window.removeEventListener(TEXT_SIZE_EVENT, onTextSize);
+  }, []);
   useEffect(() => {
     if (renderer.current)
       renderer.current.options.disableStdin =

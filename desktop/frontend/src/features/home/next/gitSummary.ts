@@ -46,8 +46,8 @@ const MAX_PROJECTS = 12;
 
 type StatusReply = { Branch: string; Files: GitFile[] | null; LineStats?: GitLineStat[] | null; LineStatsAvailable?: boolean; LineStatsTruncated?: boolean };
 
-function readStatus(path: string, withLines: boolean, signal: AbortSignal): Promise<GitSummary> {
-  return json<StatusReply>("/git/status" + query({ cwd: path, ...(withLines ? { includeLineStats: "true" } : {}) }), "GET", undefined, undefined, signal)
+function readStatus(path: string, sessionID: string, withLines: boolean, signal: AbortSignal): Promise<GitSummary> {
+  return json<StatusReply>("/git/status" + query({ cwd: path, ...(sessionID ? { sessionID } : {}), ...(withLines ? { includeLineStats: "true" } : {}) }), "GET", undefined, undefined, signal)
     .then((value): GitSummary => ({
       state: "ready", branch: value?.Branch || "", files: value?.Files || [],
       lines: withLines && value?.LineStatsAvailable ? { stats: value.LineStats || [], truncated: !!value.LineStatsTruncated } : undefined,
@@ -55,12 +55,13 @@ function readStatus(path: string, withLines: boolean, signal: AbortSignal): Prom
     }));
 }
 
-export function useGitSummaries(paths: readonly string[], refreshKey: number, linesFor?: string | readonly string[]) {
+/** `sessionID`: the thread the folder belongs to. The folder of a temporary thread is read only for that thread. */
+export function useGitSummaries(paths: readonly string[], refreshKey: number, linesFor?: string | readonly string[], sessionID = "") {
   const [summaries, setSummaries] = useState<Record<string, GitSummary>>({});
   const wanted = paths.slice(0, MAX_PROJECTS);
   const linesKeys = (typeof linesFor === "string" ? [linesFor] : linesFor ?? []).filter(Boolean).map(projectKey);
   const linesKey = [...new Set(linesKeys)].sort().join(",");
-  const signature = wanted.map(projectKey).join("|") + "#" + linesKey;
+  const signature = wanted.map(projectKey).join("|") + "#" + linesKey + "#" + sessionID;
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
@@ -73,7 +74,7 @@ export function useGitSummaries(paths: readonly string[], refreshKey: number, li
     })));
     for (const path of wanted) {
       const withLines = linesKeys.includes(projectKey(path));
-      void (withLines ? readStatus(path, true, controller.signal).catch((reason) => /not a git repository/i.test(String(reason instanceof Error ? reason.message : reason)) ? Promise.reject(reason) : readStatus(path, false, controller.signal)) : readStatus(path, false, controller.signal))
+      void (withLines ? readStatus(path, sessionID, true, controller.signal).catch((reason) => /not a git repository/i.test(String(reason instanceof Error ? reason.message : reason)) ? Promise.reject(reason) : readStatus(path, sessionID, false, controller.signal)) : readStatus(path, sessionID, false, controller.signal))
         .catch((reason): GitSummary => {
           const message = reason instanceof Error ? reason.message : String(reason);
           return /not a git repository/i.test(message) ? { state: "not-git" } : { state: "failed", message };

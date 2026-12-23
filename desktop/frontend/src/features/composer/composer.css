@@ -56,7 +56,8 @@
 }
 
 .composer-mention-option[aria-selected="true"] {
-  background: var(--cc-accent-soft);
+  background: var(--cc-overlay);
+  box-shadow: inset 2px 0 0 var(--cc-accent);
 }
 
 .composer-mention-option:hover {
@@ -151,7 +152,7 @@
 .new-section-composer {
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
-  background: color-mix(in srgb, var(--cc-surface) 76%, var(--cc-bg));
+  background: var(--cc-surface);
   padding: var(--cc-pad-card);
   box-shadow: 0 4px 18px color-mix(in srgb, var(--cc-shadow) 75%, transparent);
 }
@@ -160,7 +161,7 @@
 
 .composer:focus-within,
 .new-section-composer:focus-within {
-  border-color: color-mix(in srgb, var(--cc-accent) 52%, var(--cc-border));
+  border-color: var(--cc-accent);
 }
 
 .composer-row {
@@ -187,7 +188,11 @@
   outline: none;
   resize: none;
   font-size: var(--cc-type-lg);
-  line-height: 1.6;
+  line-height: var(--cc-leading-ui);
+}
+
+.composer-area .composer-row > textarea {
+  max-height: min(240px, calc((100cqh - 44px) * 0.25));
 }
 
 .composer-row > textarea::placeholder {
@@ -250,7 +255,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--cc-state-needs);
+  background: var(--cc-fill-needs);
 }
 
 .composer-plus-menu {
@@ -263,7 +268,7 @@
   overflow-y: auto;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
-  background: var(--cc-surface);
+  background: var(--cc-elevated);
   box-shadow: 0 8px 24px var(--cc-shadow);
 }
 
@@ -328,7 +333,7 @@
 .composer-plus-hint {
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
-  line-height: 1.4;
+  line-height: var(--cc-leading-tight);
 }
 
 .composer-plus-check {
@@ -342,8 +347,8 @@
   min-width: 18px;
   padding: 0 var(--cc-space-4);
   border-radius: 999px;
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent);
+  background: var(--cc-overlay);
+  color: var(--cc-muted);
   font-size: var(--cc-type-xs);
   font-weight: var(--cc-weight-strong);
   text-align: center;
@@ -406,7 +411,7 @@
 
 .new-section-composer > .composer-row > textarea {
   font-size: var(--cc-type-lg);
-  line-height: 1.55;
+  line-height: var(--cc-leading-ui);
 }
 
 .composer-meta {
@@ -497,6 +502,7 @@
 
 .composer-mode-select,
 .composer-model-trigger {
+  min-height: var(--cc-control-h-sm);
   display: inline-flex;
   align-items: center;
   gap: var(--cc-space-4);
@@ -556,7 +562,7 @@
   overflow-y: auto;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
-  background: var(--cc-surface);
+  background: var(--cc-elevated);
   box-shadow: 0 8px 24px var(--cc-shadow);
 }
 

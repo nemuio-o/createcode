@@ -4,17 +4,20 @@ import { Bell, CheckCheck, Link2, Unlink, X } from "lucide-react";
 import type { Notice } from "../../api";
 import { displayDate } from "../../state";
 import { useI18n } from "../../i18n";
+import { waitingKindWord } from "../app/waiting";
+import { stateWordLabel, type StateWord, type Translate } from "../conversation/stateWords";
 
-const noticeLabels: Record<string, string> = {
-  completed: "完了",
-  error: "エラー",
-  failed: "失敗",
-  cancelled: "キャンセル",
-  approval: "承認待ち",
-  "run.completed": "実行完了",
-  "run.interrupted": "実行の中断",
-  "task.completed": "タスク完了",
+const NOTICE_WORDS: Record<string, StateWord> = {
+  completed: "completed", "run.completed": "completed", "run_completed": "completed", "task.completed": "completed", "task_completed": "completed",
+  error: "failed", failed: "failed", "run.failure": "failed", cancelled: "stopped", "run.interrupted": "unknown",
 };
+
+/** The word a notice shares with the lists, Home and the thread itself. */
+function noticeWord(notice: Notice, t: Translate): string {
+  if (notice.type === "approval") return `${stateWordLabel("needs-you", t)}${t(": ", "：")}${waitingKindWord("approval", t)}`;
+  const word = NOTICE_WORDS[notice.type];
+  return word ? stateWordLabel(word, t) : notice.type.replace(/[_.-]+/g, " ");
+}
 
 export default function NotificationsPopover({
   notices,
@@ -23,6 +26,7 @@ export default function NotificationsPopover({
   onCorrelate,
   onUnlink,
   threadTitle,
+  waitingFor,
 }: {
   notices: Notice[];
   onReadNotice: (notice: Notice) => void | Promise<void>;
@@ -30,6 +34,8 @@ export default function NotificationsPopover({
   onCorrelate: (source: Notice, target: Notice) => Promise<boolean>;
   onUnlink: (notice: Notice) => Promise<boolean>;
   threadTitle?: (sessionID: string) => string | undefined;
+  /** What the thread waits for now, in the shared words; empty when nothing waits. */
+  waitingFor?: (sessionID: string) => string;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -41,6 +47,10 @@ export default function NotificationsPopover({
   const [correlationMessage, setCorrelationMessage] = useState("");
   const unread = notices.filter((notice) => !notice.read_at).length;
   const orderedNotices = [...notices].sort((a, b) => Number(!!a.read_at) - Number(!!b.read_at) || b.created_at - a.created_at);
+  // A thread that finished a run and still waits for a decision is not done: its newest notice says so.
+  const newest = new Map<string, Notice>();
+  for (const notice of notices) if (notice.session && (newest.get(notice.session)?.created_at ?? -1) < notice.created_at) newest.set(notice.session, notice);
+  const stillWaits = (notice: Notice) => NOTICE_WORDS[notice.type] === "completed" && !!notice.session && newest.get(notice.session) === notice ? waitingFor?.(notice.session) || "" : "";
   const correlationSource = notices.find((notice) => notice.id === correlationSourceId);
 
   useEffect(() => {
@@ -125,7 +135,10 @@ export default function NotificationsPopover({
         {correlationMessage && <p className="notification-correlation-status" role="status">{correlationMessage}</p>}
         {orderedNotices.map((notice) => {
           const read = !!notice.read_at;
-          const label = noticeLabels[notice.type] || notice.type.replace(/[_.-]+/g, " ");
+          const word = stillWaits(notice) || noticeWord(notice, t);
+          const thread = notice.session ? threadTitle?.(notice.session) || "" : "";
+          const done = NOTICE_WORDS[notice.type] === "completed";
+          const message = notice.type === "run.interrupted" ? t("The run stopped before its result was saved. Check the thread before sending similar work; CreateCode will not resend it automatically.", "結果を保存する前に実行が止まりました。同じ作業を送る前にスレッドを確認してください。CreateCode は自動で再送しません。") : done && thread ? "" : notice.payload;
           const canCorrelate = notice.category === "run_failure" && !!notice.incident_id?.trim() && Number.isSafeInteger(notice.opened_at) && (notice.opened_at ?? 0) > 0 && !!notice.session;
           const selectedSource = correlationSource?.id === notice.id;
           const compatible = !!correlationSource && canCorrelate && correlationSource.session === notice.session && correlationSource.incident_id !== notice.incident_id;
@@ -151,14 +164,14 @@ export default function NotificationsPopover({
               className="notification-popover-item"
               data-unread={!read || undefined}
               disabled={!notice.session && read}
-              aria-label={t(`${label} notification${read ? ", read" : ", unread"}`, `${label}の通知、${read ? "既読" : "未読"}`)}
+              aria-label={[thread, word, read ? t("read", "既読") : t("unread", "未読")].filter(Boolean).join(t(", ", "、"))}
               onClick={() => { setOpen(false); void onReadNotice(notice); }}
             >
               <span className="notification-popover-dot" aria-hidden="true" />
               <span className="notification-popover-copy">
-                <strong>{notice.type === "run.interrupted" ? t("Run interrupted", label) : t(notice.type.replace(/[_.-]+/g, " "), label)}</strong>
-                {notice.payload && <span className="notification-popover-message">{notice.type === "run.interrupted" ? t("The run stopped before its result was saved. Check the thread before sending similar work; CreateCode will not resend it automatically.", "結果を保存する前に実行が止まりました。同じ作業を送る前にスレッドを確認してください。CreateCode は自動で再送しません。") : notice.payload}</span>}
-                <small>{notice.session && threadTitle?.(notice.session) ? `${threadTitle(notice.session)} · ` : ""}{displayDate(notice.created_at)} · {read ? t("Read", "既読") : t("Unread", "未読")}</small>
+                <strong title={thread || undefined}>{thread || word}</strong>
+                <small>{thread ? `${word} · ` : ""}{displayDate(notice.created_at)} · {read ? t("Read", "既読") : t("Unread", "未読")}</small>
+                {message && <span className="notification-popover-message" title={message}>{message}</span>}
               </span>
             </button>
             {canCorrelate && <button

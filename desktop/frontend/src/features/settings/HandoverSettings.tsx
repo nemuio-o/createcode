@@ -128,7 +128,7 @@ export function HandoverSettings({ cwd, sessionId }: HandoverSettingsProps) {
       <p className="phase4-note">
         {t(
           "Files that carry the state of this workspace between threads and other AI tools. They are read at the start of a thread, like AGENTS.md. Paths are relative to the workspace.",
-          "スレッドや他のAIツールとの間で、この作業場所の状態を引き継ぐファイルです。AGENTS.md と同様にスレッド開始時に読み込まれます。パスは作業場所からの相対パスです。",
+          "スレッドや他のAIツールとの間で、この作業フォルダの状態を引き継ぐファイルです。AGENTS.md と同様にスレッド開始時に読み込まれます。パスは作業フォルダからの相対パスです。",
         )}
       </p>
 
@@ -170,7 +170,7 @@ export function HandoverSettings({ cwd, sessionId }: HandoverSettingsProps) {
             ))}
           </div>
           {listIssue && listIssue.issue === "not-relative" && (
-            <p className="field-error" role="alert">{t("Handover paths must be relative to the workspace.", "引き継ぎ文書のパスは作業場所からの相対パスにしてください。")}</p>
+            <p className="field-error" role="alert">{t("Handover paths must be relative to the workspace.", "引き継ぎ文書のパスは作業フォルダからの相対パスにしてください。")}</p>
           )}
           {listIssue && listIssue.issue === "escape" && (
             <p className="field-error" role="alert">{t("Handover paths must not contain '..'.", "引き継ぎ文書のパスに「..」は使えません。")}</p>
@@ -201,7 +201,7 @@ export function HandoverSettings({ cwd, sessionId }: HandoverSettingsProps) {
             </div>
           )}
           {cwd && !entriesLoading && !entriesError && entries.length === 0 && (
-            <p className="phase4-status">{t("No handover files are configured for this workspace.", "この作業場所に設定された引き継ぎ文書はありません。")}</p>
+            <p className="phase4-status">{t("No handover files are configured for this workspace.", "この作業フォルダに設定された引き継ぎ文書はありません。")}</p>
           )}
           {cwd && entries.length > 0 && (
             <>

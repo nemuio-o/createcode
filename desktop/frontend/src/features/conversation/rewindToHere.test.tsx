@@ -77,7 +77,15 @@ test("Rewind to here cancels without making a real rewind request", async () => 
     await act(async () => cancel!.click());
     assert.equal(posts.length, 1, "only the dry run was sent");
     assert.equal(rewound, 0);
-    assert.ok(container.querySelector('[aria-label="Rewind to here"]'), "the icon button is shown again");
+    const opener = () => container.querySelector<HTMLButtonElement>('[aria-label="Rewind to here"]');
+    assert.ok(opener(), "the icon button is shown again");
+    assert.equal(document.activeElement, opener(), "and has the focus");
+    await act(async () => opener()!.click());
+    await flush();
+    (document.activeElement as HTMLElement).blur();
+    await act(async () => { document.body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    assert.equal(document.activeElement, opener(), "Escape cancels wherever the focus is");
+    assert.equal(rewound, 0);
   } finally {
     await act(async () => root.unmount());
     container.remove();

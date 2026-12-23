@@ -104,7 +104,7 @@ test("shows plan first then approval with 1 of 2 navigation", () => {
     assert.equal(view.button("Next decision")?.disabled, false);
     assert.ok(view.container.querySelector(".plan-approval-card.is-embedded"));
     assert.equal(view.container.querySelector(".plan-card-heading"), null);
-    assert.match(view.container.querySelector(".plan-visually-hidden")?.textContent || "", /Plan v2 · Awaiting your approval/);
+    assert.match(view.container.querySelector(".plan-visually-hidden")?.textContent || "", /Plan v2 · Waiting for you/);
     act(() => view.button("Next decision")!.click());
     assert.match(view.head(), /Command approval · bash/);
     assert.match(view.container.textContent || "", /2 of 2/);

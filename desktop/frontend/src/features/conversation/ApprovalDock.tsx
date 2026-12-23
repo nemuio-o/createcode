@@ -32,7 +32,7 @@ export function approvalReasonText(code: string | undefined, t: Translate): stri
     case "risk_destructive":
       return t("Deletes or discards work, and the change cannot be rewound.", "削除や作業の破棄を伴い、巻き戻せません。");
     case "risk_outside_workspace":
-      return t("Changes a file outside this folder.", "このフォルダーの外のファイルを変更します。");
+      return t("Changes a file outside this folder.", "このフォルダの外のファイルを変更します。");
     case "risk_protected_path":
       return t("Touches a protected file (Git hooks, agent settings, or environment files) that can run code or change permissions later.", "後でコードを実行したり権限を変えたりできる保護対象のファイル（Git フック・エージェント設定・環境ファイル）に触れます。");
     case "risk_outside_plan":
@@ -40,7 +40,7 @@ export function approvalReasonText(code: string | undefined, t: Translate): stri
     case "risk_unsandboxed":
       return t("Runs outside the OS sandbox, with your full access.", "OS サンドボックスの外で、あなたの権限のまま実行します。");
     case "risk_untrusted_workspace":
-      return t("Runs code from a folder that is not trusted.", "未信頼のフォルダーのコードを実行します。");
+      return t("Runs code from a folder that is not trusted.", "未信頼のフォルダのコードを実行します。");
     default:
       return t("Review the requested action before allowing it.", "許可する前に、要求された操作を確認してください。");
   }
@@ -125,7 +125,7 @@ export const ApprovalDock = memo(function ApprovalDock({ approvals, onDecide, on
                   className="secondary approval-dock-session"
                   disabled={busyID === approval.id}
                   onClick={() => allow(approval, "allow-session")}
-                  title={t("Allow this tool without asking for the rest of this thread (until CreateCode restarts)", "CreateCode を再起動するまで、このセッションの間はこのツールを確認なしで許可します")}
+                  title={t("Allow this tool without asking for the rest of this thread (until CreateCode restarts)", "CreateCode を再起動するまで、このスレッドではこのツールを確認なしで許可します")}
                   aria-describedby={`approval-session-note-${approval.id}`}
                 >{t("Allow until restart", "再起動まで許可")}</button>
                 <span id={`approval-session-note-${approval.id}`} className="sr-only">{t("Lasts until CreateCode restarts; it is not saved.", "CreateCode を再起動するまでの間だけ有効で、保存はされません。")}</span>
@@ -137,7 +137,7 @@ export const ApprovalDock = memo(function ApprovalDock({ approvals, onDecide, on
             </div>}
 
             {uncertainID !== approval.id && confirming?.id !== approval.id ? restricted ?<div className="approval-dock-always">
-              <small className="approval-dock-persistent-note">{t("This folder is not trusted, so a tool cannot be always allowed here. Trust the folder in Settings to save project rules.", "このフォルダーは未信頼のため、ツールを常に許可することはできません。プロジェクトのルールを保存するには設定でフォルダーを信頼してください。")}</small>
+              <small className="approval-dock-persistent-note">{t("This folder is not trusted, so a tool cannot be always allowed here. Trust the folder in Settings to save project rules.", "このフォルダは未信頼のため、ツールを常に許可することはできません。プロジェクトのルールを保存するには設定でフォルダを信頼してください。")}</small>
             </div> : <div className="approval-dock-always">
               <button type="button" className="text-button" disabled={busyID === approval.id} onClick={() => allow(approval, "allow-always")}aria-describedby={`approval-always-note-${approval.id}`}>{t("Always allow this tool in this project", "このプロジェクトでこのツールを常に許可")}</button>
               <small id={`approval-always-note-${approval.id}`} className="approval-dock-persistent-note">{t("Applies to every future call of this tool in this project.", "このプロジェクトでの今後のこのツール呼び出しすべてに適用されます。")}</small>

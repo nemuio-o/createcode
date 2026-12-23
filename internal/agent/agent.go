@@ -34,6 +34,17 @@ const (
 
 const MaxRetriesPerModel = 3
 
+// transientRetryWaits are the pauses before each new try after a failure that may
+// pass by itself: a lost connection, a server error.
+var transientRetryWaits = [MaxRetriesPerModel]time.Duration{5 * time.Second, 5 * time.Second, 30 * time.Second}
+
+func retryDelay(attempt int, err error) time.Duration {
+	if errors.Is(err, provider.ErrRateLimited) || !provider.IsTransient(err) {
+		return retryBackoff(attempt, errors.Is(err, provider.ErrRateLimited))
+	}
+	return transientRetryWaits[min(attempt, len(transientRetryWaits))-1]
+}
+
 func retryBackoff(attempt int, rateLimited bool) time.Duration {
 	if attempt < 1 {
 		attempt = 1
@@ -143,6 +154,14 @@ const (
 	maxToolRunes = 200
 )
 
+// RetryEvent tells that a model request failed and is sent again after Wait.
+type RetryEvent struct {
+	Attempt int    `json:"attempt"`
+	Max     int    `json:"max"`
+	WaitMs  int64  `json:"waitMs"`
+	Error   string `json:"error"`
+}
+
 type NudgeEvent struct {
 	Action string `json:"action"`
 	Count  int    `json:"count"`
@@ -176,35 +195,39 @@ type Agent struct {
 	fallback      string
 	triedFallback bool
 	retries       int
-	attempts      int
-	compactLimit  int
-	compactPct    float64
-	compactWindow int
-	autoMaxTurns  int
-	goal          string
-	nextStep      func() string
-	done          func(context.Context) bool
-	nudge         bool
-	nudgeMax      int
-	nudgeRun      int
-	nudgeSeq      int
-	nudgeToolSeq  int
-	toolSeq       int
-	toolSummary   string
-	nudgeHitLimit bool
-	nudgeEvents   []NudgeEvent
-	nudgeObserver func(NudgeEvent)
-	streamHandler func(string)
-	streamed      bool
-	turns         int
-	stopReason    string
-	mu            sync.Mutex
-	inbox         []provider.Message
-	running       bool
-	lastCall      string
-	repeatCount   int
-	lastUnknown   string
-	unknownCount  int
+	// transientRetries applies to failures that may pass by themselves. An explicit
+	// retry count replaces it, so 0 still means "never send a request twice".
+	transientRetries int
+	retryObserver    func(RetryEvent)
+	attempts         int
+	compactLimit     int
+	compactPct       float64
+	compactWindow    int
+	autoMaxTurns     int
+	goal             string
+	nextStep         func() string
+	done             func(context.Context) bool
+	nudge            bool
+	nudgeMax         int
+	nudgeRun         int
+	nudgeSeq         int
+	nudgeToolSeq     int
+	toolSeq          int
+	toolSummary      string
+	nudgeHitLimit    bool
+	nudgeEvents      []NudgeEvent
+	nudgeObserver    func(NudgeEvent)
+	streamHandler    func(string)
+	streamed         bool
+	turns            int
+	stopReason       string
+	mu               sync.Mutex
+	inbox            []provider.Message
+	running          bool
+	lastCall         string
+	repeatCount      int
+	lastUnknown      string
+	unknownCount     int
 }
 
 func (a *Agent) repeats(t tool.Tool, tc provider.ToolCall) bool {
@@ -516,12 +539,19 @@ func (a *Agent) loop(ctx context.Context, user provider.Message, runID string) (
 				return "", err
 			}
 
-			if a.attempts < a.retries {
+			limit := a.retries
+			if provider.IsTransient(err) {
+				limit = max(limit, a.transientRetries)
+			}
+			if a.attempts < limit {
 				a.attempts++
-				delay := retryBackoff(a.attempts, errors.Is(err, provider.ErrRateLimited))
+				delay := retryDelay(a.attempts, err)
+				if a.retryObserver != nil {
+					a.retryObserver(RetryEvent{Attempt: a.attempts, Max: limit, WaitMs: delay.Milliseconds(), Error: err.Error()})
+				}
 				if werr := waitRetry(ctx, delay); werr != nil {
 					return "", fmt.Errorf("retry %d/%d cancelled while waiting %s for the next attempt: %w",
-						a.attempts, a.retries, delay, werr)
+						a.attempts, limit, delay, werr)
 				}
 				continue
 			}
@@ -1094,6 +1124,11 @@ func truncateRunes(s string, max int) string {
 	return string(r[:max])
 }
 
+// RetryTransient turns on the default retries for failures that may pass by themselves.
+func (a *Agent) RetryTransient() { a.transientRetries = MaxRetriesPerModel }
+
+func (a *Agent) SetRetryObserver(fn func(RetryEvent)) { a.retryObserver = fn }
+
 func (a *Agent) emitNudge(e NudgeEvent) {
 	a.nudgeEvents = append(a.nudgeEvents, e)
 	if a.nudgeObserver != nil {
@@ -1122,6 +1157,7 @@ func (a *Agent) SetRetries(n int) {
 		n = MaxRetriesPerModel
 	}
 	a.retries = n
+	a.transientRetries = 0
 }
 
 func (a *Agent) SetCompact(limit int) { a.compactLimit = limit }

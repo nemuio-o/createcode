@@ -5,10 +5,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/nemuio-o/createcode/internal/testenv"
 )
 
 func newTestWorkspace(t *testing.T, root string) *Workspace {
 	t.Helper()
+	testenv.IsolateHome(t)
 	t.Setenv("CREATECODE_ALLOW_DIRS", "")
 	ws, err := NewWorkspace(root)
 	if err != nil {

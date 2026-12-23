@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, ShieldAlert, X } from "lucide-react";
-import type { Approval, Notice, Run, Session } from "../../api";
+import { AlertTriangle, CheckCircle2, CircleHelp, ShieldAlert, X } from "lucide-react";
+import type { Approval, Notice, PendingQuestion, Run, Session, WaitingPlan } from "../../api";
 import { useI18n } from "../../i18n";
 import { displayDate } from "../../state";
+import { waitingKindWord } from "./waiting";
 import { AWAY_SHOW_MS, awayDue, collectAway } from "./awayModel";
 if (typeof document !== "undefined") void import("./app.css").catch(() => {});
 
@@ -10,6 +11,8 @@ export default function AwaySummary({
   sessions,
   runs,
   approvals,
+  questions,
+  plans,
   notices,
   place,
   onOpenSession,
@@ -17,6 +20,8 @@ export default function AwaySummary({
   sessions: Session[];
   runs: Run[];
   approvals: Approval[];
+  questions?: PendingQuestion[];
+  plans?: WaitingPlan[];
   notices?: Notice[];
   /** What is in front (the app tab); moving elsewhere puts the summary away. */
   place?: string;
@@ -63,9 +68,9 @@ export default function AwaySummary({
     sessions.find((session) => session.id === sessionId)?.title || t("A thread", "スレッド");
 
   const data = useMemo(
-    () => (since === null ? null : collectAway({ since, runs, approvals, titleOf })),
+    () => (since === null ? null : collectAway({ since, runs, approvals, questions, plans, titleOf })),
 
-    [since, runs, approvals, sessions],
+    [since, runs, approvals, questions, plans, sessions],
   );
 
   const total = data?.total ?? 0;
@@ -135,14 +140,17 @@ export default function AwaySummary({
               </ul>
             </div>
           )}
-          {data.failed.length > 0 && (
-            <div className="app-away-group">
+          {[
+            { key: "failed", items: data.failed, mark: <AlertTriangle size={14} aria-hidden="true" />, title: t(`Failed (${data.failed.length})`, `失敗 (${data.failed.length})`) },
+            { key: "unclear", items: data.unclear, mark: <CircleHelp size={14} aria-hidden="true" />, title: t(`Outcome unknown (${data.unclear.length})`, `結果が分からない (${data.unclear.length})`) },
+          ].map(({ key, items, mark, title }) => items.length > 0 && (
+            <div key={key} className="app-away-group">
               <h3>
-                <AlertTriangle size={14} aria-hidden="true" />
-                {t(`Failed (${data.failed.length})`, `失敗 (${data.failed.length})`)}
+                {mark}
+                {title}
               </h3>
               <ul>
-                {data.failed.map((item) => (
+                {items.map((item) => (
                   <li key={item.id}>
                     <button type="button" className="app-away-item" onClick={() => onOpenSession(item.session)}>
                       <span className="app-away-title">{item.title || titleOf(item.session)}</span>
@@ -152,19 +160,19 @@ export default function AwaySummary({
                 ))}
               </ul>
             </div>
-          )}
-          {data.approvals.length > 0 && (
+          ))}
+          {data.waiting.length > 0 && (
             <div className="app-away-group">
               <h3>
                 <ShieldAlert size={14} aria-hidden="true" />
-                {t(`Approvals waiting (${data.approvals.length})`, `承認待ち (${data.approvals.length})`)}
+                {t(`Waiting for you (${data.waiting.length})`, `判断待ち (${data.waiting.length})`)}
               </h3>
               <ul>
-                {data.approvals.map((item) => (
+                {data.waiting.map((item) => (
                   <li key={item.id}>
                     <button type="button" className="app-away-item" onClick={() => onOpenSession(item.session)}>
                       <span className="app-away-title">{titleOf(item.session)}</span>
-                      <span className="app-away-detail">{item.tool}</span>
+                      <span className="app-away-detail">{[waitingKindWord(item.kind, t), item.detail].filter(Boolean).join(t(": ", "："))}</span>
                     </button>
                   </li>
                 ))}

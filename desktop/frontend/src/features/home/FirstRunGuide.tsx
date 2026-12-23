@@ -21,8 +21,8 @@ export default function FirstRunGuide({ onAddProject, onCreateSection, onOpenPro
   const { t } = useI18n();
   return <section className="first-run-guide" aria-labelledby="first-run-guide-title">
     <p className="first-run-guide-kicker">{t("Getting started", "はじめに")}</p>
-    <h2 id="first-run-guide-title">{t("Choose where to work", "作業場所を選びましょう")}</h2>
-    <p>{t("Register an existing folder to browse it, or start a private thread. Its workspace is created when you send your first task.", "既存のフォルダを登録するか、新しいスレッドを始めましょう。専用の作業場所は最初のタスク送信時に作成されます。")}</p>
+    <h2 id="first-run-guide-title">{t("Choose where to work", "作業するフォルダを選びましょう")}</h2>
+    <p>{t("Register an existing folder to browse it, or start a private thread. Its workspace is created when you send your first task.", "既存のフォルダを登録するか、新しいスレッドを始めましょう。専用の作業フォルダは最初のタスク送信時に作成されます。")}</p>
     <div className="first-run-guide-actions">
       <button type="button" className="secondary" onClick={onAddProject}><FolderPlus size={16} />{t("Add existing project", "既存のプロジェクトを追加")}</button>
       <button type="button" className="primary" onClick={onCreateSection}><Plus size={16} />{t("Create a private thread", "新しいスレッドを作成")}</button>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useState } from "react";
-import type { Approval, Run } from "../../api";
+import type { Approval, PendingQuestion, Run, WaitingPlan } from "../../api";
 import { useI18n } from "../../i18n";
-import { isFailedStatus, isTerminalStatus } from "./awayModel";
+import { isCompletedStatus, isFailedStatus, isTerminalStatus, waitsSinceRun } from "./awayModel";
+import { waitingEntries, waitingKindWord } from "./waiting";
 import SettingsFold from "../settings/SettingsFold";
 import {
   DEFAULT_NOTIFICATION_PREFS,
@@ -64,12 +65,22 @@ const firstLine = (text: string, limit = 120) => {
 export function useDesktopNotifications({
   runs,
   approvals,
+  questions,
+  plans,
+  loaded = true,
+  server = "",
   prefs,
   onOpen,
   titleOf,
 }: {
   runs: Run[];
   approvals: Approval[];
+  questions?: PendingQuestion[];
+  plans?: WaitingPlan[];
+  /** False until every list was read: what the first full read brings is old, not news. */
+  loaded?: boolean;
+  /** Another server has its own runs and decisions; a lost connection to the same one does not forget what was seen. */
+  server?: string;
   prefs: NotificationPrefs;
   onOpen: (sessionId: string) => void;
   titleOf: (sessionId: string) => string;
@@ -77,11 +88,15 @@ export function useDesktopNotifications({
   const { t } = useI18n();
   const seenRuns = useRef<Map<string, string> | null>(null);
   const firedRuns = useRef(new Set<string>());
-  const seenApprovals = useRef<Set<string> | null>(null);
-  const live = useRef({ prefs, onOpen, titleOf, t });
-  live.current = { prefs, onOpen, titleOf, t };
+  const seenWaiting = useRef<Set<string> | null>(null);
+  const sources = { approvals, questions, plans };
+  const live = useRef({ prefs, onOpen, titleOf, t, sources });
+  live.current = { prefs, onOpen, titleOf, t, sources };
+
+  useEffect(() => { seenRuns.current = null; seenWaiting.current = null; }, [server]);
 
   useEffect(() => {
+    if (!loaded) return;
     const previous = seenRuns.current;
     const next = new Map<string, string>();
     for (const run of runs) next.set(run.ID, run.Status);
@@ -95,36 +110,42 @@ export function useDesktopNotifications({
       const was = previous.get(run.ID);
       if (was !== undefined && isTerminalStatus(was)) continue;
       firedRuns.current.add(run.ID);
+      const done = isCompletedStatus(run.Status);
+      // The run that hands in a plan ends, but the thread waits for the user: that message is sent instead. An older decision hides nothing.
+      if (done && current.prefs.approvalNeeded && waitingEntries(current.sources).some((item) => waitsSinceRun(run, item) || (item.session === run.SessionID && !seenWaiting.current?.has(item.id)))) continue;
       const name = current.titleOf(run.SessionID) || current.t("A thread", "スレッド");
-      const failed = isFailedStatus(run.Status);
+      const [title, body] = done ? [current.t(`Done: ${name}`, `${name}: 完了`), current.t("The run finished.", "実行が完了しました。")]
+        : isFailedStatus(run.Status) ? [current.t(`Failed: ${name}`, `${name}: 失敗`), current.t("The run failed.", "実行に失敗しました。")]
+          : [current.t(`Outcome unknown: ${name}`, `${name}: 結果が分からない`), current.t("The run stopped before its result was saved.", "結果を保存する前に実行が止まりました。")];
       show(
-        failed ? current.t(`Failed: ${name}`, `${name}: 失敗`) : current.t(`Done: ${name}`, `${name}: 完了`),
-        firstLine(run.Prompt) ||
-          (failed ? current.t("The run failed.", "実行に失敗しました。") : current.t("The run finished.", "実行が完了しました。")),
+        title,
+        firstLine(run.Prompt) || body,
         `run-${run.ID}`,
         () => current.onOpen(run.SessionID),
       );
     }
-  }, [runs]);
+  }, [runs, loaded]);
 
   useEffect(() => {
-    const previous = seenApprovals.current;
-    const pending = approvals.filter((approval) => !approval.status || approval.status === "pending");
-    seenApprovals.current = new Set(pending.map((approval) => approval.id));
+    if (!loaded) return;
+    const previous = seenWaiting.current;
+    const waiting = waitingEntries(sources);
+    seenWaiting.current = new Set(waiting.map((item) => item.id));
     if (!previous) return;
     const current = live.current;
     if (!current.prefs.enabled || !current.prefs.approvalNeeded || !isBackground()) return;
-    for (const approval of pending) {
-      if (previous.has(approval.id)) continue;
-      const name = current.titleOf(approval.session) || current.t("A thread", "スレッド");
+    for (const item of waiting) {
+      if (previous.has(item.id)) continue;
+      const name = current.titleOf(item.session) || current.t("A thread", "スレッド");
       show(
-        current.t(`Approval needed: ${name}`, `承認が必要です: ${name}`),
-        current.t(`The agent wants to use ${approval.tool}.`, `エージェントが ${approval.tool} を使おうとしています。`),
-        `approval-${approval.id}`,
-        () => current.onOpen(approval.session),
+        current.t(`Waiting for you: ${name}`, `判断待ち: ${name}`),
+        item.kind === "approval" ? current.t(`The agent wants to use ${item.detail}.`, `エージェントが ${item.detail} を使おうとしています。`)
+          : [waitingKindWord(item.kind, current.t), firstLine(item.detail)].filter(Boolean).join(current.t(": ", "：")),
+        `waiting-${item.id}`,
+        () => current.onOpen(item.session),
       );
     }
-  }, [approvals]);
+  }, [approvals, questions, plans, loaded]);
 }
 
 export function NotificationSettings() {
@@ -203,7 +224,7 @@ export function NotificationSettings() {
             disabled={!prefs.enabled || !granted}
             onChange={(event) => update({ approvalNeeded: event.target.checked })}
           />
-          {t("Approval needed", "承認が必要なとき")}
+          {t("Waiting for your decision", "判断が必要なとき")}
         </label>
       </div>
       {note && (

@@ -155,7 +155,7 @@ test("awaiting approval shows the plan details and approves exactly once", async
   const decisions: Array<[PlanDecision, string]> = [];
   await act(async () => root.render(<PlanApprovalCard {...approvalProps(decisions)} />));
   assert.match(bodyText(dom), /Plan v2/);
-  assert.match(bodyText(dom), /Awaiting your approval/);
+  assert.match(bodyText(dom), /Waiting for you/);
   assert.match(bodyText(dom), /Draft the change/);
   assert.match(bodyText(dom), /Steps/);
   assert.match(bodyText(dom), /Read the README/);

@@ -71,8 +71,8 @@ export function WorkspaceTrustSettings({ cwd }: { cwd: string }) {
   }
 
   return (
-    <section className="settings-phase4" aria-label={t("Workspace trust", "作業場所の信頼")}>
-      <h3>{t("Workspace trust", "作業場所の信頼")}</h3>
+    <section className="settings-phase4" aria-label={t("Workspace trust", "作業フォルダの信頼")}>
+      <h3>{t("Workspace trust", "作業フォルダの信頼")}</h3>
       <p className="phase4-note">
         {t(
           "A folder you have not trusted runs in Restricted Mode: its .createcode/permissions cannot approve tools in advance and its .createcode/hooks.json does not run. Deny rules still apply.",
@@ -83,7 +83,7 @@ export function WorkspaceTrustSettings({ cwd }: { cwd: string }) {
       {cwd && loading && !state && <p className="phase4-status" role="status">{t("Checking trust…", "信頼の状態を確認中…")}</p>}
       {cwd && loadError && (
         <div role="alert" className="field-error">
-          <p>{t("Could not check workspace trust.", "作業場所の信頼を確認できませんでした。")} {loadError}</p>
+          <p>{t("Could not check workspace trust.", "作業フォルダの信頼を確認できませんでした。")} {loadError}</p>
           <button type="button" className="secondary" onClick={() => void load()}>{t("Retry loading", "再読み込み")}</button>
         </div>
       )}

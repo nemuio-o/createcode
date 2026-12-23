@@ -148,6 +148,8 @@ func ColumnExists(ctx context.Context, r Runner, table, column string) (bool, er
 	return false, rows.Err()
 }
 
+// AddColumn adds the column unless it is there. Two runs that start at the same
+// moment can both find it missing; the one that comes second is not a failure.
 func AddColumn(ctx context.Context, r Runner, table, column, ddl string) error {
 	hasTable, err := TableExists(ctx, r, table)
 	if err != nil {
@@ -163,7 +165,11 @@ func AddColumn(ctx context.Context, r Runner, table, column, ddl string) error {
 	if exists {
 		return nil
 	}
-	_, err = r.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+ddl)
+	if _, err = r.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+ddl); err != nil {
+		if exists, checkErr := ColumnExists(ctx, r, table, column); checkErr == nil && exists {
+			return nil
+		}
+	}
 	return err
 }
 

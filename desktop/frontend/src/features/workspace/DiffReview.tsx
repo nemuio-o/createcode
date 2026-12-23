@@ -2,6 +2,7 @@ import { useI18n } from "../../i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageSquare, Plus } from "lucide-react";
 import { items, json, request } from "../../api";
+import { runStatusLabel } from "../conversation/stateWords";
 import { SPLIT_DIFF_MIN_WIDTH, splitDiffRows } from "./diffSplit";
 type Comment = {
   id: number;
@@ -82,7 +83,7 @@ export default function DiffReview({
   onScroll: (scroll: number) => void;
   onReply: () => void;
 }) {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const scrollElement = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (scrollElement.current) scrollElement.current.scrollTop = initialScroll;
@@ -467,7 +468,7 @@ export default function DiffReview({
                   </strong>
                   <p>{comment.body}</p>
                   <small>
-                    {t("Comment saved · Assistant", "コメントを保存済み · アシスタント")} {language === "ja" ? ({ pending: "待機中", running: "実行中", completed: "完了", failed: "失敗", uncertain: "状態不明", interrupted_unknown: "中断・状態不明" } as Record<string, string>)[comment.response_state] || comment.response_state : comment.response_state}
+                    {t("Comment saved · Assistant", "コメントを保存済み · アシスタント")} {comment.response_state && runStatusLabel(comment.response_state === "uncertain" ? "interrupted_unknown" : comment.response_state, t)}
                     {comment.resolved ? t(" · Resolved", " · 解決済み") : t(" · Unresolved", " · 未解決")}
                   </small>
                   {locationChanged && (
@@ -540,7 +541,7 @@ export default function DiffReview({
                     comment.response_state,
                   ) && (
                     <p className="capability-note">
-                      {t("Response status is uncertain. Check running tasks before requesting another response.", "応答の状態は不明です。再度応答を要求する前に実行中のタスクを確認してください。")}
+                      {t("The outcome of the response is unknown. Check running tasks before requesting another one.", "応答の結果が分かりません。もう一度頼む前に、実行中のタスクを確認してください。")}
                     </p>
                   )}
                 </article>

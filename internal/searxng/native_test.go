@@ -768,6 +768,10 @@ func TestStartTakesANewPortWhenTheStoredOneIsTaken(t *testing.T) {
 	defer ln.Close()
 	rig := newStartRig(t, dir, "linux/amd64")
 	m := rig.m
+	// An older install stays recorded as older, or setup would never update it.
+	if err := m.writeInstalled("older", port); err != nil {
+		t.Fatal(err)
+	}
 	rec := &saveRecorder{}
 	m.Start(context.Background(), base, rec.save)
 	status := waitIdle(t, m)
@@ -783,8 +787,8 @@ func TestStartTakesANewPortWhenTheStoredOneIsTaken(t *testing.T) {
 	if newBase == base || newPort == port {
 		t.Fatalf("new base = %q (old %q)", newBase, base)
 	}
-	if inst, ok := m.readInstalled(); !ok || inst.Port != newPort {
-		t.Errorf("installed = %+v, %v; want port %d", inst, ok, newPort)
+	if inst, ok := m.readInstalled(); !ok || inst.Port != newPort || inst.Version != "older" {
+		t.Errorf("installed = %+v, %v; want version older, port %d", inst, ok, newPort)
 	}
 	specs := rig.specSnapshot()
 	if len(specs) != 1 {

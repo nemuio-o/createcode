@@ -1,39 +1,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AreaChart, Dials, DiffSquares, DotStrip, Heatmap, Ring, TimeBands } from "./charts";
+import { Bars, Blocks, Dials, DiffSquares, Diverge, DotStrip, Heatmap, SplitBar, TimeBands } from "./charts";
 
 const now = Date.UTC(2026, 11, 8, 12);
 
-test("ring writes every count, including zero, and draws no arc for a zero part", () => {
-  const markup = renderToStaticMarkup(<Ring label="Results" center="75%" parts={[{ key: "d", label: "Done", value: 3, tone: "done" }, { key: "s", label: "Stopped", value: 1, tone: "stopped" }, { key: "f", label: "Failed", value: 0, tone: "failed" }]} />);
+test("a split bar writes every count, including zero, and draws no part for a zero", () => {
+  const markup = renderToStaticMarkup(<SplitBar label="Results" parts={[{ key: "d", label: "Done", value: 3, tone: "done" }, { key: "f", label: "Failed", value: 0, tone: "failed" }]} />);
   assert.match(markup, /aria-label="Results"/);
   assert.match(markup, /Done<\/span> <b>3<\/b>/);
   assert.match(markup, /Failed<\/span> <b>0<\/b>/);
-  assert.equal((markup.match(/data-tone="failed"/g) || []).length, 1, "the zero part is only in the legend");
-  assert.match(markup, /stroke-dasharray="73 27"/, "three quarters, less the gap between parts");
+  assert.equal((markup.match(/data-tone="failed"/g) || []).length, 1, "the zero part is only written");
 });
 
-test("a ring's further names share the last part's arc and are still written", () => {
-  const markup = renderToStaticMarkup(<Ring label="Models" parts={[{ key: "a", label: "A", value: 6, tone: "series-1" }, { key: "other", label: "Other", value: 4, tone: "series-rest" }]} rest={[{ key: "b", label: "B", value: 3, tone: "series-rest" }, { key: "c", label: "C", value: 1, tone: "series-rest" }]} />);
-  assert.equal((markup.match(/nh-ring-arc/g) || []).length, 2);
-  assert.match(markup, />B<\/span> <b>3<\/b>/);
-  assert.doesNotMatch(markup, />Other<\/span>/);
+test("behind and ahead are drawn on their own sides, and an unknown one is marked", () => {
+  const markup = renderToStaticMarkup(<><Diverge behind={4} ahead={0} max={4} /><Diverge behind={null} ahead={null} max={4} /></>);
+  assert.match(markup, /data-side="behind" style="width:100%"/);
+  assert.match(markup, /data-side="ahead" style="width:0%"/);
+  assert.equal((markup.match(/data-unknown/g) || []).length, 1);
+});
+
+test("blocks are one per to-do, and one bar for very many", () => {
+  assert.equal((renderToStaticMarkup(<Blocks done={2} overdue={1} total={5} />).match(/<i/g) || []).length, 5);
+  assert.equal((renderToStaticMarkup(<Blocks done={10} overdue={2} total={30} />).match(/<i/g) || []).length, 3);
 });
 
 test("a dial with no known limit is drawn as unknown, not as empty; past the limit it stays full", () => {
   const dial = { label: "A", value: "1:00", tone: "needs" as const, spoken: "waited 1:00" };
   const markup = renderToStaticMarkup(<Dials label="Waits" dials={[{ ...dial, key: "a" }, { ...dial, key: "b", fraction: 1.8 }]} />);
   assert.match(markup, /data-unknown="true"/);
-  assert.equal((markup.match(/nh-ring-arc/g) || []).length, 1);
+  assert.equal((markup.match(/nh-dial-arc/g) || []).length, 1);
   assert.match(markup, /stroke-dasharray="100 100"/);
 });
 
-test("the area chart leaves a gap where nothing was recorded, and draws a real zero", () => {
-  const markup = renderToStaticMarkup(<AreaChart label="Tokens" missingLabel="Not recorded" topLabel={String} points={[{ label: "12/01" }, { label: "12/02" }, { label: "12/03 0 tokens", value: 0 }, { label: "12/04 10 tokens", value: 10 }]} />);
-  assert.equal((markup.match(/class="nh-area-gap"/g) || []).length, 1, "neighbouring days share one gap");
-  assert.match(markup, /points="62.50,100.00 87.50,0.00"/, "the line starts at the first recorded day");
-  assert.match(markup, /12\/01: Not recorded/);
+test("bars leave one gap where nothing was recorded, and say a real zero", () => {
+  const markup = renderToStaticMarkup(<Bars now label="Tokens" missingLabel="Not recorded" columns={[{ label: "12/01", missing: true, values: [0] }, { label: "12/02", missing: true, values: [0] }, { label: "12/03", values: [0], spoken: "0 tokens" }, { label: "12/04", values: [10], spoken: "10 tokens" }]} />);
+  assert.equal((markup.match(/class="nh-bar-missing"/g) || []).length, 1, "neighbouring days share one gap");
+  assert.match(markup, /12\/03: 0 tokens/);
+  assert.match(markup, /data-now="true"/);
 });
 
 test("heatmap cells that were not loaded are not counted as zero", () => {

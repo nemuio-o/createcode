@@ -34,7 +34,7 @@ Claude Code および他のコーディングエージェントが現在の作�
 | Workspace Trust（VS Code モデル） | `internal/workspacetrust`：信頼一覧は `os.UserConfigDir()/createcode/workspace-trust.json`（リポジトリ同梱の信頼は無視）。親フォルダの信頼を継承し、最も近い記録が優先（子の「信頼しない」が親に勝つ）。ファイルシステムのルートは信頼不可。一覧が壊れていれば未信頼扱い（fail closed）かつ上書き拒否。書き込みは O_EXCL ロック（3 秒待ち・30 秒で失効）＋一時ファイル置換 | 単体 8 本（継承・兄弟の接頭辞一致を拒否・symlink・ルート拒否・破損・同梱信頼無視・並行 8 書き込み・失効ロック） |
 | Restricted Mode の遮断 | 未信頼なら `.createcode/permissions` の `allow` / `allow=…:pattern` / `allow_cmd` を無効化（`deny` / `ask` / `deny_path` / `deny_cmd` は有効のまま）。`.createcode/hooks.json` も読まない（警告を出す）。`.createcode/config` の `env.*`（`PATH`・`GIT_CONFIG_*`・`NODE_OPTIONS` 等）も子プロセスへ渡さない（`/security-review` の指摘で追加） | `approval` / `hooks` の回帰テスト。既存テスト 7 本は `workspacetrust.TrustForTest` で明示的に信頼付与 |
 | API / CLI / UI | `GET/PUT /api/v1/workspace/trust?cwd=`（PUT は管理者のみ、`scope: "workspace"|"parent"`）。`createcode trust status|grant|revoke|forget|list [--parent]`。設定「メモリとフォルダのモード」に「作業場所の信頼」欄 | サーバーテスト 2 本・フロント単体 3 本。隔離環境で 1280×720 ライト／375px ダークを実測（はみ出しなし、信頼付与の反映 27ms） |
-| `plugin trust` 堅牢化 | digest キャッシュを 256 件の LRU に変更、信頼ファイル更新をクロスプロセスロックで直列化、付与直前にキャッシュを使わず digest を再計算し不一致なら拒否 | `cmdc` 実装＋Claude レビュー。テスト 4 本（LRU・並行 8 付与・失効ロック・途中変更で拒否） |
+| `plugin trust` 堅牢化 | digest キャッシュを 256 件の LRU に変更、信頼ファイル更新をクロスプロセスロックで直列化、付与直前にキャッシュを使わず digest を再計算し不一致なら拒否 | 実装とレビューは別に行った。テスト 4 本（LRU・並行 8 付与・失効ロック・途中変更で拒否） |
 
 ### 完了：Part 2（PR #145、`phase1/sandbox-mcp-control`、マージ済み）
 
@@ -67,7 +67,7 @@ Claude Code および他のコーディングエージェントが現在の作�
 
 ### 完了：Part 4 実行制御 API と UI（`phase1/execution-control`、PR 作成済み・マージ承認待ち）
 
-Phase 1 の残り項目（ロードマップ Phase 1 タスク 2・3）を実装し、Phase 1 の完了ゲート（主要 UI 操作 `< 100ms`）を実測した。Go の API・テストは `cmdc`（DeepSeek、`--no-skills --skill .claude/skills/cc-go-backend`）、UI と境界レビューは Claude。
+Phase 1 の残り項目（ロードマップ Phase 1 タスク 2・3）を実装し、Phase 1 の完了ゲート（主要 UI 操作 `< 100ms`）を実測した。Go の API・テストと、UI・境界レビューを分けて進めた。
 
 | 項目 | 内容 | 検証 |
 |---|---|---|
@@ -116,7 +116,7 @@ Phase 2 はレビューしやすさのため 2 本に分割する。Part 1＝OS 
 
 ### 完了（実装）：Part 1 資格情報ストア刷新＋PTY 統一（PR #148、`phase2/secretstore-pty`、マージ済み）
 
-暗号設計・鍵管理・信頼境界・レビューは Claude、OS 別バックエンド（wincred / DPAPI ファイル / Keychain / Secret Service）と go-pty 移行・テストは `cmdc`（DeepSeek、`--no-skills --skill .claude/skills/cc-go-backend`）。
+暗号設計・鍵管理・信頼境界・レビューと、OS 別バックエンド（wincred / DPAPI ファイル / Keychain / Secret Service）・go-pty 移行・テストを分けて進めた。
 
 | 項目 | 内容 | 検証 |
 |---|---|---|
@@ -141,7 +141,7 @@ Phase 2 はレビューしやすさのため 2 本に分割する。Part 1＝OS 
 
 ### 完了（実装）：Part 2 3 OS ネイティブデスクトップ UX＋CLI 磨き込み（`phase2/desktop-3os-cli`、PR 作成済み・マージ承認待ち）
 
-3 OS の HIG・画面設計・React/CSS・`InvokeSync` などの安全境界・レビューは Claude、CLI のストリーミング／コマンド配線／単体テストは `cmdc`（DeepSeek、`--no-skills --skill .claude/skills/cc-go-backend`）。`cmdc` は 100 ターン上限で停止したが成果物はそろっており、レビューで見つけた不具合は Claude が直した。
+3 OS の HIG・画面設計・React/CSS・`InvokeSync` などの安全境界・レビューと、CLI のストリーミング／コマンド配線／単体テストを分けて進めた。レビューで見つけた不具合は直した。
 
 | 項目 | 内容 | 検証 |
 |---|---|---|
@@ -278,7 +278,7 @@ Phase 3 はレビューしやすさと信頼境界の検証のため 2 本に分
 - **`createcode update`**：GoReleaser の命名（`_<goos>_<goarch>.tar.gz|.zip`）で自 OS／アーキの成果物を選び、`checksums.txt` の該当行（ファイル名完全一致、矛盾する重複行は拒否、該当行が無ければ更新拒否）で SHA-256 を得る。旧形式（`*_update.json`／`.sha256`）も継続対応。`.tar.gz` 展開（通常ファイルのみ、絶対パス・`..`・symlink・hardlink・デバイス拒否、サイズ上限）。実行ファイルの隣に `web/` があればアーカイブの `web/` で原子的に置き換え（`web.new` → `web.old-<ts>`、2000 ファイル／64 MiB 上限）。`internal/webui` は `<実行ファイル>/web` に加えて symlink 解決後の実体側も探す（Homebrew・`.deb`・winget の Links 経由起動）。
 - **Phase 3 残課題 1〜6**：(1) Web では赤い「Secure live-instruction recovery is unavailable…」を出さず、「ブラウザでは Run の終了後に送れる。今すぐ方針を変えるには停止かデスクトップアプリ」という通常の状態表示に変更。(2) 375px で承認待ち時に入力欄が隠れる件：会話下部の状態表示・警告が先に縮んでスクロールし（最低 1 行）、狭い画面で承認待ちのときは下部領域を 60%→70% まで使えるように。(3) 通知リンクのセッションが一覧に無いときは `GET /sessions/{id}` で読み込んで開き、一覧更新後も保持。存在しなければホームに留まり理由を表示。(4) Web の画像添付は送信時にアップロード（外した添付・同じバッチの検証失敗でファイルが残らない。アップロード済みは即座に状態へ反映し再試行で再送しない）。(5) 承認の再送が 409 のときは承認を読み直し、同じ決定が適用済みなら成功扱い、処理中なら最大 4 回 500ms 間隔で再確認。(6) 冪等キャッシュのスコープに呼び出し元（Bearer の主体／ブラウザセッション ID のハッシュ＋tailnet ログイン、`/desktop-api/request` の内部要求にも引き継ぐ）を追加。
 
-検証の実測（Part 2）：`go build ./...`・`go vet ./...`・クロス OS `go vet`（linux / darwin / windows）通過、`go test -race -count=1 -timeout=1500s ./...` は 80 パッケージ通過・失敗 0。desktop モジュール build・vet・test 通過。フロント：`check`・`lint`・`check:design`（新規指摘 0、既知リスト変更なし）・`npm test` 837/837・`build` 通過。隔離 E2E（Playwright、8 ウィンドウ × 5 シナリオ）40/40。`goreleaser check`（v2.20.6）・`actionlint` v1.7.12 通過、ローカルの `goreleaser release --snapshot` で CLI 6 アーカイブ＋`.deb`／`.rpm` 4 件＋`checksums.txt` を生成し、Windows 版を展開した実バイナリの `serve --web`（隔離 HOME）で `/`・`/sw.js`・`/manifest.webmanifest`・`/icons/icon-192.png` が 200。375px ダーク（承認待ち＋注意文 2 件を挿入）で入力欄 bottom 824→756・メタ行 872→804（画面 812）、横はみ出しなし、1280×720 ライトで変化なし。`/security-review` は信頼度 8 以上の脆弱性 0 件。`/code-review`（high）は 6 件（送信中フラグが残る、通知リンクのセッションが一覧に残り続ける、`web/` 置き換え失敗時にバイナリだけ更新される、再試行時の不要なアップロード、`lh` 未対応エンジンの代替値、本記載の空欄）をすべて修正。cmdc 実装の冪等スコープは `/desktop-api/request` 経由（Web の主経路）で全ブラウザが operator 扱いになり分離されない欠陥があったため、内部要求のコンテキストにセッション識別子を載せる形で修正しテストを追加。
+検証の実測（Part 2）：`go build ./...`・`go vet ./...`・クロス OS `go vet`（linux / darwin / windows）通過、`go test -race -count=1 -timeout=1500s ./...` は 80 パッケージ通過・失敗 0。desktop モジュール build・vet・test 通過。フロント：`check`・`lint`・`check:design`（新規指摘 0、既知リスト変更なし）・`npm test` 837/837・`build` 通過。隔離 E2E（Playwright、8 ウィンドウ × 5 シナリオ）40/40。`goreleaser check`（v2.20.6）・`actionlint` v1.7.12 通過、ローカルの `goreleaser release --snapshot` で CLI 6 アーカイブ＋`.deb`／`.rpm` 4 件＋`checksums.txt` を生成し、Windows 版を展開した実バイナリの `serve --web`（隔離 HOME）で `/`・`/sw.js`・`/manifest.webmanifest`・`/icons/icon-192.png` が 200。375px ダーク（承認待ち＋注意文 2 件を挿入）で入力欄 bottom 824→756・メタ行 872→804（画面 812）、横はみ出しなし、1280×720 ライトで変化なし。`/security-review` は信頼度 8 以上の脆弱性 0 件。`/code-review`（high）は 6 件（送信中フラグが残る、通知リンクのセッションが一覧に残り続ける、`web/` 置き換え失敗時にバイナリだけ更新される、再試行時の不要なアップロード、`lh` 未対応エンジンの代替値、本記載の空欄）をすべて修正。冪等スコープは `/desktop-api/request` 経由（Web の主経路）で全ブラウザが operator 扱いになり分離されない欠陥があったため、内部要求のコンテキストにセッション識別子を載せる形で修正しテストを追加。
 
 **未検証（実機受け入れ）**：
 1. GitHub Actions 上での実行（`release.yml` の snapshot dispatch、`release-desktop.yml` の 4 ランナー。特に NSIS の有無、macOS の cgo ビルド、Linux の `-tags gtk3` ビルドと AppImage が素の環境で起動するか）。本 PR ではローカルで `goreleaser check`・`actionlint`・`goreleaser release --snapshot` のみ。

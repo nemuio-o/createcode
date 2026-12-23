@@ -85,7 +85,7 @@
 }
 
 .app-switcher-option.active {
-  background: var(--cc-accent-soft);
+  background: var(--cc-overlay);
   box-shadow: inset 2px 0 0 var(--cc-accent);
 }
 
@@ -110,9 +110,6 @@
 }
 
 .app-switcher-title {
-  display: flex;
-  align-items: center;
-  gap: var(--cc-space-4);
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -215,7 +212,7 @@
   padding: var(--cc-space-12);
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
-  background: var(--cc-surface);
+  background: var(--cc-elevated);
   color: var(--cc-text);
   box-shadow: 0 12px 40px var(--cc-shadow);
 }
@@ -258,7 +255,7 @@
 .app-away-body {
   display: flex;
   flex-direction: column;
-  gap: var(--cc-space-8);
+  gap: var(--cc-space-16);
   margin-top: var(--cc-space-8);
 }
 
@@ -266,7 +263,7 @@
   display: flex;
   align-items: center;
   gap: var(--cc-space-4);
-  margin: 0 0 var(--cc-space-4);
+  margin: 0 0 var(--cc-gap-stack);
   color: var(--cc-muted);
   font-size: var(--cc-type-sm);
   font-weight: var(--cc-weight-strong);
@@ -343,3 +340,61 @@
     transition: none;
   }
 }
+
+/* The one menu: under its button, or placed by the window beside what it acts on. */
+.menu-list {
+  position: absolute;
+  top: calc(100% + var(--cc-space-4));
+  right: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 12rem;
+  max-width: min(20rem, calc(100vw - 2 * var(--cc-space-8)));
+  max-height: calc(100dvh - 2 * var(--cc-space-8));
+  padding: var(--cc-space-4);
+  overflow: auto;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-elevated);
+  box-shadow: 0 8px 24px var(--cc-shadow);
+}
+.menu-list.is-placed { position: fixed; top: 0; right: auto; left: 0; z-index: 60; }
+.menu-list-heading {
+  padding: var(--cc-space-4) var(--cc-space-12);
+  overflow: hidden;
+  color: var(--cc-muted);
+  font-size: var(--cc-type-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-item {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: var(--cc-row-h);
+  padding: 0 var(--cc-space-12);
+  border-radius: var(--cc-radius-md);
+  color: var(--cc-text);
+  font-size: var(--cc-type-base);
+  text-align: left;
+}
+.menu-item > svg { flex: none; color: var(--cc-muted); }
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible { background: var(--cc-hover); }
+.menu-item:disabled { color: var(--cc-muted); cursor: default; }
+.menu-item:disabled > svg { opacity: .5; }
+.menu-item.is-danger,
+.menu-item.is-danger > svg { color: var(--cc-error); }
+.menu-item.is-separated { position: relative; margin-top: calc(2 * var(--cc-space-4) + 1px); }
+.menu-item.is-separated::before { position: absolute; top: calc(-1 * var(--cc-space-4) - 1px); right: 0; left: 0; height: 1px; background: var(--cc-border); content: ""; }
+
+/* One field for a name, in a small dialog or in the thread's options. */
+.name-form { display: grid; gap: var(--cc-gap-field); }
+.name-form > label { display: grid; gap: var(--cc-gap-stack-label); margin: 0; color: var(--cc-muted); font-size: var(--cc-type-md); }
+.name-form-input { width: 100%; min-height: var(--cc-control-h-md); padding: var(--cc-space-4) var(--cc-space-8); font-size: var(--cc-type-md); }
+.name-form-actions { display: flex; justify-content: flex-end; gap: var(--cc-gap-inline); }
+.name-form-error { color: var(--cc-error); font-size: var(--cc-type-sm); line-height: var(--cc-leading-tight); }
+.name-form-note { margin: var(--cc-gap-stack) 0 0; color: var(--cc-muted); font-size: var(--cc-type-sm); }
+.name-dialog > .dialog-body { padding-top: var(--cc-space-16); }
+
+/* The question before a thread or project goes away, while the sidebar is closed. */
+.main-notices { flex: none; width: min(100%, 480px); margin-inline: auto; }

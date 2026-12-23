@@ -3,8 +3,7 @@
   container-name: conversation;
 }
 
-.conversation > .composer-area,
-.conversation > .composer-area:has(> .decision-dock.is-expanded) {
+.conversation > .composer-area {
   max-height: calc((100cqh - 44px) * 0.6);
 }
 
@@ -12,9 +11,18 @@
   max-height: none;
 }
 
-:where(:root[data-short], :root[data-narrow]) .conversation > .composer-area:has(> .decision-dock),
-:where(:root[data-short], :root[data-narrow]) .conversation > .composer-area:has(> .decision-dock.is-expanded) {
+:where(:root[data-short], :root[data-narrow]) .conversation > .composer-area:has(> .decision-dock) {
   max-height: calc((100cqh - 44px) * 0.7);
+}
+
+/* The notice of a restricted folder is one line that stays: its height comes on top, so that a plan shows its steps. */
+:where(:root:not([data-short], [data-narrow])) .conversation > .composer-area:has(> .decision-dock):has(> .composer-restricted) {
+  max-height: calc((100cqh - 44px) * 0.6 + var(--cc-type-md) * 2 + var(--cc-space-8));
+}
+
+/* "Expand" always gains height: a strip of 120px of the thread stays, and a low window never gets less than before. */
+.conversation > .composer-area:has(> .decision-dock.is-expanded) {
+  max-height: max(calc((100cqh - 44px) * 0.7), calc(100cqh - 44px - 120px));
 }
 
 .conversation > .composer-area > :is(.composer-connection, .field-error) {
@@ -24,6 +32,12 @@
   min-height: 1lh;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+/* A notice with a button is shown whole or not at all, never sliced. */
+.conversation > .composer-area > .composer-restricted {
+  flex: none;
+  overflow: hidden;
 }
 
 .conversation > .composer-area > .field-error {
@@ -37,10 +51,6 @@
 
 .conversation > .composer-area > .plan-steps-card {
   max-height: min(150px, calc((100cqh - 44px) * 0.18));
-}
-
-.conversation .composer-row > textarea {
-  max-height: min(240px, calc((100cqh - 44px) * 0.25));
 }
 
 .app.work-overlay {
@@ -71,17 +81,6 @@
   border-radius: 0;
   background: var(--cc-scrim);
   cursor: default;
-}
-
-.conversation .decision-dock .plan-approval-card.is-embedded > .plan-summary {
-  flex: 0 1 auto;
-  min-height: 1.5em;
-  overflow: auto;
-}
-
-.conversation .decision-dock .plan-approval-card.is-embedded > .plan-body,
-.conversation .decision-dock .approval-dock-item > pre {
-  min-height: 0;
 }
 
 .stopped-run {

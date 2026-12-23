@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DOUBLE_ESCAPE_MS, escapeAction } from "./escapeKeys";
+import { JSDOM } from "jsdom";
+import { DOUBLE_ESCAPE_MS, escapeAction, escapeOwnedElsewhere } from "./escapeKeys";
 import { rewindRequest, rewindSummary } from "./rewindPreview";
 import { rewindPoints } from "./RewindPicker";
 import { retryOffer, retryReasonText, timeLimitText } from "./runResume";
@@ -58,4 +59,17 @@ test("run time limit choices map to timeoutSeconds", () => {
   assert.equal(runTimeoutSeconds(7), 0);
   assert.equal(isRunTimeLimit(240), true);
   assert.equal(isRunTimeLimit("30"), false);
+});
+
+test("Escape belongs to whatever is open above the thread, not to the run", () => {
+  const { document } = new JSDOM("<main></main>").window;
+  const main = document.querySelector("main")!;
+  assert.equal(escapeOwnedElsewhere(document), false);
+  for (const open of [
+    '<section role="dialog" aria-label="Notifications"></section>', '<div role="menu"></div>', '<div role="alertdialog"></div>',
+    '<div class="fork-confirm"></div>', '<div class="regenerate-confirm"></div>', '<p class="composer-override-popover"></p>', '<div class="task-starter-options"></div>',
+  ]) {
+    main.innerHTML = open;
+    assert.equal(escapeOwnedElsewhere(document), true, open);
+  }
 });

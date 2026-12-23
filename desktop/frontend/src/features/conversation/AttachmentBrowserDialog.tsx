@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, File, Folder, Image as ImageIcon, X } from "lucide-react";
 import { json, query } from "../../api";
 import { useI18n } from "../../i18n";
+import { useBackdropPress } from "../app/useBackdropPress";
 
 type FileTreeEntry = { name: string; path: string; type: "file" | "dir"; size: number; mtime: string };
 type FileTreeResponse = { items: FileTreeEntry[]; truncated: boolean };
@@ -124,7 +125,9 @@ export default function AttachmentBrowserDialog({ workspacePath, sessionID, sele
     });
   }
 
-  return <dialog ref={dialog} className="dialog attachment-browser-dialog" aria-label={t("Attach workspace files", "作業フォルダから添付")} onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  useBackdropPress(dialog, onClose);
+
+  return <dialog ref={dialog} className="dialog attachment-browser-dialog" aria-label={t("Attach workspace files", "作業フォルダから添付")} onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <header className="attachment-browser-header">
       <div><h2>{t("Attach files or images", "ファイル・画像を添付")}</h2><p>{t("Images: PNG, JPEG, WebP, GIF. PDF: up to 10 MiB and 100 pages; text is added to the draft and page 1 is previewed. If no text layer is present, only page 1 is attached as an image; OCR is unavailable. Text and code: UTF-8, up to 1 MiB. Office: DOCX main-body text, XLSX raw cell values, and PPTX slide text only; up to 20 MiB. Layout, formula execution, macros, legacy formats, and embedded objects are not processed. For MP4/WebM, use Video preview to create a 2×2 contact sheet from four local frames and duration metadata; raw video is never uploaded.", "画像：PNG・JPEG・WebP・GIF。PDF：10 MiB・100ページまで。本文を下書きに追加し、1ページ目をプレビューします。文字データが無い場合は1ページ目のみ画像で添付し、OCRは未対応です。テキスト／コード：UTF-8、1 MiBまで。Office：DOCX本文、XLSXのセル値、PPTXのスライド文字のみ抽出し、20 MiBまで。レイアウト再現・数式実行・マクロ・旧形式・埋め込みオブジェクトには対応しません。MP4／WebMは「動画プレビュー」から4場面と動画時間の2×2画像を端末内で作成します。動画本体はアップロードしません。")}</p></div>
       <button type="button" className="icon" aria-label={t("Close dialog", "ダイアログを閉じる")} onClick={onClose}><X size={17} /></button>

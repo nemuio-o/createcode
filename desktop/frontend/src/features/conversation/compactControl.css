@@ -17,7 +17,7 @@
   margin: 0;
   color: var(--cc-muted);
   font-size: var(--cc-type-xs);
-  line-height: 1.45;
+  line-height: var(--cc-leading-ui);
 }
 
 .compact-control-focus {
@@ -47,7 +47,7 @@
   margin: 0;
   color: var(--cc-muted);
   font-size: var(--cc-type-xs);
-  line-height: 1.45;
+  line-height: var(--cc-leading-ui);
 }
 
 .compact-control-result {
@@ -83,7 +83,7 @@
   background: var(--cc-overlay);
   color: var(--cc-text);
   font-size: var(--cc-type-sm);
-  line-height: 1.45;
+  line-height: var(--cc-leading-ui);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -92,14 +92,14 @@
   margin: 0;
   color: var(--cc-warn);
   font-size: var(--cc-type-xs);
-  line-height: 1.45;
+  line-height: var(--cc-leading-ui);
 }
 
 .compact-control-error {
   margin: 0;
   color: var(--cc-error);
-  font-size: var(--cc-type-xs);
-  line-height: 1.45;
+  font-size: var(--cc-type-md);
+  line-height: var(--cc-leading-ui);
 }
 
 .compact-control-run:focus-visible,

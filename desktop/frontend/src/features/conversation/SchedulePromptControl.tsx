@@ -3,6 +3,10 @@ import type { Ref } from "react";
 import { CalendarClock, RefreshCw, X } from "lucide-react";
 import { APIError, json } from "../../api";
 import { useI18n } from "../../i18n";
+import { modeLabel } from "../app/modeWords";
+import { occurrenceText, repeatText } from "../app/scheduleWords";
+import { PromptDialog } from "./PromptDialog";
+import { runStatusLabel } from "./stateWords";
 
 type Schedule = {
   ID: string;
@@ -161,9 +165,10 @@ export default function SchedulePromptControl({
         : t("One-time task scheduled.", "タスクを1回だけ予約しました。"));
       await reload();
     } catch (reason) {
-      if (reason instanceof APIError && reason.status >= 400 && reason.status < 500) createKey.current = null;
-      setError(`${t("Schedule result may be unknown. Refresh the list before trying again.", "予約結果が不明です。再試行前に一覧を更新してください。")} ${reason instanceof Error ? reason.message : String(reason)}`);
+      const refused = reason instanceof APIError && reason.status >= 400 && reason.status < 500;
+      if (refused) createKey.current = null;
       await reload();
+      setError(`${refused ? t("The task was not scheduled.", "タスクは予約されませんでした。") : t("Schedule result may be unknown. Refresh the list before trying again.", "予約結果が不明です。再試行前に一覧を更新してください。")} ${reason instanceof Error ? reason.message : String(reason)}`);
     } finally {
       setSaving(false);
     }
@@ -183,8 +188,8 @@ export default function SchedulePromptControl({
       await reload();
     } catch (reason) {
       if (reason instanceof APIError && reason.status >= 400 && reason.status < 500) cancelKeys.current.delete(id);
-      setError(`${t("Cancellation result may be unknown. Refresh the list before trying again.", "取消結果が不明です。一覧を更新して状態を確認してください。")} ${reason instanceof Error ? reason.message : String(reason)}`);
       await reload();
+      setError(`${t("Cancellation result may be unknown. Refresh the list before trying again.", "取消結果が不明です。一覧を更新して状態を確認してください。")} ${reason instanceof Error ? reason.message : String(reason)}`);
     } finally {
       setSaving(false);
     }
@@ -198,20 +203,41 @@ export default function SchedulePromptControl({
   };
 
   useImperativeHandle(ref, () => ({
+    // The list can be read and changed at any time; only the form waits until the thread is ready.
     open() {
-      if (disabled || !sessionID) return;
-      openDialog();
+      if (sessionID) openDialog();
     },
-  }), [disabled, sessionID]);
+  }), [sessionID]);
+
+  const repeatParts = (item: Schedule) => item.Recurrence ? [
+    repeatText(item.Recurrence, item.Every, t),
+    ...(item.StopAfter ? [occurrenceText(item.Occurrence, item.StopAfter, t)]
+      : item.StopAt ? [t(`until ${new Date(item.StopAt).toLocaleDateString()}`, `${new Date(item.StopAt).toLocaleDateString()}まで`)] : []),
+    item.Timezone || "UTC",
+  ] : [];
+
+  // What is already scheduled comes before the form for the next one.
+  const list = <section className="schedule-prompt-list" aria-label={t("Scheduled tasks", "予約の一覧")}>
+      <h3>{t("Scheduled tasks", "予約の一覧")}</h3>
+      {loading && <p role="status">{t("Loading…", "読み込み中…")}</p>}
+      {!loading && !items.length && <p className="subtle">{t("No scheduled tasks for this conversation.", "このスレッドに予約はありません。")}</p>}
+      {items.map((item) => <article key={item.ID} className={`schedule-prompt-item${item.Status === "interrupted_unknown" ? " is-interrupted" : ""}`}>
+        <div><strong>{new Date(item.RunAt).toLocaleString()}</strong><span>{[item.Status === "pending" ? t("Scheduled", "予約済み") : runStatusLabel(item.Status, t), ...repeatParts(item)].join(" · ")}</span><span>{modeLabel(item.Mode, t)}{item.Model ? ` · ${item.Model}` : ""}{item.AgentName ? ` · ${item.AgentName}` : ""}</span><p>{item.Prompt}</p>
+          {item.Status === "interrupted_unknown" && <p role="alert">{t("The execution lease expired before the result was saved. It may still be running, may have completed, or may have changed files. It will not run again automatically. Check this conversation and workspace before scheduling it again.", "結果を保存する前に実行リースが期限切れになりました。まだ実行中、すでに完了、またはファイルを変更した可能性があります。自動再実行はしません。再予約する前に会話と作業フォルダを確認してください。")}</p>}
+          {item.Status === "running" && <p role="status">{t("This task is running and cannot be cancelled here.", "このタスクは実行中です。ここからは取り消せません。")}</p>}
+        </div>
+        {(item.Status === "pending" || item.Status === "interrupted_unknown") && <button type="button" className="secondary" disabled={saving} onClick={() => void cancel(item.ID)}>{item.Status === "interrupted_unknown" ? t("Dismiss", "閉じる") : item.Recurrence ? t("Cancel series", "繰り返しを停止") : t("Cancel", "取消")}</button>}
+      </article>)}
+    </section>;
 
   return <>
     {!hideTrigger && <button type="button" className="schedule-prompt-trigger" aria-label={t("Schedule this prompt", "この内容を予約")} title={t("Schedule this prompt", "この内容を予約")} disabled={disabled || !sessionID} onClick={openDialog}>
       <CalendarClock size={15} />
     </button>}
-    {open && <div className="schedule-prompt-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
-      <section className="schedule-prompt-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-prompt-title">
-        <header><div><CalendarClock size={17} /><h2 id="schedule-prompt-title">{t("Schedule a task", "タスクを予約")}</h2></div><button type="button" className="icon" aria-label={t("Close", "閉じる")} onClick={() => setOpen(false)}><X size={16} /></button></header>
-        <p className="schedule-prompt-explanation">{recurrence ? t("This repeats the current draft in this conversation until the selected stop condition. Missed occurrences are skipped.", "現在の下書きを停止条件まで繰り返し予約します。実行できなかった回は飛ばします。") : t("This schedules the current draft once in this conversation. It will not run until the selected time.", "現在の下書きをこの会話で1回だけ予約します。指定時刻までは実行されません。")}</p>
+    {open && <PromptDialog className="schedule-prompt-dialog" labelledBy="schedule-prompt-title" onClose={() => setOpen(false)}>
+        <header><div><CalendarClock size={17} /><h2 id="schedule-prompt-title">{t("Schedules", "予約")}</h2></div><button type="button" className="icon" aria-label={t("Close", "閉じる")} onClick={() => setOpen(false)}><X size={16} /></button></header>
+        {items.length > 0 && list}
+        <p className="schedule-prompt-explanation">{recurrence ? t("This repeats the current draft in this conversation until the selected stop condition. Missed occurrences are skipped.", "現在の下書きを停止条件まで繰り返し予約します。実行できなかった回は飛ばします。") : t("This schedules the current draft once in this conversation. It will not run until the selected time.", "現在の下書きをこのスレッドで1回だけ予約します。指定時刻までは実行されません。")}</p>
         {hasAttachments && <div className="schedule-prompt-attachment-warning" role="note">
           <p>{t("Scheduled tasks store the prompt as text. Attached images, PDFs, and other files are not included. Text already extracted from a PDF and shown in the draft stays in the scheduled prompt.", "予約タスクにはプロンプトを文章として保存します。添付画像・PDF・その他のファイル自体は含まれません。PDFから抽出され、下書きに表示されている文章は予約内容に残ります。")}</p>
           <label><input type="checkbox" checked={attachmentsAcknowledged} onChange={(event) => setAttachmentsAcknowledged(event.target.checked)} />{t("I understand the attachments will not be included", "添付ファイルが含まれないことを確認しました")}</label>
@@ -228,22 +254,10 @@ export default function SchedulePromptControl({
             <small>{t(`Repeats at the first run's local time. Weekly uses that weekday; monthly uses that day (or the month's last day when absent). Timezone: ${timezone}. Missed times are skipped; no catch-up burst is run.`, `初回実行と同じ現地時刻に繰り返します。毎週は初回と同じ曜日、毎月は同じ日（その日がない月は月末）です。タイムゾーン: ${timezone}。実行時刻を過ぎた回は飛ばし、まとめて実行しません。`)}</small>
           </>}
         </fieldset>
-        <div className="schedule-prompt-details"><span>{t("Mode", "モード")}: {mode} · {t("Model", "モデル")}: {model || t("Workspace default", "作業場所の既定")}</span><span>{t("Agent", "エージェント")}: {agentName || t("None", "なし")}</span><span title={cwd}>{cwd}</span><p>{prompt.trim() || t("The current draft is empty.", "下書きが空です。")}</p></div>
+        <div className="schedule-prompt-details"><span>{t("Mode", "モード")}: {modeLabel(mode, t)} · {t("Model", "モデル")}: {model || t("Workspace default", "作業フォルダの既定")}</span><span>{t("Agent", "エージェント")}: {agentName || t("None", "なし")}</span><span title={cwd}>{cwd}</span><p>{prompt.trim() || t("The current draft is empty.", "下書きが空です。")}</p></div>
         <div className="schedule-prompt-actions"><button type="button" className="secondary" disabled={saving} onClick={() => void reload()}><RefreshCw size={13} className={loading ? "spinning" : undefined} />{t("Refresh list", "一覧を更新")}</button><button type="button" className="primary" disabled={saving || disabled || !prompt.trim() || (hasAttachments && !attachmentsAcknowledged)} onClick={() => void schedulePrompt()}>{saving ? t("Saving…", "保存中…") : recurrence ? t("Schedule recurring", "繰り返し予約") : t("Schedule once", "1回予約")}</button></div>
         {(error || notice) && <p role={error ? "alert" : "status"} className={error ? "schedule-prompt-error" : "schedule-prompt-notice"}>{error || notice}</p>}
-        <section className="schedule-prompt-list" aria-label={t("Scheduled tasks", "予約タスク")}>
-          <h3>{t("Scheduled tasks", "予約タスク")}</h3>
-          {loading && <p role="status">{t("Loading…", "読み込み中…")}</p>}
-          {!loading && !items.length && <p className="subtle">{t("No scheduled tasks for this conversation.", "この会話に予約タスクはありません。")}</p>}
-          {items.map((item) => <article key={item.ID} className={`schedule-prompt-item${item.Status === "interrupted_unknown" ? " is-interrupted" : ""}`}>
-            <div><strong>{new Date(item.RunAt).toLocaleString()}</strong><span>{item.Status === "pending" ? t("Scheduled", "予約済み") : item.Status === "running" ? t("Running", "実行中") : t("Outcome unknown", "実行結果不明")}{item.Recurrence ? ` · ${item.Every || 1} ${item.Recurrence} · ${item.Occurrence || 0}/${item.StopAfter || (item.StopAt ? new Date(item.StopAt).toLocaleDateString() : t("until date", "日時まで"))} · ${item.Timezone || "UTC"}` : ""}</span><span>{item.Mode}{item.Model ? ` · ${item.Model}` : ""}{item.AgentName ? ` · ${item.AgentName}` : ""}</span><p>{item.Prompt}</p>
-              {item.Status === "interrupted_unknown" && <p role="alert">{t("The execution lease expired before the result was saved. It may still be running, may have completed, or may have changed files. It will not run again automatically. Check this conversation and workspace before scheduling it again.", "結果を保存する前に実行リースが期限切れになりました。まだ実行中、すでに完了、またはファイルを変更した可能性があります。自動再実行はしません。再予約する前に会話と作業フォルダーを確認してください。")}</p>}
-              {item.Status === "running" && <p role="status">{t("This task is running and cannot be cancelled here.", "このタスクは実行中です。ここからは取り消せません。")}</p>}
-            </div>
-            {(item.Status === "pending" || item.Status === "interrupted_unknown") && <button type="button" className="secondary" disabled={saving} onClick={() => void cancel(item.ID)}>{item.Status === "interrupted_unknown" ? t("Dismiss", "閉じる") : item.Recurrence ? t("Cancel series", "繰り返しを停止") : t("Cancel", "取消")}</button>}
-          </article>)}
-        </section>
-      </section>
-    </div>}
+        {!items.length && list}
+    </PromptDialog>}
   </>;
 }

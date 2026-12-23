@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Square, SquareCheck, X } from "lucide-react";
-import { Ring, type Tone } from "../charts";
+import { Blocks } from "../charts";
 import FitList from "../FitList";
 import {
   addTodo, clearDoneTodos, noteOf, reloadNote, reloadTodos, setNoteText, todosOf, toggleTodo, useNote, useTodos, type Todo,
@@ -109,7 +109,7 @@ function TodoRow({ todo, today, server, language, t }: { todo: Todo; today: stri
     <Icon size={16} aria-hidden="true" />
     <span className="nh-row-main"><strong title={todo.label}>{todo.label}</strong></span>
     {overdue ? <span className="nh-flag" aria-hidden="true">{t("Overdue", "期限切れ")}</span>
-      : todo.due ? <span className="nh-row-meta" aria-hidden="true">{dayLabel(todo.due, language)}</span> : null}
+      : todo.due ? <span className="nh-row-meta" aria-hidden="true">{todo.due === today ? t("Today", "今日") : dayLabel(todo.due, language)}</span> : null}
   </button>;
 }
 
@@ -244,12 +244,10 @@ function WeekBody({ cells, server, language, now, t }: { cells: Cells; server: s
     </button>;
   }
   if (!counts.total) return <p className="nh-note">{UNKNOWN} {t("Nothing is due this week.", "今週が期日のものはありません。")}</p>;
-  const parts: { key: string; label: string; value: number; tone: Tone }[] = [
-    { key: "done", label: t("Done", "済み"), value: counts.done, tone: "done" },
-    { key: "open", label: t("Not done", "未済"), value: counts.open, tone: "unknown" },
-    { key: "overdue", label: t("Overdue", "期限切れ"), value: counts.overdue, tone: "failed" },
-  ];
-  return <Ring parts={parts} center={cells.h === 1 ? undefined : `${counts.done} / ${counts.total}`} label={t(`This week: ${counts.done} of ${counts.total} done`, `今週：${counts.total} 件中 ${counts.done} 件済み`)} />;
+  return <div className="nh-foot-end">
+    <p className="nh-week"><b>{counts.done}</b> / {counts.total} <span>{t("done", "済み")}</span>{counts.overdue > 0 && <span className="nh-flag">{t(`${counts.overdue} overdue`, `期限切れ ${counts.overdue}`)}</span>}</p>
+    <Blocks done={counts.done} overdue={counts.overdue} total={counts.total} />
+  </div>;
 }
 
 function weekView({ cells, data, actions, t, language }: { cells: Cells; data: NextHomeData; actions: NextHomeActions; t: Translate; language: string }): WidgetView {
@@ -356,7 +354,7 @@ function newsView({ cells, data, actions, t, language }: { cells: Cells; data: N
   const shown = items.slice(0, newsRows(cells));
   return {
     state: "ready", answerNote, partial,
-    children: <FitList items={shown.map((item, index) => ({ key: `${index}-${item.url}`, node: <NewsRow item={item} now={data.now} language={language} t={t} /> }))} total={Math.min(items.length, newsRows(cells))} t={t} />,
+    children: <FitList className="nh-lead" items={shown.map((item, index) => ({ key: `${index}-${item.url}`, node: <NewsRow item={item} now={data.now} language={language} t={t} /> }))} total={Math.min(items.length, newsRows(cells))} t={t} />,
   };
 }
 

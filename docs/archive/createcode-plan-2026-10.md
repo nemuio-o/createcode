@@ -117,7 +117,7 @@ Check: `go build ./... && go vet ./... && go test ./...`。
 - 残（非UI・大物）: multi-agent/parallel(22-32), worktree(42/43), GitHub全機能(73-77), 通知/タスクセンター(87-89,129), per-file rules(63), references(72), session archive/trash(115/116), 長期メモリ(61), 独立完了監査(18)。F3 TUI / F8 desktop(105) は UI。
 
 ## 15. 最終ステータス（非UI）
-- F0/F1/F2/F5/F6/F7 は上記。UI（F3 TUI / F8 desktop）は `docs/createcode-ui-contract.md` に契約を用意し、画面は UI 工程（Claude Sonnet 5.5）で実装。
+- F0/F1/F2/F5/F6/F7 は上記。UI（F3 TUI / F8 desktop）は `docs/createcode-ui-contract.md` に契約を用意し、画面は UI 工程（デザイン担当）で実装。
 - Check: `go build ./... && go vet ./... && go test ./...`（全13パッケージ緑）。
 
 ## 16. Part B③ マルチエージェント／並列（ID22–32, 42/43）

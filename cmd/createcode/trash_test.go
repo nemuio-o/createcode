@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nemuio-o/createcode/internal/run"
 	"github.com/nemuio-o/createcode/internal/session"
 )
 
@@ -74,5 +75,53 @@ func TestTrashCmd(t *testing.T) {
 
 	if err := trashCmd([]string{"bogus"}); err == nil {
 		t.Fatal("unknown trash subcommand = nil error")
+	}
+}
+
+func TestDeleteCmdRejectsActiveRun(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "cc.db")
+	t.Setenv("CREATECODE_DB", db)
+
+	st, err := session.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	id, err := st.CreateSession(ctx, "active", "/", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run.New(st.DB()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`INSERT INTO run(id,session_id,status,time_created,time_updated) VALUES(?,?,?,?,?)`, "run_"+id, id, "running", 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+
+	err = deleteCmd([]string{id})
+	if err == nil || !strings.Contains(err.Error(), "active run") {
+		t.Fatalf("delete active session err = %v, want active run refusal", err)
+	}
+
+	st2, err := session.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st2.Close()
+	if _, err := st2.GetSession(ctx, id); err != nil {
+		t.Fatalf("session was deleted despite active run: %v", err)
+	}
+	if _, err := st2.DB().Exec(`UPDATE run SET status='completed' WHERE session_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	st2.Close()
+	out := captureStdout(t, func() {
+		if err := deleteCmd([]string{id}); err != nil {
+			t.Fatalf("delete completed session: %v", err)
+		}
+	})
+	if !strings.Contains(out, "deleted session") {
+		t.Fatalf("delete out = %q", out)
 	}
 }

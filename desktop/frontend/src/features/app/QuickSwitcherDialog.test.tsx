@@ -4,6 +4,7 @@ import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import QuickSwitcher from "./QuickSwitcherDialog.tsx";
+import { NOTHING_WAITING } from "./waiting";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
 Object.assign(globalThis, {
@@ -136,12 +137,12 @@ test("quick switcher shows each thread's state, puts waiting threads first and l
   try {
     await act(async () => root.render(createElement(QuickSwitcher, {
       sessions, projects: [{ path: "C:\\work\\shop", name: "Shop" }],
-      statusOf: (id: string) => id === "s2" ? { status: "approval" as const, approvalCount: 1 } : { status: "idle" as const, approvalCount: 0 },
+      statusOf: (id: string) => id === "s2" ? { status: "waiting" as const, waiting: { ...NOTHING_WAITING, plan: 1 } } : { status: "idle" as const, waiting: NOTHING_WAITING },
       onOpenSession() {}, onOpenProject() {}, onClose() {},
     })));
     const rows = [...container.querySelectorAll('[role="option"]')];
     assert.equal(rows[0].querySelector(".app-switcher-title")?.textContent, "Add billing", "the thread waiting for a decision comes first");
-    const mark = rows[0].querySelector(".session-status-icon.is-approval");
+    const mark = rows[0].querySelector(".session-status-icon.is-waiting");
     assert.ok(mark, "the same needs-decision mark as the tabs");
     assert.ok(mark!.getAttribute("aria-label"), "the mark names its state");
     assert.equal(rows[1].querySelector(".session-status-icon"), null, "an idle thread keeps the plain icon");

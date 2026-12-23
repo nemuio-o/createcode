@@ -193,7 +193,7 @@ export function SearchSettings() {
       {box.canSetUp ? <>
         <ul className="pv-note search-consent">
           <li>{box.method === "native"
-            ? t("Downloads SearXNG and the Python it needs (about 170 MB) into CreateCode's own folder on this server, and runs it only while CreateCode's server runs. Other computers cannot reach it.", "SearXNG と、動かすのに必要な Python（合わせて約170MB）を、このサーバーの CreateCode 専用フォルダーに入れます。CreateCode のサーバーが動いている間だけ動き、ほかのPCからは使えません。")
+            ? t("Downloads SearXNG and the Python it needs (about 170 MB) into CreateCode's own folder on this server, and runs it only while CreateCode's server runs. Other computers cannot reach it.", "SearXNG と、動かすのに必要な Python（合わせて約170MB）を、このサーバーの CreateCode 専用フォルダに入れます。CreateCode のサーバーが動いている間だけ動き、ほかのPCからは使えません。")
             : t("Downloads SearXNG and runs it in a container on this server. Other computers cannot reach it.", "SearXNG をダウンロードし、このサーバーのコンテナで動かします。ほかのPCからは使えません。")}</li>
           <li>{t("Search terms go from SearXNG to outside search sites.", "検索する言葉は、SearXNG から外部の検索サイトへ送られます。")}</li>
         </ul>

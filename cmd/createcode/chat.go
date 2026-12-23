@@ -212,10 +212,10 @@ func (c *chatUI) send(text string) error {
 		text = objectivePrompt(c.goal, text)
 		c.firstTurn = false
 	}
-	turnCtx := c.ctx
+	turnCtx := provider.WithSessionID(c.ctx, c.sessionID)
 	if c.timeout > 0 {
 		var cancel context.CancelFunc
-		turnCtx, cancel = context.WithTimeout(c.ctx, c.timeout)
+		turnCtx, cancel = context.WithTimeout(turnCtx, c.timeout)
 		defer cancel()
 	}
 	spinner := cliui.StartSpinner(c.term.Out, "thinking · "+shortModel(c.model), c.term.Interactive(), c.term.Theme())

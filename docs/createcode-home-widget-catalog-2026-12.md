@@ -8,6 +8,7 @@
 2. 表示の形は情報の種類で決まる（下の文法表）。サイズで変わるのは「同じベクトルをどれだけ見せるか」だけ。大きくしても別の問いの答えは足さない。ただし、縦に 3 行以上ある量・割合・時系列のウィジェットは、同じ対象の内訳と件数（何が入っているか、合計や平均）まで出す（2026-12-15 見直し）。
 3. **最小サイズは「問いの答えが読める大きさ」**（2026-12-15 見直し）：短い数字 1 つで答えになるものだけ 1x1（名前も必ず見せる）、名前 1 行で答えになるものは 2x1、名前の行の一覧は 2x2、名前と理由を並べて読むものは 3x2。
    サイズは列 x 行（1x1〜6x4 セル、セル 112x96px 以上）。行が増えると項目数が増え、列が増えると文字（パス・題名）が長く見えるだけ。表に書いていない中間サイズはこの規則で決める。
+   見出しの形は 3 つ（2026-12-23 決定、案 A）。**値**: 小さな名前の下に答えを 28px。**件数**: 44px の数字の横に名前（判断待ち・実行中・開いている PR）。**1 行**: 名前と答えを同じ行に置き、中身を主役にする。読んだ時刻は 3 行以上で足元に出し、低いときは名前に重ねたときに出す。
 4. 行は必ず実物の名前を出す（スレッド名＋プロジェクト名、PR 番号と題名、プロジェクト相対のファイル名）。内部 ID・生のパスは出さない。不明な値は「—」で、0 にしない。
 5. アプリが実際に取れるデータ（関数・エンドポイントを明記）だけを使う。状態を変える操作（承認・拒否・止める・解決）は確認の段を経る。色は意味を足すだけで、必ず印（glyph）と言葉を併記する。
 
@@ -18,8 +19,8 @@
 | 対象の集合・一覧（object-list） | 件数の大きな数字＋印、または先頭 1 件 | 数字＋先頭 1 件 → 行の一覧（FitList）→ 行ごとの 2 行目（同じ対象の詳細）とインライン操作 | approvals, needs-check, running, scheduled, results, resume, uncommitted-files, branch-sync, recent-commits, open-prs, failing-checks, releases, projects, pinned, restore-points, todos, news |
 | 対象ごとの時間（duration-per-object） | 最長の時間を数字で | 最長＋その対象名 → 対象ごとの時計（上限で 1 周する輪、値は中に文字で） | decision-wait, run-silence |
 | 対象ごとの大きさ（magnitude per object） | 合計の数字 | 対象ごとの行＋追加と削除の割合の四角（大きい順） | changed-lines |
-| 割合・内訳（ratio） | 「4 / 5」や割合の数字 | 小さな輪＋値 → 大きな輪＋凡例（値を文字で）→ 内訳の中身・対象ごとの縦棒 | outcome-mix, storage-room, usage-by-model, week-progress |
-| 時系列（time-series） | 今日の値 | 小さな折れ線か棒 → 長い期間 → 日 x 時刻の濃淡表、合計や平均 | activity, timeline, ci-history, usage-daily |
+| 割合・内訳（ratio） | 「4 / 5」や割合の数字 | 1 本の横棒（件数の少ないものは 1 件 1 つの四角、対象が多いものは対象ごとの横棒）＋凡例（値を文字で）→ 内訳の中身・対象ごとの縦棒 | outcome-mix, storage-room, usage-by-model, week-progress |
+| 時系列（time-series） | 今日の値 | 棒（今日だけ濃い色）→ 長い期間 → 日 x 時刻の濃淡表、合計や平均 | activity, timeline, ci-history, usage-daily |
 | 系統の状態（system-status） | 状態の印＋一語 | 問題のある系統の行 → すべての系統を見出しでまとめた行 | connections |
 | 自由文（free-text） | 1 行目 | 入るだけの行 → その場で編集 | note |
 
@@ -31,9 +32,9 @@
 
 | id | 名前 | 問い | 種類 | 最小〜最大 | サイズごとの見せ方 | データの出どころ |
 |---|---|---|---|---|---|---|
-| approvals | 判断待ち（Waiting for you） | 今、自分の判断を待っているのはどれか | object-list | 3x2〜6x4 | 1x1: 件数＋印＋「件の判断待ち」、タップで最も古い 1 件のスレッド。2-3x1: 件数＋先頭 1 件（種類の言葉・題名・スレッド名）。2-3x2-4: 依頼順の行（承認／質問・題名・スレッド名・プロジェクト名）、「ほか N 件」。4x2 以上: 2 行目に承認の対象（コマンド／ファイル 1 行、120 字）か質問文。行タップ → openSession（判断の欄）。インラインの許可／拒否と時刻は置かない | App.tsx `items<Approval>('/approvals?status=pending')` ＋ `items<PendingQuestion>('/questions')`、widgets.tsx `waitingItems()`、`approvalTitle()`、`sessionTitle()`、プロジェクト名は `projects[].name`（パスは出さない）。要実装: `approvalsState` / `questionsState` |
-| decision-wait | 待ち時間（Wait time） | 判断待ちのそれぞれは、許された時間のうちどれだけ待たされているか | duration-per-object | 1x1〜6x4 | 1x1: 名前と最長の経過「3:40」。2-3x1: 最長＋スレッド名。2 行以上: 判断ごとの時計（許された時間を 1 周として埋まる輪、長い順）、輪の中に経過、下にスレッド名と上限。上限が不明なら点線の輪。1 列に 1 個、行が 1 つ増えるごとに 1 段 | approvals と同じ。経過 = `data.now - requested_at / created_at`、窓 = `expires_at - 開始`（既定 300 秒: `agentrun.ApprovalTimeout()` serve.go、`askTimeout()` serve_questions.go）。`expires_at` 不明なら上限「—」 |
-| needs-check | 確認が必要（Needs checking） | 失敗・中断したまま片づいていない実行はどのスレッドか | object-list | 3x2〜6x4 | 1x1: 未解決の件数＋警告の印。2-3x1: 件数＋最新 1 件（中断／失敗・スレッド名）。2-3x2-4: 行（種類・スレッド名・プロジェクト名）。4x2 以上: 2 行目に理由の 1 行目（120 字、絶対パスはファイル名に縮める。中断は固定文）、行末「確認した」→「確定」の 2 段で解決 | `GET /notifications?limit=500` を `category==='run_failure' && !resolved_at` で絞り `incident_id` で重複除去（run.interrupted を含む）。解決は要実装 `resolveNotice` → `POST /notifications/{id}/resolve`（Idempotency-Key 付き）。要実装 `noticesState` |
+| approvals | 判断待ち（Waiting for you） | 今、自分の判断を待っているのはどれか | object-list | 3x2〜6x4 | 件数を 44px、カード全体を「判断待ち」の色にする。いちばん古い 1 件のスレッド名・求めている内容（コマンド／ファイル／質問の 1 行）・主ボタン「内容を見て決める」（スレッドを開くだけ。許可と拒否はスレッドの判断の箱で行う）と「次：…」。3 行以上: 残りを依頼順の行で続ける | App.tsx `items<Approval>('/approvals?status=pending')` ＋ `items<PendingQuestion>('/questions')`、widgets.tsx `waitingItems()`、`approvalTitle()`、`sessionTitle()`、プロジェクト名は `projects[].name`（パスは出さない）。要実装: `approvalsState` / `questionsState` |
+| decision-wait | 待ち時間（Wait time） | 判断待ちのそれぞれは、許された時間のうちどれだけ待たされているか | duration-per-object | 1x1〜6x4 | 見出しと最長の経過を 1 行に。1 行: 最長＋スレッド名。2 行以上: 判断ごとの時計（許された時間で 1 周する輪、長い順）、輪の中に経過、下にスレッド名と上限。2 個なら輪を大きくする。上限が不明なら点線の輪 | approvals と同じ。経過 = `data.now - requested_at / created_at`、窓 = `expires_at - 開始`（既定 300 秒: `agentrun.ApprovalTimeout()` serve.go、`askTimeout()` serve_questions.go）。`expires_at` 不明なら上限「—」 |
+| needs-check | 確認が必要（Needs checking） | 失敗・中断したまま片づいていない実行はどのスレッドか | object-list | 3x2〜6x4 | 理由を 16px の見出しにした行（失敗は赤、中断は通常の色）、下に種類・スレッド名・プロジェクト名。4x3 以上: 行末「確認した」→「確定」の 2 段で解決 | `GET /notifications?limit=500` を `category==='run_failure' && !resolved_at` で絞り `incident_id` で重複除去（run.interrupted を含む）。解決は要実装 `resolveNotice` → `POST /notifications/{id}/resolve`（Idempotency-Key 付き）。要実装 `noticesState` |
 
 ### 実行（Runs）
 
@@ -41,14 +42,14 @@
 
 | id | 名前 | 問い | 種類 | 最小〜最大 | サイズごとの見せ方 | データの出どころ |
 |---|---|---|---|---|---|---|
-| running | 実行中（Running） | 今、どの作業が動いていて、どれが順番待ちか | object-list | 2x2〜4x3 | 1x1: 動いている数＋「N 件待ち」。2-3x1: 数＋最も古く動いている 1 件。2-3x2-3: 行（状態の印＋語〔実行中／判断待ち／待ち〕・スレッド名・プロジェクト・開始時刻）。4x2-3: 依頼文の 1 行目・エージェント名・サブエージェント数、実行中の行に「止める」（「止めますか？ 止める／続ける」の確認を経て `stopRun`）。判断待ちの行には「止める」を出さない | App.tsx `json('/status')`（ListRuns、limit 100、kind!='job'）、`sessionTitle()`、`projectName(run.CWD)`、判断待ちは `data.approvals[].run_id` と `data.questions`。要実装: Home 用の止める確認、`statusAt` |
+| running | 実行中（Running） | 今、どの作業が動いていて、どれが順番待ちか | object-list | 2x2〜4x3 | 件数を 44px、横に最長の経過。1 件 1 行: スレッド名・プロジェクト（実行中以外は状態の語）・経過の横棒（1 時間で満ちる）・分。4x3: 依頼文・エージェント名・サブエージェント数と「止める」（確認つき） | App.tsx `json('/status')`（ListRuns、limit 100、kind!='job'）、`sessionTitle()`、`projectName(run.CWD)`、判断待ちは `data.approvals[].run_id` と `data.questions`。要実装: Home 用の止める確認、`statusAt` |
 | run-silence | 更新の止まった実行（No recent update） | 動いている実行のうち、どれがどれだけ長く記録を更新していないか | duration-per-object | 2x1〜3x3 | 2-3x1: 最長＋スレッド名・プロジェクト。2 行以上: 実行ごとの時計（10 分で 1 周、超えたら色が変わる）。3x3: 10 分超の行に「止める」（確認つき）。判断待ちの実行は数だけ注記 | `/status` の RUNNING、判断待ち（`approvals[].run_id`・`questions` の session）を除外。無音 = `data.now - run.UpdatedAt`、`STUCK_AFTER`（10 分）は目盛りのみ。charts.tsx `HBars` |
-| scheduled | 予定された実行（Scheduled） | 次にどの作業がいつ動く予定か | object-list | 2x1〜4x3 | 1x1: 「25 分後」＋スレッド名 1 行。2-3x1: 次の 1 件（スレッド名・プロジェクト・時刻）。2-3x2-3: RunAt 順の行。4x2-3: 2 行目に繰り返し（Recurrence/Every）・終了（StopAt）・依頼文。行タップ → スレッド | 要実装 `feedPathsFor('scheduled')` → `GET /schedules?status=active`（serve_monitor.go `handleSchedules`、SchedulePromptControl.tsx と同じ） |
-| results | 最近の結果（Recent results） | 最近どの実行が終わり、それぞれどう終わったか | object-list | 2x2〜4x4 | 1x1: 最新の結果（状態の印＋語・スレッド名 2 行・何分前）。2-3x1: 最新 1 件。2-3x2-4: 行（状態・スレッド名・プロジェクト・終了時刻）。4x2-4: 失敗・止めた行に理由（Error / StopReason）と依頼文 1 行目。行タップ → openSession（実行への直接移動はない） | `/status` の DONE/FAILED/STOPPED、`EndedAt‖UpdatedAt` の新しい順 |
-| outcome-mix | 結果の割合（Outcome mix） | この 24 時間に終わった実行のうち、どれだけ成功し、どれだけ失敗したか | ratio | 1x1〜4x3 | 1x1: 名前と「4 / 5 完了」。1 行: 小さな輪＋件数。2x2: 輪（中に成功の割合）＋凡例。4 列か 3 行以上: 輪＋プロジェクトごとの縦棒（完了・失敗・止めたを積む、失敗の多い順） | `/status` または activity と同じ `/runs?limit=200`、`resultParts()`、`ShareBar`。24 時間に何もなければ「—」 |
-| resume | 続きから（Pick up） | 止まっているスレッドのうち、最後に触ったのはどれか | object-list | 2x2〜4x4 | 1x1: 題名 2 行＋何分前。2-3x1: 題名・プロジェクト・何分前。2-3x2-4: 行。4x3-4: プロジェクトの見出しでまとめる。動いている・判断待ちのスレッドは除く | `items('/sessions?limit=200')` の非アーカイブ、`/status` の RUNNING/WAITING と approvals/questions の session を除外、`updated_at` 順 |
-| activity | 始めた実行の数（Runs started） | いつ、どれだけの実行を始めたか | time-series | 1x1〜6x4 | 1x1: 名前と今日の数。1 行: 24 時間の小さな棒。2 行: 7 日（5 列以上は 14 日）の棒。3 行以上: 7 日 x 24 時間の濃淡表と日ごとの合計。読み込んだ範囲より前は「—」と空の枠（0 にしない） | 要実装 `feedPathsFor('activity')` → `GET /runs?limit=200`（serve.go `handleRuns` → `ListRunsPage`）、無ければ `/status`。`localDay()`、charts.tsx `Bars`（missingLabel） |
-| timeline | 実行の時間帯（Run timeline） | この数時間、どのプロジェクトでいつ実行が動いていたか | time-series | 3x1〜6x4 | 2-3x1: 6 時間の合算 1 本、見出し「6 時間のうち 2 時間 10 分」。3-4x2-4: プロジェクトごとの帯（6 時間）。5 列: 12 時間。6 列: 24 時間。帯は単色、実行中は右端を開いて「今」。結果の色・止まっている印は付けない | `/runs?limit=200` または `/status`、開始 `CreatedAt‖UpdatedAt`、終了 `EndedAt` か now、`projectKey(run.CWD)`、charts.tsx `TimeBands` |
+| scheduled | 予定された実行（Scheduled） | 次にどの作業がいつ動く予定か | object-list | 2x1〜4x3 | 次の時刻を大きく、横に「25 分後」。次の作業名とプロジェクト。2 行以上: RunAt 順の行。4x3: 繰り返し・終了・依頼文 | 要実装 `feedPathsFor('scheduled')` → `GET /schedules?status=active`（serve_monitor.go `handleSchedules`、SchedulePromptControl.tsx と同じ） |
+| results | 最近の結果（Recent results） | 最近どの実行が終わり、それぞれどう終わったか | object-list | 2x2〜4x4 | 最新の結果の語を大きく、横に何分前。行: 結果の印（完了は四角・失敗は丸・止めたは灰色）・スレッド名・時刻。4 列: 失敗と止めた行に理由 | `/status` の DONE/FAILED/STOPPED、`EndedAt‖UpdatedAt` の新しい順 |
+| outcome-mix | 結果の割合（Outcome mix） | この 24 時間に終わった実行のうち、どれだけ成功し、どれだけ失敗したか | ratio | 1x1〜4x3 | 「6 / 8 完了」を大きく。1 行: 結果ごとの件数。2 行以上: 完了・失敗・止めたの 1 本の横棒＋凡例。4 列か 3 行以上: プロジェクトごとの縦棒（失敗の多い順） | `/status` または activity と同じ `/runs?limit=200`、`resultParts()`、`ShareBar`。24 時間に何もなければ「—」 |
+| resume | 続きから（Pick up） | 止まっているスレッドのうち、最後に触ったのはどれか | object-list | 2x2〜4x4 | 先頭 1 件の題名を 16px、下にプロジェクト、行末に何分前。2 件目からは普通の行。4x3 以上: プロジェクトの見出しでまとめる | `items('/sessions?limit=200')` の非アーカイブ、`/status` の RUNNING/WAITING と approvals/questions の session を除外、`updated_at` 順 |
+| activity | 始めた実行の数（Runs started） | いつ、どれだけの実行を始めたか | time-series | 1x1〜6x4 | 今日の数を大きく。1 行: 24 時間の棒。2 行: 7 日（5 列以上は 14 日）の棒、今日だけ濃い色。3 行以上: 7 日 x 24 時間の濃淡表と日ごとの合計。読み込んだ範囲より前は空の枠（0 にしない） | 要実装 `feedPathsFor('activity')` → `GET /runs?limit=200`（serve.go `handleRuns` → `ListRunsPage`）、無ければ `/status`。`localDay()`、charts.tsx `Bars`（missingLabel） |
+| timeline | 実行の時間帯（Run timeline） | この数時間、どのプロジェクトでいつ実行が動いていたか | time-series | 3x1〜6x4 | 動いていた時間の合計（「2 時間 19 分」）を大きく。1 行: 6 時間の合算 1 本。2 行以上: プロジェクトごとの帯（3〜4 列 6 時間・5 列 12 時間・6 列 24 時間）。帯は単色、結果の色は付けない | `/runs?limit=200` または `/status`、開始 `CreatedAt‖UpdatedAt`、終了 `EndedAt` か now、`projectKey(run.CWD)`、charts.tsx `TimeBands` |
 
 ### コード（Code）
 
@@ -57,34 +58,34 @@
 | id | 名前 | 問い | 種類 | 最小〜最大 | サイズごとの見せ方 | データの出どころ |
 |---|---|---|---|---|---|---|
 | uncommitted-files | コミット前のファイル（Uncommitted files） | このプロジェクトでまだコミットしていないファイルはどれか | object-list | 2x1〜4x4 | 1x1: ファイル数＋プロジェクト名。2-4x1: 数＋並びの先頭 1 件（! > M > A > D > U、同順位はパス順。「最新」とは言わない）。2-4x2: 4 行。x3: 7 行、x4: 11 行（印ごとにまとめる、rename は「from 元パス」の副行で 2 行分）。タップ先はすべて openProjectGit(path,'changes',file)（無ければ openProject） | gitSummary.ts `useGitSummaries` → `GET /git/status?cwd=`（Files[].Path/OrigPath/Index/Worktree）、`changeMark()`、`middlePath()` |
-| changed-lines | 変更の行数（Changed lines） | コミット前の変更はどのファイルでどれだけ大きいか | magnitude per object | 3x2〜6x4 | 合計「+120 −40」を見出しに、ファイルの行（追加＋削除の多い順、文字「+a −d」と、追加と削除の割合を示す 5 つの四角）。x2: 4 行、x3: 7 行、x4: 10 行。不明（null）は「—」と枠だけの四角で末尾 | `GET /git/status?cwd&includeLineStats=true`（LineStats、LineStatsTruncated、LineStatsAvailable）。413（ErrNumstatOutputTooLarge）は「行数を読めませんでした」 |
-| branch-sync | ブランチの遅れ（Branch sync） | どのブランチが upstream より遅れている・未送信か | object-list | 2x1〜4x4 | 1x1: 現在のブランチの「2 behind · 1 ahead」か「In sync」。2-4x1: ブランチ名 → upstream 名と数。2-4x2-4: ずれのあるブランチの行（behind の多い順）、x2: 4、x3: 7、x4: 10、揃っているものは足元に件数。コミットの件名は出さない | 1 行のサイズ: `/git/status`（Branch, Upstream, Ahead, Behind。要実装: StatusReply に追加）、Upstream が空なら「—」＋「upstream なし」。2 行以上: `GET /git/branch-admin?cwd&limit=50` を `local === true` で絞る。nil は「—」 |
-| recent-commits | 最近のコミット（Recent commits） | このプロジェクトに最近入ったコミットは何か | object-list | 3x2〜4x4 | 2-4x1: 最新の件名＋相対時刻。2-4x2-4: 2 行の行（件名／短いハッシュ・時刻、3 列以上で作者とタグ）、x2: 3、x3: 5、x4: 8。行 → openProjectGit(path,'history',hash) | `GET /git/history?cwd=&limit=<件数+1>`（hash, subject, author, date, decorations, nextCursor） |
-| open-prs | 開いている PR（Open pull requests） | このリポジトリで開いている PR はどれか | object-list | 3x2〜4x4 | 1x1: PR 数＋リポジトリ名。2-4x1: 数＋最新「#123 題名」。2-4x2-4: 2 行の行（「#n 題名」／「Draft · head → base · <日付>」、3 列以上で作者）、新しい順、x2: 3、x3: 5、x4: 8。経過日数は出さない（日付は並び順のラベルのみ）。CI とレビューの状態は出さない | githubSummary.ts `readGithubSummary()`: `GET /github?cwd`、`GET /github/prs?cwd&state=open&limit=50`。`externalGithubURL()` |
+| changed-lines | 変更の行数（Changed lines） | コミット前の変更はどのファイルでどれだけ大きいか | magnitude per object | 2x2〜6x4 | 合計「+169 −31」を大きく（増えた行は緑・減った行は赤）、割合の横棒。2x2: 合計・横棒・ファイル数とプロジェクト。3 列以上: ファイルの行（文字「+a −d」と 5 つの四角、大きい順）。不明は「—」 | `GET /git/status?cwd&includeLineStats=true`（LineStats、LineStatsTruncated、LineStatsAvailable）。413（ErrNumstatOutputTooLarge）は「行数を読めませんでした」 |
+| branch-sync | ブランチの遅れ（Branch sync） | どのブランチが upstream より遅れている・未送信か | object-list | 2x1〜4x4 | ずれている本数を大きく。行: ブランチ名・遅れと未送信の数・中央から左が遅れ、右が未送信の横棒（遅れの多い順） | 1 行のサイズ: `/git/status`（Branch, Upstream, Ahead, Behind。要実装: StatusReply に追加）、Upstream が空なら「—」＋「upstream なし」。2 行以上: `GET /git/branch-admin?cwd&limit=50` を `local === true` で絞る。nil は「—」 |
+| recent-commits | 最近のコミット（Recent commits） | このプロジェクトに最近入ったコミットは何か | object-list | 3x2〜4x4 | 見出しと最新の時刻を 1 行に。コミットを 1 本の線でつないだ行（件名／短いハッシュ・時刻・作者）、最新の点だけ塗る。行 → 履歴のそのコミット | `GET /git/history?cwd=&limit=<件数+1>`（hash, subject, author, date, decorations, nextCursor） |
+| open-prs | 開いている PR（Open pull requests） | このリポジトリで開いている PR はどれか | object-list | 3x2〜4x4 | 件数を 44px。2 行の行（「#n 題名」／「head → base・日付・作者」）、新しい順。CI とレビューの状態は出さない | githubSummary.ts `readGithubSummary()`: `GET /github?cwd`、`GET /github/prs?cwd&state=open&limit=50`。`externalGithubURL()` |
 | failing-checks | 失敗している CI（Failing CI） | 今、失敗したままの CI（GitHub Actions）はどれか | object-list | 2x1〜4x4 | 1x1: 失敗中の数（関連する run があり失敗なしの時だけ「Passing」）。2-4x1: 数＋最新の失敗「workflow · PR #n または branch」。2-4x2-4: 2 行の行（workflow／PR 題名か branch・時刻）、x2: 3、x3: 5、x4: 8。行 → その run を GitHub で開く | `readGithubSummary()` の `GET /github/runs?repo&limit=50`、workflow@branch ごとの最新で `githubRunState(run).tone==='bad'`。対象は既定ブランチ（`/git/branch-admin.defaultBranch`）と開いている PR の headRefName のみ |
-| ci-history | CI の推移（CI history） | 既定ブランチの CI は最近安定しているか | time-series | 3x1〜6x3 | 2-6x1: 最近動いた 1 workflow の点の並び（8〜15 個）＋最後の状態の語。3-6x2: 3 workflow × 最大 10 回。3-6x3: 6 workflow × 最大 15 回（データがある分だけ、水増ししない）。点は形とラベルでも区別 | 別取得 `GET /github/runs?repo&branch=<defaultBranch>&limit=100`。既定ブランチ不明なら絞らず「全ブランチ」と注記。`runTone()`、charts.tsx `DotStrip` |
-| releases | リリース（Releases） | このリポジトリで最近公開したのはどの版か | object-list | 2x1〜3x3 | 2-3x1: 最新の tag と公開日。2-3x2-3: 2 行の行（tag＋名前／日付、「Pre-release」は文字）、x2: 3、x3: 5。間隔は出さない | `GET /github/releases?cwd=&limit=<件数+1>`（`handleGitHubReleases`）、`isDraft` を除外。`/updates`（CreateCode 自身の CHANGELOG）は使わない |
+| ci-history | CI の推移（CI history） | 既定ブランチの CI は最近安定しているか | time-series | 3x1〜6x3 | 1 行: 最近動いた 1 workflow の印の並び（1 列に 6 回分）＋最後の状態の語。2 行: 3 workflow × 最大 10 回、3 行: 6 workflow × 最大 15 回（ある分だけ）。成功は緑の角丸の四角、失敗は赤い丸 | 別取得 `GET /github/runs?repo&branch=<defaultBranch>&limit=100`。既定ブランチ不明なら絞らず「全ブランチ」と注記。`runTone()`、charts.tsx `DotStrip` |
+| releases | リリース（Releases） | このリポジトリで最近公開したのはどの版か | object-list | 2x1〜3x3 | 最新の tag を大きく。下にその名前か公開日、続けて前の版の行 | `GET /github/releases?cwd=&limit=<件数+1>`（`handleGitHubReleases`）、`isDraft` を除外。`/updates`（CreateCode 自身の CHANGELOG）は使わない |
 
 ### 作業場所（Workspace）
 
 | id | 名前 | 問い | 種類 | 最小〜最大 | サイズごとの見せ方 | データの出どころ |
 |---|---|---|---|---|---|---|
-| projects | プロジェクト（Projects） | 各プロジェクトは今どの状態か（先に手を入れるべきはどれか） | object-list | 2x2〜6x4 | 状態は 1 つの序列: 判断待ち > 失敗（24 時間）> 実行中 > 変更あり > 待機、または「—」（不明）。1x1: 先頭のプロジェクト名＋状態の印と語。2x1・1x2・2x2: 上位 2〜4 件。3-4x2-4: 上位 6〜12 件、「ほか N 件」。5 列以上: 全件（最大 24）を 2 段に、当てはまる状態の語をすべて小さく並べる。件数・表は出さない | `GET /api/v1/projects`（`uniqueByFolder` / `projectKey`）、状態は `projectLines()` と同じ計算（approvals、runs、`data.git` の useGitSummaries）。`runState !== 'ready'` なら「—」＋「実行の状態は不明」 |
+| projects | プロジェクト（Projects） | 各プロジェクトは今どの状態か（先に手を入れるべきはどれか） | object-list | 2x2〜6x4 | 状態は 1 つの序列: 判断待ち > 失敗（24 時間）> 実行中 > 変更あり > 待機、または「—」（不明）。1x1: 先頭のプロジェクト名＋状態の印と語。2x1・1x2・2x2: 上位 2〜4 件。3-4x2-4: 上位 6〜12 件、「ほか N 件」。5 列以上: 全件（最大 24）を 2 段に、当てはまる状態の語をすべて小さく並べる。件数・表は出さない。語には状態の色を付ける（判断待ち・失敗） | `GET /api/v1/projects`（`uniqueByFolder` / `projectKey`）、状態は `projectLines()` と同じ計算（approvals、runs、`data.git` の useGitSummaries）。`runState !== 'ready'` なら「—」＋「実行の状態は不明」 |
 | pinned | 固定したもの（Pinned） | 自分で固定したスレッドとプロジェクトはどれか | object-list | 2x1〜3x4 | 1x1: 最初の 1 件の名前＋種類の印。2x1・1x2・2x2: 2〜4 件。3x2-4: 最大 12 件、スレッドにプロジェクト名を添える。ギャラリーの説明で「サイドバーを閉じている時に」と明記 | `projects` の favorite（/projects の順）→ `sessions` の pinned && !archived（サイドバーの順）。名前の代わりは `folderName(path)`（生のパスは出さない） |
 | connections | つながり（Connections） | サーバー・点検項目・MCP は動いているか、壊れているのはどれか | system-status | 2x1〜4x4 | 1x1: 全体の状態を一語（動作中／問題あり／未接続／一部不明）、「問題 2」は小さく。2x1〜3x2: 問題のある系統 2〜5 件、無ければ「N 個とも動作中」。3x3 以上: すべての系統を問題を先頭に、サーバー／点検／MCP の見出しでまとめる。タップ先はすべて openSettings() | `data.connected`、`GET /api/v1/diagnostics`（checks）、`GET /api/v1/mcp`（servers）。`/terminals` は外す。読めない系統は「不明 —」で動作中に数えない |
-| storage-room | 空き容量（Disk space） | データを置くディスクに余裕はあるか | ratio | 1x1〜4x4 | 1x1: 名前と「84 GiB 空き」。1 行: 小さな輪＋内訳。2 行: 輪（中に空きの割合）＋凡例（データベース・ほかのファイル・空き）。3 行以上: データベースの中身の輪（メッセージ・実行ほか・回収できる分。4 列か 4 行で出す）と、スレッド・保管済み・ゴミ箱・メッセージの件数。回収は設定の確認を経る | `GET /api/v1/storage`（`handleStorage` → StorageStats: db_bytes, reclaim_bytes, observed_at, disk_volume?）。disk_volume が無ければ「ディスクの大きさは不明」、db_bytes 無しは「—」 |
+| storage-room | 空き容量（Disk space） | データを置くディスクに余裕はあるか | ratio | 1x1〜4x4 | 「84 GiB 空き」を大きく。1 行: 内訳の横棒。2 行: 横棒＋凡例（データベース・ほかのファイル・空き）。3 行以上: データベースの中身の横棒と、スレッド・保管済み・ゴミ箱・メッセージの件数。回収は設定の確認画面で行う | `GET /api/v1/storage`（`handleStorage` → StorageStats: db_bytes, reclaim_bytes, observed_at, disk_volume?）。disk_volume が無ければ「ディスクの大きさは不明」、db_bytes 無しは「—」 |
 | restore-points | 戻れる地点（Restore points） | 最近のスレッドのうち、ファイルを戻せるのはどれか | object-list | 3x2〜4x4 | 1x1: 戻せる直近のスレッド名＋「N ファイルを戻せる」。2x1・2x2: 2〜4 件。3x2 以上: 最大 10 件、プロジェクト名つき。戻す操作はスレッドの確認の中だけ | 直近 10 件の非アーカイブ session ごとに `GET /api/v1/sessions/{id}/checkpoints`（`handleCheckpoints` → `{items:[{path,existed,action}], revision}`）、`action` が空でない数。409 は「作業場所が変わった」で足元の注記に回す |
-| usage-daily | 日ごとの使用量（Daily usage） | 毎日どれだけトークンを使っているか、今日は多いか | time-series | 1x1〜6x4 | 1x1: 名前と今日のトークン数。1 行: 今日＋7 日の折れ線。2 行: 面つきの折れ線 14 日（5 列以上は 30 日）、記録前の日は「記録なし」の空き、ポインターを重ねた日の値。3 行以上: 期間の合計・1 日の平均・最も多い日・送信 / 受信。費用は出さない | `GET /api/v1/usage?bucket=day&days=N`（`handleUsage` → DailyReport: recording_since, days） |
-| usage-by-model | モデル別の使用量（Usage by model） | 直近 30 日のトークンはどのモデルに偏っているか | ratio | 2x1〜4x3 | 1 行: 小さな輪＋割合。2 行以上: 輪（中に 1 位の割合）＋凡例。色は上位 3 件だけ、4 位以下は灰色の「その他」。3 行以上: 「その他」の中身も名前と量で出す。費用は出さない。タップ先は openSettings() 1 つ | `GET /api/v1/usage?since=30d`（Report.models）。トークン不明が過半なら「—」＋「トークンが報告されていません」 |
+| usage-daily | 日ごとの使用量（Daily usage） | 毎日どれだけトークンを使っているか、今日は多いか | time-series | 1x1〜6x4 | 今日の量を大きく。1 行: 7 日の棒。2 行: 14 日（5 列以上は 30 日）の棒、今日だけ濃い色、記録前の日は「記録なし」の空き。3 行以上: 期間の合計・1 日の平均・最も多い日・送信 / 受信。費用は出さない | `GET /api/v1/usage?bucket=day&days=N`（`handleUsage` → DailyReport: recording_since, days） |
+| usage-by-model | モデル別の使用量（Usage by model） | 直近 30 日のトークンはどのモデルに偏っているか | ratio | 2x1〜4x3 | 1 位の割合を大きく。行: モデル名・割合の横棒・%。入らない分は「その他（n）」の 1 行。3 行以上: 量も出す。費用は出さない | `GET /api/v1/usage?since=30d`（Report.models）。トークン不明が過半なら「—」＋「トークンが報告されていません」 |
 
 ### 個人（Personal）
 
 | id | 名前 | 問い | 種類 | 最小〜最大 | サイズごとの見せ方 | データの出どころ |
 |---|---|---|---|---|---|---|
 | todos | やること（To-do） | 自分で決めた、まだ済んでいないやることは何か（期日の近い順） | object-list | 2x1〜4x4 | 1x1: 次の 1 件（期日の近いもの）＋残り件数、タップで一覧のポップオーバー。2x1〜2x2: チェックボックスの行 2〜4 件、期限切れは印＋「Overdue」。3x2〜4x4: 追加欄＋最大 10 件＋「済み N 件」と「済みを消す」（済みの中身は出さない）。期日なしの行には何も付けない | localStorage `createcode.home-todos.v2:<server>`、厳密な読み書き（localNotes.ts `readTodos` の型、readFailed / saveFailed）。v1 の checklist と plans から一度だけ移す（どちらかが壊れていれば移さない、v1 は消さない） |
-| week-progress | 今週の進み（This week's to-dos） | 今週が期日のやることのうち、いくつ済んだか | ratio | 1x1〜3x2 | 1x1: 名前と「3 / 5」。1 行: 小さな輪＋件数。2 行: 輪（中に「3 / 5」）＋凡例（済み・未済・期限切れ）。タップで一覧のポップオーバー。日ごとの分割は出さない | todos と同じキーから計算。窓は暦の週（ロケールの週始め）。今週に期日のものが無ければ「—」 |
+| week-progress | 今週の進み（This week's to-dos） | 今週が期日のやることのうち、いくつ済んだか | ratio | 1x1〜3x2 | 「2 / 4 済み」と、1 件 1 つの四角（済みは緑、期限切れは印と語）。1 列: 名前と「2 / 4」。タップで一覧のポップオーバー | todos と同じキーから計算。窓は暦の週（ロケールの週始め）。今週に期日のものが無ければ「—」 |
 | note | メモ（Note） | 覚えておきたいことは何か | free-text | 2x1〜4x4 | 1x1: 1 行目。2x1〜2x2: 入るだけの行（読み取りのみ）。この 2 つはタップで編集のポップオーバー。3x2〜4x4: その場で編集。失敗時だけ「保存できませんでした」 | localStorage `createcode.home-note.v1:<server>`、checklist とは別の読み書きフラグ（`useLocalNotes` から分ける） |
-| news | ニュース（News） | 設定したフィードの新しい記事は何か | object-list | 2x2〜3x4 | 1x1: 最新記事の題名 2 行＋ホスト名と日付。2x1〜2x2: 新しい順に 2〜5 件、24 時間以内は「New」、見出しに「N 分前に更新」。3x2〜3x4: 最大 10 件。行 → 外部で開く（http/https のみ） | `GET /api/v1/ui/news`（feeds.ts `feedPathsFor('news')`、serve_news.go、15 分キャッシュ、fetchedAt）。失敗時は「—」＋「読み込めませんでした」＋もう一度（生のエラー文は出さない） |
+| news | ニュース（News） | 設定したフィードの新しい記事は何か | object-list | 2x2〜3x4 | 最新の 1 件の題名を 16px、2 件目からは普通の行。24 時間以内は「New」。見出しに「N 分前に更新」。行 → 外部で開く（http/https のみ） | `GET /api/v1/ui/news`（feeds.ts `feedPathsFor('news')`、serve_news.go、15 分キャッシュ、fetchedAt）。失敗時は「—」＋「読み込めませんでした」＋もう一度（生のエラー文は出さない） |
 
 合計 30 ウィジェット（判断 3・実行 8・コード 8・作業場所 7・個人 4）。
 
@@ -106,32 +107,31 @@
 
 ## 既定の配置（Default layout, 1280x720・サイドバーあり・8 列 x 5 行）
 
-列数は窓の幅から決める（セル最小幅 120px・間隔 12px、上限 12 列）。1280x720 でサイドバーを開いた状態は 8 列。既定は 9 個、40 セルちょうど。スクロールなし。判断待ちの一覧（approvals）と待ち時間（decision-wait）は別の情報なので、別のウィジェットとして並べる（2026-12-15 決定）。
+列数は窓の幅から決める（セル最小幅 112px・間隔 12px、上限 12 列）。1280x720 でサイドバーを開いた状態は 8 列。既定は 8 個、40 セルちょうど。スクロールなし（2026-12-23 見直し。並べ替えて保存した Home は変えない）。
 
 | id | 位置（列・行） | セル | 選んだ理由 |
 |---|---|---|---|
-| approvals | 列 1-3・行 1-2 | 3x2 | 最優先の問い。何が判断を待っているか |
-| decision-wait | 列 4-5・行 1-2 | 2x2 | それぞれがどれだけ待っているか（時計） |
-| running | 列 6-8・行 1-2 | 3x2 | 今動いているもの |
-| resume | 列 1-3・行 3-4 | 3x2 | 次に戻る場所 |
-| needs-check | 列 4-6・行 3-4 | 3x2 | 未解決の失敗（解決の 2 段操作つき） |
-| projects | 列 7-8・行 3-5 | 2x3 | 状態でまとめた全体像（上位 4〜6 件） |
-| uncommitted-files | 列 1-2・行 5 | 2x1 | コミット前のファイル数＋先頭 1 件 |
-| todos | 列 3-4・行 5 | 2x1 | 自分のやること 2 件 |
-| failing-checks | 列 5-6・行 5 | 2x1 | CI の失敗数＋先頭 1 件 |
+| approvals | 列 1-4・行 1-2 | 4x2 | 最優先の問い。何を求められているかまで読める |
+| running | 列 5-8・行 1-2 | 4x2 | 今動いているものと、どれだけ動いているか |
+| needs-check | 列 1-3・行 3-4 | 3x2 | 未解決の失敗とその理由 |
+| usage-daily | 列 4-6・行 3-4 | 3x2 | 今日の使用量とこの 2 週間 |
+| changed-lines | 列 7-8・行 3-4 | 2x2 | コミット前の変更の大きさ |
+| ci-history | 列 1-3・行 5 | 3x1 | CI の最近の結果 |
+| todos | 列 4-6・行 5 | 3x1 | 自分のやること 2 件 |
+| scheduled | 列 7-8・行 5 | 2x1 | 次に動く作業 |
 
 ```
-     1  2  3 | 4  5 | 6  7  8
-r1  approvals| wait | running
-r2  approvals| wait | running
-r3  resume   | needs-check | projects
-r4  resume   | needs-check | projects
-r5  uncommit | todos | failing | projects
+     1  2  3  4 | 5  6 | 7  8
+r1  approvals   | running
+r2  approvals   | running
+r3  needs-check | usage   | changed
+r4  needs-check | usage   | changed
+r5  ci-history  | todos   | scheduled
 ```
 
 9 列以上の窓では、同じ順番と大きさのまま左上から詰め、空いた列は右に残す（位置は保存しない。保存するのは順番と大きさだけ）。
 
-既定から外したもの（ギャラリーから追加）: run-silence, scheduled, results, outcome-mix, activity, timeline, changed-lines, branch-sync, recent-commits, open-prs, ci-history, releases, pinned, connections, storage-room, restore-points, usage-daily, usage-by-model, week-progress, note, news（21 個）。
+既定から外したもの（ギャラリーから追加）: decision-wait, run-silence, results, outcome-mix, resume, activity, timeline, uncommitted-files, branch-sync, recent-commits, open-prs, failing-checks, releases, projects, pinned, connections, storage-room, restore-points, usage-by-model, week-progress, note, news（22 個）。
 
 ## 廃止・分割の対応表（Removed or split）
 
@@ -215,7 +215,7 @@ r5  uncommit | todos | failing | projects
 
 決定済み（2026-12-15）:
 
-- decision-wait は既定に入れ、approvals とは別のウィジェットとして並べる。
+- decision-wait は approvals とは別のウィジェットにする（2026-12-23 に既定からは外した。残り時間は approvals の見出しにも出る）。
 - 列数は窓の幅から決める。1280x720 でサイドバーを開いた状態は 8 列（上の既定の配置）。
 - コード系ウィジェットの既定プロジェクトは `changesProjectFor()` を流用し、ウィジェットごとに変えられるようにする。
 - notifications ウィジェットは廃止する。未読の出来事はウィンドウ枠のベル（NotificationsPopover）で見る。

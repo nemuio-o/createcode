@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { GitBranch } from "lucide-react";
 import { json } from "../../api";
 import { useI18n } from "../../i18n";
+import { useInlineConfirm, useOpener } from "./useInlineConfirm";
 import { forkHeaders, forkPath, forkRequestBody, forkedSessionID, isForkConflict, type ForkResult } from "./fork";
 
 function errorText(reason: unknown) {
@@ -18,6 +19,9 @@ export function ForkButton({ sessionID, seq, onCreated, disabled = false }: {
   const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
   const [error, setError] = useState("");
   const key = useRef(crypto.randomUUID());
+  const { opener, back } = useOpener(state !== "idle");
+  const cancel = () => { back(); setState("idle"); setError(""); };
+  const keep = useInlineConfirm(state === "confirm", cancel);
 
   const create = async () => {
     setError("");
@@ -45,6 +49,7 @@ export function ForkButton({ sessionID, seq, onCreated, disabled = false }: {
     const label = t("Branch from here", "ここから分岐");
     return (
       <button
+        ref={opener}
         type="button"
         className="message-action-button"
         aria-label={label}
@@ -62,19 +67,12 @@ export function ForkButton({ sessionID, seq, onCreated, disabled = false }: {
       className="fork-confirm"
       role="group"
       aria-label={t("Confirm branch", "分岐の確認")}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          setState("idle");
-          setError("");
-        }
-      }}
     >
       <span>{t("Create a new thread with the conversation up to this message?", "このメッセージまでの会話を複製した新しいスレッドを作成しますか？")}</span>
       <button type="button" className="message-action-button is-primary" disabled={state === "busy"} onClick={() => void create()}>
         {state === "busy" ? t("Creating…", "作成中…") : t("Create", "作成")}
       </button>
-      <button type="button" className="message-action-button" disabled={state === "busy"} onClick={() => { setState("idle"); setError(""); }}>
+      <button ref={keep} type="button" className="message-action-button" disabled={state === "busy"} onClick={cancel}>
         {t("Cancel", "キャンセル")}
       </button>
       {error ? <span className="fork-error" role="alert">{error}</span> : null}

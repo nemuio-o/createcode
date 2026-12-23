@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -145,7 +146,7 @@ keyAttempts:
 			}
 			resp, err := c.HTTP.Do(req)
 			if err != nil {
-				return fmt.Errorf("request failed: %w", err)
+				return requestError(ctx, "request failed", err)
 			}
 			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 				b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -252,5 +253,11 @@ func (c *Client) scanStream(ctx context.Context, resp *http.Response, onDelta fu
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return sc.Err()
+	if err := sc.Err(); err != nil {
+		if errors.Is(err, bufio.ErrTooLong) {
+			return fmt.Errorf("read response: %w", err)
+		}
+		return requestError(ctx, "read response", err)
+	}
+	return nil
 }

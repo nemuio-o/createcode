@@ -5,7 +5,7 @@ export type StateWord = "waiting" | "running" | "needs-you" | "failed" | "comple
 const WORDS: Record<StateWord, [string, string]> = {
   waiting: ["Waiting", "待ち"],
   running: ["Running", "実行中"],
-  "needs-you": ["Waiting for you", "承認待ち"],
+  "needs-you": ["Waiting for you", "判断待ち"],
   failed: ["Failed", "失敗"],
   completed: ["Completed", "完了"],
   stopped: ["Stopped", "止めた"],

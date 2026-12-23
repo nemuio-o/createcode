@@ -67,7 +67,7 @@ export function Extensions({ cwd = "", onTry }: {
       setWarnings(mcp.warnings || []);
       setInstalled([...(list.claude || [])].sort((a, b) => a.name.localeCompare(b.name) || a.dir.localeCompare(b.dir)));
       setSkills(skillList.items || []);
-      setHooks(hookList);
+      setHooks({ pre_tool: hookList.pre_tool || [], post_tool: hookList.post_tool || [], pre_tool_hooks: hookList.pre_tool_hooks || [], post_tool_hooks: hookList.post_tool_hooks || [] });
       setCanManage(settings.canEditUserConfig === true);
       setError("");
       setLoaded(true);

@@ -87,7 +87,7 @@
 .model-picker-group-title {
   padding: var(--cc-space-4) var(--cc-space-8) var(--cc-space-4);
   color: var(--cc-muted);
-  font-size: var(--cc-type-xs);
+  font-size: var(--cc-type-sm);
   font-weight: var(--cc-weight-strong);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -114,7 +114,8 @@
 }
 
 .model-picker-item.is-current {
-  background: var(--cc-accent-soft);
+  background: var(--cc-overlay);
+  box-shadow: inset 2px 0 0 var(--cc-accent);
 }
 
 .model-picker-mark {
@@ -136,7 +137,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--cc-muted);
-  font: 10px var(--cc-font-code);
+  font: var(--cc-type-code)/var(--cc-leading-code) var(--cc-font-code);
 }
 
 .model-picker-tags {

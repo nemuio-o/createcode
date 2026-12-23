@@ -1,4 +1,8 @@
 import type { Approval, Project, Run, Session } from "../../../api";
+import { isTemporaryWorkspace } from "../../app/threadTitle";
+import { isPending, type WaitingKind } from "../../app/waiting";
+import { resolveSessionProject } from "../../conversation/projectLabel";
+import { runStatusLabel } from "../../conversation/stateWords";
 import type { Tone } from "./charts";
 import { readFeed, type Feed } from "./feeds";
 import { projectKey, uniqueByFolder } from "./gitSummary";
@@ -8,10 +12,12 @@ import type { FeedContext, NextHomeData, Translate } from "./widgetTypes";
 // Run status groups.
 export const RUNNING = new Set(["running"]);
 export const WAITING = new Set(["pending", "queued"]);
-export const FAILED = new Set(["failed", "interrupted_unknown"]);
+export const FAILED = new Set(["failed"]);
+/** The run stopped before its result was saved: neither done nor failed until someone looks. */
+export const UNCLEAR = new Set(["interrupted_unknown"]);
 export const STOPPED = new Set(["cancelled"]);
 export const DONE = new Set(["completed"]);
-export const ENDED = new Set([...FAILED, ...STOPPED, ...DONE]);
+export const ENDED = new Set([...FAILED, ...UNCLEAR, ...STOPPED, ...DONE]);
 
 export const MINUTE = 60 * 1000;
 export const HOUR = 60 * MINUTE;
@@ -77,11 +83,12 @@ export function sessionFolder(data: Pick<NextHomeData, "sessionProjects">, sessi
   return data.sessionProjects?.[session.id] || session.cwd || "";
 }
 
-/** Registered project name, else the folder name; never a raw path. */
+/** The project a folder belongs to, else the folder name; never a raw path. Nothing for a thread's own temporary folder: its name is an ID. */
 export function projectName(data: Pick<NextHomeData, "projects">, path: string) {
-  if (!path) return "";
-  const key = projectKey(path);
-  return data.projects.find((project) => projectKey(project.path) === key)?.name || folderName(path);
+  const inside = path ? resolveSessionProject(path, "", data.projects as Project[]) : "";
+  if (!inside && isTemporaryWorkspace(path)) return "";
+  const key = projectKey(inside || path);
+  return data.projects.find((project) => projectKey(project.path) === key)?.name || folderName(inside || path);
 }
 
 export function sessionTitle(data: Pick<NextHomeData, "sessions">, id: string, fallback: string) {
@@ -122,10 +129,10 @@ export function approvalTitle(approval: Approval, t: Translate): string {
 
 export type Waiting = {
   key: string;
-  kind: "approval" | "question";
+  kind: WaitingKind;
   id: string;
   session: string;
-  /** Approval title or question text. */
+  /** Approval title, question text or plan summary. */
   label: string;
   /** Requested / created time (seconds or ms; pass through ms()). */
   at?: number;
@@ -133,30 +140,37 @@ export type Waiting = {
   runId?: string;
 };
 
-/** Pending approvals and questions, oldest first. */
-export function waitingItems(data: Pick<NextHomeData, "approvals" | "questions">, t: Translate): Waiting[] {
-  const approvals = data.approvals.filter((approval) => approval.status === "pending")
+/** Pending approvals, questions and plans, oldest first. */
+export function waitingItems(data: Pick<NextHomeData, "approvals" | "questions" | "plans">, t: Translate): Waiting[] {
+  const approvals = data.approvals.filter(isPending)
     .map((approval): Waiting => ({ key: `a:${approval.id}`, kind: "approval", id: approval.id, session: approval.session, label: approvalTitle(approval, t), at: approval.requested_at, expiresAt: approval.expires_at, runId: approval.run_id }));
-  const questions = (data.questions ?? []).filter((question) => !question.status || question.status === "pending")
+  const questions = (data.questions ?? []).filter(isPending)
     .map((question): Waiting => ({ key: `q:${question.id}`, kind: "question", id: question.id, session: question.session, label: question.questions[0]?.question ?? "", at: question.created_at, expiresAt: question.expires_at, runId: question.run_id }));
-  return [...approvals, ...questions].sort((a, b) => ms(a.at) - ms(b.at));
+  const plans = (data.plans ?? [])
+    .map((plan): Waiting => ({ key: `p:${plan.session}`, kind: "plan", id: `${plan.session}:${plan.version}`, session: plan.session, label: plan.summary, at: plan.created_at }));
+  return [...approvals, ...questions, ...plans].sort((a, b) => ms(a.at) - ms(b.at));
 }
 
 export function resultTone(run: Run): Tone {
-  return DONE.has(run.Status) ? "done" : FAILED.has(run.Status) ? "failed" : STOPPED.has(run.Status) ? "stopped" : RUNNING.has(run.Status) ? "running" : "unknown";
+  return DONE.has(run.Status) ? "done" : FAILED.has(run.Status) ? "failed" : UNCLEAR.has(run.Status) ? "unclear" : STOPPED.has(run.Status) ? "stopped" : RUNNING.has(run.Status) ? "running" : "unknown";
 }
 
 export function resultWord(run: Run, t: Translate) {
-  return DONE.has(run.Status) ? t("Done", "完了") : FAILED.has(run.Status) ? t("Failed", "失敗") : STOPPED.has(run.Status) ? t("Stopped", "止めた")
+  return DONE.has(run.Status) ? t("Done", "完了") : FAILED.has(run.Status) ? t("Failed", "失敗") : UNCLEAR.has(run.Status) ? runStatusLabel(run.Status, t) : STOPPED.has(run.Status) ? t("Stopped", "止めた")
     : RUNNING.has(run.Status) ? t("Running", "実行中") : WAITING.has(run.Status) ? t("Queued", "待ち") : UNKNOWN;
 }
 
+export const countOf = (runs: readonly Run[], tone: Tone) => runs.filter((run) => resultTone(run) === tone).length;
+
+/** The results of these runs by kind. An unknown outcome is rare, so it is named only when there is one. */
 export function resultParts(runs: readonly Run[], t: Translate) {
+  const part = (tone: Tone, label: string) => ({ key: tone, label, value: countOf(runs, tone), tone });
   return [
-    { key: "done", label: t("Done", "完了"), value: runs.filter((run) => DONE.has(run.Status)).length, tone: "done" as Tone },
-    { key: "failed", label: t("Failed", "失敗"), value: runs.filter((run) => FAILED.has(run.Status)).length, tone: "failed" as Tone },
-    { key: "stopped", label: t("Stopped", "止めた"), value: runs.filter((run) => STOPPED.has(run.Status)).length, tone: "stopped" as Tone },
-  ];
+    part("done", t("Done", "完了")),
+    part("failed", t("Failed", "失敗")),
+    part("unclear", runStatusLabel("interrupted_unknown", t)),
+    part("stopped", t("Stopped", "止めた")),
+  ].filter((item) => item.key !== "unclear" || item.value > 0);
 }
 
 /** The Home-wide project for code widgets: the saved choice, the only project, or the project of the latest thread. */

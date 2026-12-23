@@ -1,21 +1,24 @@
-import type { Approval, Notice, Run } from "../../api";
+import type { Approval, Notice, PendingQuestion, Run, WaitingPlan } from "../../api";
+import { stateWordLabel } from "../conversation/stateWords";
+import { waitingIn, waitingLabel, waitingTotal, NOTHING_WAITING, type WaitingCounts } from "../app/waiting";
 
-export type SessionStatus = "approval" | "error" | "running" | "queued" | "unread" | "idle";
+export type SessionStatus = "waiting" | "error" | "unknown" | "running" | "queued" | "unread" | "idle";
 
 export type SessionStatusInput = {
   runs: Run[];
   notices: Notice[];
   approvals: Approval[];
+  questions?: PendingQuestion[];
+  plans?: WaitingPlan[];
 };
 
 export type SessionStatusResult = {
   status: SessionStatus;
-  approvalCount: number;
+  waiting: WaitingCounts;
 };
 
 
 const UNREAD_NOTICE = /^(completed|error|failed|cancelled|run[._]completed|task[._]completed)$/;
-const FAILED_STATUS = new Set(["failed", "interrupted_unknown"]);
 const RUNNING_STATUS = new Set(["running"]);
 const QUEUED_STATUS = new Set(["pending", "queued"]);
 
@@ -32,35 +35,37 @@ function latestRun(runs: Run[], sessionID: string): Run | undefined {
   return latest;
 }
 
-export function sessionStatus(sessionID: string, { runs, notices, approvals }: SessionStatusInput): SessionStatusResult {
-  const approvalCount = approvals.filter((approval) => approval.session === sessionID && approval.status === "pending").length;
-  if (approvalCount > 0) return { status: "approval", approvalCount };
+export function sessionStatus(sessionID: string, { runs, notices, ...sources }: SessionStatusInput): SessionStatusResult {
+  const waiting = waitingIn(sessionID, sources);
+  if (waitingTotal(waiting) > 0) return { status: "waiting", waiting };
 
   const latest = latestRun(runs, sessionID);
-  if (latest && FAILED_STATUS.has(latest.Status)) return { status: "error", approvalCount };
-  if (latest && RUNNING_STATUS.has(latest.Status)) return { status: "running", approvalCount };
-  if (latest && QUEUED_STATUS.has(latest.Status)) return { status: "queued", approvalCount };
+  if (latest?.Status === "failed") return { status: "error", waiting };
+  if (latest?.Status === "interrupted_unknown") return { status: "unknown", waiting };
+  if (latest && RUNNING_STATUS.has(latest.Status)) return { status: "running", waiting };
+  if (latest && QUEUED_STATUS.has(latest.Status)) return { status: "queued", waiting };
 
   const unread = notices.some((notice) => notice.session === sessionID && !notice.read_at && UNREAD_NOTICE.test(notice.type));
-  if (unread) return { status: "unread", approvalCount };
+  if (unread) return { status: "unread", waiting };
 
-  return { status: "idle", approvalCount };
+  return { status: "idle", waiting };
 }
 
 export type Translate = (english: string, japanese: string) => string;
 
-export function sessionStatusLabel(status: SessionStatus, approvalCount: number, t: Translate): string {
+export function sessionStatusLabel(status: SessionStatus, waiting: WaitingCounts | undefined, t: Translate): string {
   switch (status) {
-    case "approval": return t(`Waiting for your approval (${approvalCount})`, `承認待ち（${approvalCount} 件）`);
+    case "waiting": return waitingLabel(waiting ?? NOTHING_WAITING, t);
     case "error": return t("Last run failed", "前回の実行が失敗");
-    case "running": return t("Running", "実行中");
-    case "queued": return t("Queued", "待機中");
+    case "running": return stateWordLabel("running", t);
+    case "unknown": return t("Outcome of the last run is unknown", "前回の実行は結果が分からない");
+    case "queued": return stateWordLabel("waiting", t);
     case "unread": return t("Finished with an unread update", "完了・未読の更新があります");
-    default: return t("Idle", "停止中");
+    default: return t("Not running", "実行していません");
   }
 }
 
 export function sessionStatusTabTitle(title: string, result: SessionStatusResult | null | undefined, t: Translate): string {
   if (!result || result.status === "idle") return title;
-  return `${title} — ${sessionStatusLabel(result.status, result.approvalCount, t)}`;
+  return `${title} — ${sessionStatusLabel(result.status, result.waiting, t)}`;
 }

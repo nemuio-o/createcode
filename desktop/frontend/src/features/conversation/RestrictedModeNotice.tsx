@@ -23,14 +23,15 @@ export function useWorkspaceRestricted(cwd: string, enabled: boolean, refreshKey
 
 export function RestrictedModeNotice({ onReview }: { onReview: () => void }) {
   const { t } = useI18n();
+  const text = t(
+    "Restricted Mode: this folder is not trusted, so its own allow rules, hooks and plugin tools are off.",
+    "制限モード：このフォルダは未信頼のため、フォルダ内の許可ルール・フック・プラグインツールは無効です。",
+  );
   return (
     <p className="composer-connection composer-restricted" role="status">
       <ShieldAlert size={14} aria-hidden="true" />
-      <span>{t(
-        "Restricted Mode: this folder is not trusted, so its own allow rules, hooks and plugin tools are off.",
-        "制限モード：このフォルダーは未信頼のため、フォルダー内の許可ルール・フック・プラグインツールは無効です。",
-      )}</span>
-      <button type="button" className="text-button" onClick={onReview}>{t("Review folder trust", "フォルダーの信頼を確認")}</button>
+      <span title={text}>{text}</span>
+      <button type="button" className="text-button" onClick={onReview}>{t("Review folder trust", "フォルダの信頼を確認")}</button>
     </p>
   );
 }

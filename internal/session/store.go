@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -341,8 +342,34 @@ func sessionMigrations() []migrate.Step {
 		{Version: 21, Name: "push subscriptions", Run: func(ctx context.Context, r migrate.Runner) error {
 			return migrate.CreateTable(ctx, r, pushSubscriptionTable)
 		}},
+		{Version: 22, Name: "audit and orphaned logs out of the search index", Run: func(ctx context.Context, r migrate.Runner) error {
+			for _, table := range []string{"search_documents", "search_ngrams", "search_index_dirty"} {
+				if exists, err := migrate.TableExists(ctx, r, table); err != nil || !exists {
+					return err
+				}
+			}
+			const stale = `kind='log' AND ((id LIKE 'event:%' AND role='audit') OR (session_id<>'' AND session_id NOT IN (SELECT id FROM sessions)))`
+			for _, stmt := range []string{
+				// Every removed document looks up its terms by document.
+				`CREATE INDEX IF NOT EXISTS search_ngrams_doc ON search_ngrams(doc_id)`,
+				`DELETE FROM search_index_dirty WHERE id IN (SELECT id FROM search_documents WHERE ` + stale + `)`,
+				`DELETE FROM search_documents WHERE ` + stale,
+			} {
+				if _, err := r.ExecContext(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		}},
+		{Version: 23, Name: "folders of deleted temporary threads", Run: func(ctx context.Context, r migrate.Runner) error {
+			return migrate.CreateTable(ctx, r, `CREATE TABLE IF NOT EXISTS deleted_temporary_workspaces (session_id TEXT PRIMARY KEY)`)
+		}},
 	}
 }
+
+// deletedTemporaryUsage prefixes the usage_daily session id that keeps the usage
+// of one API subject's deleted temporary threads, so it stays hidden from others.
+const deletedTemporaryUsage = "deleted-temporary:"
 
 const usageDailyTable = `CREATE TABLE IF NOT EXISTS usage_daily (
   day           TEXT NOT NULL,
@@ -675,11 +702,11 @@ func (s *Store) DailyUsage(ctx context.Context, sinceDay, subject string, subjec
 		where = append(where, `NOT EXISTS (
 			SELECT 1 FROM temporary_session_operations tso
 			WHERE tso.session_id=ud.session_id AND (COALESCE(tso.owner_subject,'')<>? OR ?='')
-		)`)
-		args = append(args, subject, subject)
+		) AND (ud.session_id NOT LIKE '`+deletedTemporaryUsage+`%' OR (?<>'' AND ud.session_id='`+deletedTemporaryUsage+`'||?))`)
+		args = append(args, subject, subject, subject, subject)
 	}
 	query := `SELECT ud.day, ud.model, COALESCE(SUM(ud.input_tokens),0), COALESCE(SUM(ud.output_tokens),0), COALESCE(SUM(ud.unknown),0)
-		FROM usage_daily ud JOIN sessions s ON s.id=ud.session_id`
+		FROM usage_daily ud LEFT JOIN sessions s ON s.id=ud.session_id`
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ")
 	}
@@ -701,14 +728,14 @@ func (s *Store) DailyUsage(ctx context.Context, sinceDay, subject string, subjec
 }
 
 func (s *Store) RecordingSince(ctx context.Context, subject string, subjectScoped bool) (string, error) {
-	query := `SELECT COALESCE(MIN(ud.day),'') FROM usage_daily ud JOIN sessions s ON s.id=ud.session_id`
+	query := `SELECT COALESCE(MIN(ud.day),'') FROM usage_daily ud LEFT JOIN sessions s ON s.id=ud.session_id`
 	var args []any
 	if subjectScoped {
 		query += ` WHERE NOT EXISTS (
 			SELECT 1 FROM temporary_session_operations tso
 			WHERE tso.session_id=ud.session_id AND (COALESCE(tso.owner_subject,'')<>? OR ?='')
-		)`
-		args = append(args, subject, subject)
+		) AND (ud.session_id NOT LIKE '` + deletedTemporaryUsage + `%' OR (?<>'' AND ud.session_id='` + deletedTemporaryUsage + `'||?))`
+		args = append(args, subject, subject, subject, subject)
 	}
 	var day string
 	err := s.db.QueryRowContext(ctx, query, args...).Scan(&day)
@@ -1063,6 +1090,103 @@ func (s *Store) IsTemporarySession(ctx context.Context, sessionID string) (bool,
 		return false, nil
 	}
 	return err == nil, err
+}
+
+func (s *Store) ListSessionIDs(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM sessions`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// DeletedSessionIDs returns the ids that no longer have a thread. A purge can leave out
+// a thread that changed after the caller listed it.
+func (s *Store) DeletedSessionIDs(ctx context.Context, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	known, err := s.ListSessionIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, id := range ids {
+		if !known[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// DeletedTemporaryWorkspaceIDs lists the deleted temporary threads of this database whose folder may
+// still be there. Another database can keep its folders in the same place, so a folder that this
+// database never had is not in the list.
+func (s *Store) DeletedTemporaryWorkspaceIDs(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT session_id FROM (
+		SELECT session_id FROM deleted_temporary_workspaces UNION SELECT session_id FROM temporary_session_operations
+	) WHERE session_id NOT IN (SELECT id FROM sessions)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ForgetDeletedTemporaryWorkspace(ctx context.Context, sessionID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM deleted_temporary_workspaces WHERE session_id=?`, sessionID)
+	return err
+}
+
+func (s *Store) TemporarySessionIDsInTrash(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT o.session_id FROM temporary_session_operations o JOIN trashed_sessions t ON t.session_id=o.session_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) TemporarySessionIDsBefore(ctx context.Context, before int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT o.session_id FROM temporary_session_operations o JOIN sessions s ON s.id=o.session_id WHERE s.updated_at < ?`, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) InsertSession(ctx context.Context, sess Session) (string, error) {
@@ -1503,19 +1627,47 @@ func (s *Store) DeleteAgent(ctx context.Context, name string) error {
 }
 
 func (s *Store) DeleteSession(ctx context.Context, id string) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id=?`, id)
+	if strings.TrimSpace(id) == "" {
+		return 0, nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	n, _ := res.RowsAffected()
-	if n > 0 {
-		_, _ = s.db.ExecContext(ctx, `DELETE FROM trashed_sessions WHERE session_id=?`, id)
+	defer tx.Rollback()
+	if err := refuseActiveTx(ctx, tx, []string{id}); err != nil {
+		return 0, err
+	}
+	n, err := purgeSessionsTx(ctx, tx, []string{id})
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
 	}
 	return n, nil
 }
 
+func (s *Store) HasActiveRun(ctx context.Context, sessionID string) (bool, error) {
+	exists, err := migrate.TableExists(ctx, s.db, "run")
+	if err != nil || !exists {
+		return false, err
+	}
+	var active int
+	err = s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM run WHERE session_id=? AND status IN ('pending','running'))`, sessionID).Scan(&active)
+	return active != 0, err
+}
+
 func (s *Store) SetTrashed(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := refuseActiveTx(ctx, tx, []string{id}); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx,
 		`INSERT OR REPLACE INTO trashed_sessions(session_id,trashed_at) SELECT id, ? FROM sessions WHERE id=?`,
 		time.Now().UnixMilli(), id)
 	if err != nil {
@@ -1524,7 +1676,7 @@ func (s *Store) SetTrashed(ctx context.Context, id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrSessionNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *Store) Untrash(ctx context.Context, id string) (int64, error) {
@@ -1546,26 +1698,457 @@ func (s *Store) ListTrashedSessionsForSubject(ctx context.Context, subject strin
 }
 
 func (s *Store) PurgeTrashed(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id IN (SELECT session_id FROM trashed_sessions)`)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM trashed_sessions`); err != nil {
+	defer tx.Rollback()
+	ids, err := queryStringIDs(ctx, tx, `SELECT session_id FROM trashed_sessions`)
+	if err != nil {
 		return 0, err
 	}
-	n, _ := res.RowsAffected()
+	if err := refuseActiveTx(ctx, tx, ids); err != nil {
+		return 0, err
+	}
+	n, err := purgeSessionsTx(ctx, tx, ids)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM trashed_sessions`); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
 	return n, nil
 }
 
 func (s *Store) PurgeSessionsBefore(ctx context.Context, before int64) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE updated_at < ?`, before)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	n, _ := res.RowsAffected()
-
-	_, _ = s.db.ExecContext(ctx, `DELETE FROM trashed_sessions WHERE session_id NOT IN (SELECT id FROM sessions)`)
+	defer tx.Rollback()
+	ids, err := queryStringIDs(ctx, tx, `SELECT id FROM sessions WHERE updated_at < ?`, before)
+	if err != nil {
+		return 0, err
+	}
+	if err := refuseActiveTx(ctx, tx, ids); err != nil {
+		return 0, err
+	}
+	n, err := purgeSessionsTx(ctx, tx, ids)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM trashed_sessions WHERE session_id NOT IN (SELECT id FROM sessions)`); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
 	return n, nil
+}
+
+// purgeChunk keeps one statement far below SQLite's limit of 32,766 bound values.
+const purgeChunk = 5000
+
+func purgeSessionsTx(ctx context.Context, tx *sql.Tx, ids []string) (int64, error) {
+	ids = uniqueStrings(ids)
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	if len(ids) > purgeChunk {
+		var total int64
+		for chunk := range slices.Chunk(ids, purgeChunk) {
+			n, err := purgeSessionsTx(ctx, tx, chunk)
+			if err != nil {
+				return 0, err
+			}
+			total += n
+		}
+		return total, nil
+	}
+	marks := sqlPlaceholders(len(ids))
+	inArgs := stringArgs(ids)
+
+	hasRun, err := tableExistsTx(ctx, tx, "run")
+	if err != nil {
+		return 0, err
+	}
+	if hasRun {
+		// The runs are looked up inside the statement: a thread can have more runs than SQLite takes as bound values.
+		runs := `SELECT id FROM run WHERE session_id IN (` + marks + `)`
+		for _, stmt := range []struct {
+			table string
+			query string
+		}{
+			{"tool_intent", `DELETE FROM tool_intent WHERE run_id IN (` + runs + `)`},
+			{"process_lease", `DELETE FROM process_lease WHERE run_id IN (` + runs + `)`},
+			{"run_stop", `DELETE FROM run_stop WHERE run_id IN (` + runs + `)`},
+			{"run_resume", `DELETE FROM run_resume WHERE source_run_id IN (` + runs + `) OR resumed_run_id IN (` + runs + `)`},
+			{"run_retry", `DELETE FROM run_retry WHERE source_run_id IN (` + runs + `) OR retried_run_id IN (` + runs + `)`},
+		} {
+			exists, err := tableExistsTx(ctx, tx, stmt.table)
+			if err != nil {
+				return 0, err
+			}
+			if !exists {
+				continue
+			}
+			args := inArgs
+			if stmt.table == "run_resume" || stmt.table == "run_retry" {
+				args = append(append([]any{}, inArgs...), inArgs...)
+			}
+			if _, err := tx.ExecContext(ctx, stmt.query, args...); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if exists, err := tableExistsTx(ctx, tx, "tool_intent"); err != nil {
+		return 0, err
+	} else if exists {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tool_intent WHERE session_id IN (`+marks+`)`, inArgs...); err != nil {
+			return 0, err
+		}
+	}
+	if hasRun {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM run WHERE session_id IN (`+marks+`)`, inArgs...); err != nil {
+			return 0, err
+		}
+	}
+	for _, table := range []string{"checkpoints", "schedules"} {
+		exists, err := tableExistsTx(ctx, tx, table)
+		if err != nil {
+			return 0, err
+		}
+		if !exists {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE session_id IN (`+marks+`)`, inArgs...); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM events WHERE session IN (`+marks+`) AND type<>'audit'`, inArgs...); err != nil {
+		return 0, err
+	}
+	for _, stmt := range []string{
+		`DELETE FROM approvals WHERE session IN (` + marks + `)`,
+		`DELETE FROM errors WHERE session IN (` + marks + `)`,
+		`DELETE FROM notifications WHERE session IN (` + marks + `)`,
+		`DELETE FROM questions WHERE session_id IN (` + marks + `)`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt, inArgs...); err != nil {
+			return 0, err
+		}
+	}
+	if err := mergeUsageDailyTx(ctx, tx, marks, inArgs); err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE id IN (`+marks+`)`, inArgs...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if err := rememberTemporaryWorkspacesTx(ctx, tx, `session_id IN (`+marks+`)`, inArgs...); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM temporary_session_operations WHERE session_id IN (`+marks+`)`, inArgs...); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM trashed_sessions WHERE session_id IN (`+marks+`)`, inArgs...); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// rememberTemporaryWorkspacesTx keeps the ids of temporary threads that are about to go, until their folders are gone too.
+func rememberTemporaryWorkspacesTx(ctx context.Context, tx *sql.Tx, where string, args ...any) error {
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO deleted_temporary_workspaces(session_id) SELECT session_id FROM temporary_session_operations WHERE `+where, args...)
+	return err
+}
+
+func mergeUsageDailyTx(ctx context.Context, tx *sql.Tx, marks string, args []any) error {
+	if _, err := tx.ExecContext(ctx, `
+INSERT INTO usage_daily(day,session_id,model,input_tokens,output_tokens,unknown)
+SELECT ud.day,CASE WHEN tso.session_id IS NULL THEN '' ELSE '`+deletedTemporaryUsage+`'||COALESCE(tso.owner_subject,'') END AS kept,
+ ud.model,SUM(ud.input_tokens),SUM(ud.output_tokens),SUM(ud.unknown)
+FROM usage_daily ud LEFT JOIN temporary_session_operations tso ON tso.session_id=ud.session_id
+WHERE ud.session_id IN (`+marks+`)
+GROUP BY ud.day,kept,ud.model
+ON CONFLICT(day,session_id,model) DO UPDATE SET
+ input_tokens=usage_daily.input_tokens+excluded.input_tokens,
+ output_tokens=usage_daily.output_tokens+excluded.output_tokens,
+ unknown=usage_daily.unknown+excluded.unknown`, args...); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM usage_daily WHERE session_id IN (`+marks+`)`, args...)
+	return err
+}
+
+func sqlPlaceholders(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+func stringArgs(values []string) []any {
+	out := make([]any, len(values))
+	for i, v := range values {
+		out[i] = v
+	}
+	return out
+}
+
+func uniqueStrings(values []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
+}
+
+func tableExistsTx(ctx context.Context, tx *sql.Tx, table string) (bool, error) {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+func queryStringIDs(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+type OrphanDataCounts struct {
+	Events              int64
+	Approvals           int64
+	Errors              int64
+	Questions           int64
+	Notifications       int64
+	UsageDaily          int64
+	Runs                int64
+	ToolIntents         int64
+	ProcessLeases       int64
+	RunStops            int64
+	RunResumes          int64
+	RunRetries          int64
+	Checkpoints         int64
+	Schedules           int64
+	TemporaryOperations int64
+	Trashed             int64
+}
+
+type OrphanDataItem struct {
+	Label string
+	Count int64
+}
+
+func (c OrphanDataCounts) Items() []OrphanDataItem {
+	return []OrphanDataItem{
+		{"events", c.Events},
+		{"approvals", c.Approvals},
+		{"errors", c.Errors},
+		{"questions", c.Questions},
+		{"notifications", c.Notifications},
+		{"usage_daily", c.UsageDaily},
+		{"runs", c.Runs},
+		{"tool_intent", c.ToolIntents},
+		{"process_lease", c.ProcessLeases},
+		{"run_stop", c.RunStops},
+		{"run_resume", c.RunResumes},
+		{"run_retry", c.RunRetries},
+		{"checkpoints", c.Checkpoints},
+		{"schedules", c.Schedules},
+		{"temporary_session_operations", c.TemporaryOperations},
+		{"trashed_sessions", c.Trashed},
+	}
+}
+
+func (c OrphanDataCounts) Total() int64 {
+	var total int64
+	for _, item := range c.Items() {
+		total += item.Count
+	}
+	return total
+}
+
+func (s *Store) SweepOrphanedData(ctx context.Context, dryRun bool) (OrphanDataCounts, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return OrphanDataCounts{}, err
+	}
+	defer tx.Rollback()
+	var counts OrphanDataCounts
+	execCount := func(dst *int64, query string, args ...any) error {
+		res, err := tx.ExecContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		*dst = n
+		return nil
+	}
+
+	hasRun, err := tableExistsTx(ctx, tx, "run")
+	if err != nil {
+		return counts, err
+	}
+	if hasRun {
+		// Looked up inside each statement: there can be more left-over runs than SQLite takes as bound values.
+		const orphanRuns = `SELECT id FROM run WHERE session_id<>'' AND session_id NOT IN (SELECT id FROM sessions)`
+		for _, stmt := range []struct {
+			dst   *int64
+			table string
+			query string
+		}{
+			{&counts.ToolIntents, "tool_intent", `DELETE FROM tool_intent WHERE run_id IN (` + orphanRuns + `)`},
+			{&counts.ProcessLeases, "process_lease", `DELETE FROM process_lease WHERE run_id IN (` + orphanRuns + `)`},
+			{&counts.RunStops, "run_stop", `DELETE FROM run_stop WHERE run_id IN (` + orphanRuns + `)`},
+			{&counts.RunResumes, "run_resume", `DELETE FROM run_resume WHERE source_run_id IN (` + orphanRuns + `) OR resumed_run_id IN (` + orphanRuns + `)`},
+			{&counts.RunRetries, "run_retry", `DELETE FROM run_retry WHERE source_run_id IN (` + orphanRuns + `) OR retried_run_id IN (` + orphanRuns + `)`},
+		} {
+			exists, err := tableExistsTx(ctx, tx, stmt.table)
+			if err != nil {
+				return counts, err
+			}
+			if !exists {
+				continue
+			}
+			if err := execCount(stmt.dst, stmt.query); err != nil {
+				return counts, err
+			}
+		}
+		if err := execCount(&counts.Runs, `DELETE FROM run WHERE session_id<>'' AND session_id NOT IN (SELECT id FROM sessions)`); err != nil {
+			return counts, err
+		}
+	}
+	if exists, err := tableExistsTx(ctx, tx, "tool_intent"); err != nil {
+		return counts, err
+	} else if exists {
+		var n int64
+		if err := execCount(&n, `DELETE FROM tool_intent WHERE session_id<>'' AND session_id NOT IN (SELECT id FROM sessions)`); err != nil {
+			return counts, err
+		}
+		counts.ToolIntents += n
+	}
+	if hasRun {
+		for _, stmt := range []struct {
+			dst   *int64
+			table string
+			query string
+		}{
+			{&counts.ProcessLeases, "process_lease", `DELETE FROM process_lease WHERE run_id NOT IN (SELECT id FROM run)`},
+			{&counts.RunStops, "run_stop", `DELETE FROM run_stop WHERE run_id NOT IN (SELECT id FROM run)`},
+			{&counts.RunResumes, "run_resume", `DELETE FROM run_resume WHERE source_run_id NOT IN (SELECT id FROM run) OR resumed_run_id NOT IN (SELECT id FROM run)`},
+			{&counts.RunRetries, "run_retry", `DELETE FROM run_retry WHERE source_run_id NOT IN (SELECT id FROM run) OR retried_run_id NOT IN (SELECT id FROM run)`},
+		} {
+			exists, err := tableExistsTx(ctx, tx, stmt.table)
+			if err != nil {
+				return counts, err
+			}
+			if !exists {
+				continue
+			}
+			var n int64
+			if err := execCount(&n, stmt.query); err != nil {
+				return counts, err
+			}
+			*stmt.dst += n
+		}
+	}
+	for _, stmt := range []struct {
+		dst   *int64
+		table string
+		query string
+	}{
+		{&counts.Checkpoints, "checkpoints", `DELETE FROM checkpoints WHERE session_id<>'' AND session_id NOT IN (SELECT id FROM sessions)`},
+		{&counts.Schedules, "schedules", `DELETE FROM schedules WHERE session_id<>'' AND session_id NOT IN (SELECT id FROM sessions)`},
+	} {
+		exists, err := tableExistsTx(ctx, tx, stmt.table)
+		if err != nil {
+			return counts, err
+		}
+		if !exists {
+			continue
+		}
+		if err := execCount(stmt.dst, stmt.query); err != nil {
+			return counts, err
+		}
+	}
+	if err := execCount(&counts.Events, `DELETE FROM events WHERE session<>'' AND type<>'audit' AND session NOT IN (SELECT id FROM sessions)`); err != nil {
+		return counts, err
+	}
+	for _, stmt := range []struct {
+		dst   *int64
+		query string
+	}{
+		{&counts.Approvals, `DELETE FROM approvals WHERE session<>'' AND session NOT IN (SELECT id FROM sessions)`},
+		{&counts.Errors, `DELETE FROM errors WHERE session<>'' AND session NOT IN (SELECT id FROM sessions)`},
+		{&counts.Questions, `DELETE FROM questions WHERE session_id<>'' AND session_id NOT IN (SELECT id FROM sessions)`},
+		{&counts.Notifications, `DELETE FROM notifications WHERE session<>'' AND session NOT IN (SELECT id FROM sessions)`},
+	} {
+		if err := execCount(stmt.dst, stmt.query); err != nil {
+			return counts, err
+		}
+	}
+	orphanUsage, err := queryStringIDs(ctx, tx, `SELECT DISTINCT session_id FROM usage_daily WHERE session_id<>'' AND session_id NOT LIKE '`+deletedTemporaryUsage+`%' AND session_id NOT IN (SELECT id FROM sessions)`)
+	if err != nil {
+		return counts, err
+	}
+	for chunk := range slices.Chunk(orphanUsage, purgeChunk) {
+		marks := sqlPlaceholders(len(chunk))
+		args := stringArgs(chunk)
+		var n int64
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM usage_daily WHERE session_id IN (`+marks+`)`, args...).Scan(&n); err != nil {
+			return counts, err
+		}
+		counts.UsageDaily += n
+		if err := mergeUsageDailyTx(ctx, tx, marks, args); err != nil {
+			return counts, err
+		}
+	}
+	const orphanOperations = `session_id<>'' AND session_id NOT IN (SELECT id FROM sessions)`
+	if err := rememberTemporaryWorkspacesTx(ctx, tx, orphanOperations); err != nil {
+		return counts, err
+	}
+	if err := execCount(&counts.TemporaryOperations, `DELETE FROM temporary_session_operations WHERE `+orphanOperations); err != nil {
+		return counts, err
+	}
+	if err := execCount(&counts.Trashed, `DELETE FROM trashed_sessions WHERE session_id NOT IN (SELECT id FROM sessions)`); err != nil {
+		return counts, err
+	}
+	if dryRun {
+		return counts, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return OrphanDataCounts{}, err
+	}
+	return counts, nil
 }
 
 func (s *Store) UpsertProject(ctx context.Context, path, name string) error {
@@ -1627,14 +2210,24 @@ func (s *Store) SetProjectFavorite(ctx context.Context, path string, favorite bo
 }
 
 func (s *Store) DeleteProject(ctx context.Context, path string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM projects WHERE path=?`, path)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	defer func() { _ = tx.Rollback() }()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM projects WHERE path=?`, path).Scan(&exists); err == sql.ErrNoRows {
 		return fmt.Errorf("project %q not found", path)
+	} else if err != nil {
+		return err
 	}
-	return nil
+	if _, err := tx.ExecContext(ctx, `DELETE FROM session_project_associations WHERE project_path=?`, path); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE path=?`, path); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) History(ctx context.Context, sessionID string) ([]provider.Message, error) {

@@ -10,11 +10,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/nemuio-o/createcode/internal/gitops"
 	"github.com/nemuio-o/createcode/internal/tool"
 )
 
@@ -100,8 +102,8 @@ func TestWorkspaceTreeAndFileBoundaries(t *testing.T) {
 	}
 }
 
-func TestParsePorcelain(t *testing.T) {
-	items := parsePorcelain(" M a.go\n?? b.go\nR  old.go -> new.go\n")
+func TestChangeItems(t *testing.T) {
+	items := changeItems(gitops.ParseStatus(" M a.go\x00?? b.go\x00R  new.go\x00old.go\x00"))
 	if len(items) != 3 {
 		t.Fatalf("items = %+v", items)
 	}
@@ -159,6 +161,33 @@ func TestChangesAndDiffEndpoints(t *testing.T) {
 		t.Fatalf("changes = %+v", changes.Items)
 	}
 
+	// A new folder is named by its files, with their own letters and spaces; one with many files stays a folder.
+	for name, count := range map[string]int{"メモ": 2, "many": 51} {
+		if err := os.MkdirAll(filepath.Join(dir, name, "sub dir"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for i := range count {
+			if err := os.WriteFile(filepath.Join(dir, name, "sub dir", fmt.Sprintf("手順 %d.md", i)), []byte("x\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	resp, err = http.Get(ts.URL + "/api/v1/changes?cwd=" + url.QueryEscape(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes.Items = nil
+	if err := json.NewDecoder(resp.Body).Decode(&changes); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	want := []changeItem{{"M", "a.txt"}, {"??", "many/"}, {"??", "メモ/sub dir/手順 0.md"}, {"??", "メモ/sub dir/手順 1.md"}}
+	if !slices.Equal(changes.Items, want) {
+		t.Fatalf("changes = %+v, want %+v", changes.Items, want)
+	}
+
+	// Git warns about line endings on stderr; the diff holds the diff alone.
+	run("config", "core.autocrlf", "true")
 	resp, err = http.Get(ts.URL + "/api/v1/diff?cwd=" + dir)
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +199,7 @@ func TestChangesAndDiffEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if diff.Diff == "" || !strings.Contains(diff.Diff, "a.txt") {
+	if !strings.HasPrefix(diff.Diff, "diff --git a/a.txt") {
 		t.Fatalf("diff = %q", diff.Diff)
 	}
 }

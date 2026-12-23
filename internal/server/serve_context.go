@@ -2,14 +2,18 @@ package server
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/nemuio-o/createcode/internal/agent"
 	"github.com/nemuio-o/createcode/internal/agentdef"
 	"github.com/nemuio-o/createcode/internal/agentrun"
+	"github.com/nemuio-o/createcode/internal/config"
 	"github.com/nemuio-o/createcode/internal/memory"
+	modelcatalog "github.com/nemuio-o/createcode/internal/model"
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/providerpreset"
 	"github.com/nemuio-o/createcode/internal/session"
 	"github.com/nemuio-o/createcode/internal/skill"
 	"github.com/nemuio-o/createcode/internal/tool"
@@ -24,9 +28,16 @@ type contextPart struct {
 }
 
 type contextResponse struct {
-	SessionID    string        `json:"sessionID"`
-	MessageCount int           `json:"messageCount"`
-	TotalTokens  int           `json:"totalTokens"`
+	SessionID    string `json:"sessionID"`
+	MessageCount int    `json:"messageCount"`
+	TotalTokens  int    `json:"totalTokens"`
+	// HistoryTokens estimates the conversation the next run starts with (after compaction).
+	HistoryTokens int `json:"historyTokens"`
+	// Model and WindowTokens describe the model the next run would use. WindowKnown is
+	// false when the size is only the fallback for a model CreateCode does not know.
+	Model        string        `json:"model"`
+	WindowTokens int           `json:"windowTokens"`
+	WindowKnown  bool          `json:"windowKnown"`
 	Parts        []contextPart `json:"parts"`
 }
 
@@ -58,20 +69,32 @@ func (s *server) handleSessionContext(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusInternalServerError, "read failed", "the session messages could not be read")
 		return
 	}
+	history, _, err := s.st.HistoryAfterCompaction(r.Context(), id)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "read failed", "the session history could not be read")
+		return
+	}
 	root := strings.TrimSpace(sess.CWD)
 	if root == "" {
 		root = workspaceRoot(r)
 	}
+	cfg := config.ResolveProfileFor(sess.CWD, "")
+	resolved := resolveModelChoice(cfg.Model, "", sess.Model, "", os.Getenv("CREATECODE_MODEL"))
+	window, windowKnown := modelcatalog.KnownContextWindow(resolved.Model)
 	parts := buildContextParts(root, id, sess, messages)
 	total := 0
 	for _, part := range parts {
 		total += part.Tokens
 	}
 	writeJSON(w, http.StatusOK, contextResponse{
-		SessionID:    id,
-		MessageCount: len(messages),
-		TotalTokens:  total,
-		Parts:        parts,
+		SessionID:     id,
+		MessageCount:  len(messages),
+		TotalTokens:   total,
+		HistoryTokens: agent.EstimateHistoryTokens(history),
+		Model:         providerpreset.Plain(cfg, resolved.Model),
+		WindowTokens:  window,
+		WindowKnown:   windowKnown,
+		Parts:         parts,
 	})
 }
 

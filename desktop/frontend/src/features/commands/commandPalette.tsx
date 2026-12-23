@@ -62,7 +62,8 @@ const itemStyle = (active: boolean): CSSProperties => ({
   padding: "5px 8px",
   border: 0,
   borderRadius: "var(--cc-radius-md)",
-  background: active ? "var(--cc-accent-soft)" : "transparent",
+  background: active ? "var(--cc-overlay)" : "transparent",
+  boxShadow: active ? "inset 2px 0 0 var(--cc-accent)" : "none",
   color: "inherit",
   textAlign: "left",
   cursor: "pointer",
@@ -106,7 +107,7 @@ export function CommandPalette({
               padding: "1px 6px",
               border: "1px solid var(--cc-border)",
               borderRadius: 999,
-              color: "var(--cc-faint)",
+              color: "var(--cc-muted)",
               fontSize: "var(--cc-type-xs)",
               whiteSpace: "nowrap",
             }}

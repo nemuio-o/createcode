@@ -45,7 +45,7 @@ export function CloseBehaviorSetting({ mode, onChange, nativeAvailable }: CloseB
           <span className="close-behavior-hint">
             {t(
               "Closing the window hides it. Runs keep going and notifications still arrive. Open or quit CreateCode from the tray icon.",
-              "ウィンドウを閉じると非表示になります。実行は実行を続け、通知も届きます。トレイアイコンからCreateCodeを開くか終了できます。",
+              "ウィンドウを閉じると非表示になります。実行は続き、通知も届きます。トレイアイコンからCreateCodeを開くか終了できます。",
             )}
           </span>
         </span>

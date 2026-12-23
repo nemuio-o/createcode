@@ -61,7 +61,7 @@ test("Git explains when the selected workspace is not a repository", async () =>
     assert.match(container.textContent || "", /This workspace is not a Git repository\./);
     assert.doesNotMatch(container.textContent || "", /the operation failed/i);
     await act(async () => { setLanguage("ja"); });
-    assert.match(container.textContent || "", /この作業場所はGitリポジトリではありません。/);
+    assert.match(container.textContent || "", /この作業フォルダはGitリポジトリではありません。/);
   } finally { act(() => { setLanguage("en"); root.unmount(); }); container.remove(); globalThis.fetch = originalFetch; }
 });
 

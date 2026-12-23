@@ -114,6 +114,7 @@ func ResolveStrategy(prompt string, force Size) Strategy {
 func (a *Agent) ApplyStrategy(s Strategy) {
 	a.SetMaxSteps(s.MaxSteps)
 	a.SetRetries(s.Retries)
+	a.RetryTransient()
 	a.SetPrimary(s.Model)
 }
 

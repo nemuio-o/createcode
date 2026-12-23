@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nemuio-o/createcode/internal/provider"
+	"github.com/nemuio-o/createcode/internal/session"
 )
 
 func TestSessionContextShapeAndParts(t *testing.T) {
@@ -133,5 +134,47 @@ func TestSessionContextMasksSecrets(t *testing.T) {
 		if strings.Contains(part.Text, "sk-1234567890abcdefghij") {
 			t.Fatalf("secret was not masked in part %q: %s", part.Name, part.Text)
 		}
+	}
+}
+
+func TestSessionContextReportsHistoryAndWindow(t *testing.T) {
+	t.Setenv("CREATECODE_USER_CONFIG", filepath.Join(t.TempDir(), "none.conf"))
+	t.Setenv("CREATECODE_MODEL", "")
+	s := newTestServer(t, 2, time.Second)
+	ctx := context.Background()
+	read := func(model string, compactThrough int64) contextResponse {
+		t.Helper()
+		id, err := s.st.CreateProjectSession(ctx, "context", t.TempDir(), model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.st.AppendMessages(ctx, id, []provider.Message{
+			{Role: provider.RoleUser, Content: strings.Repeat("word ", 400)},
+			{Role: provider.RoleAssistant, Content: "ok"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if compactThrough >= 0 {
+			if err := s.st.SaveCompaction(ctx, id, session.Compaction{Summary: "short", ThroughSeq: compactThrough}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		response := httptest.NewRecorder()
+		s.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/sessions/"+id+"/context", nil))
+		var out contextResponse
+		if err := json.Unmarshal(response.Body.Bytes(), &out); err != nil || response.Code != http.StatusOK {
+			t.Fatalf("status = %d, err = %v", response.Code, err)
+		}
+		return out
+	}
+	full := read("claude-sonnet", -1)
+	if full.HistoryTokens < 500 || full.WindowTokens != 200000 || !full.WindowKnown || full.Model == "" {
+		t.Fatalf("full = %+v", full)
+	}
+	if compacted := read("claude-sonnet", 1<<30); compacted.HistoryTokens >= full.HistoryTokens {
+		t.Fatalf("compacted history = %d, full = %d", compacted.HistoryTokens, full.HistoryTokens)
+	}
+	if unknown := read("some-private-model", -1); unknown.WindowKnown {
+		t.Fatalf("an unknown model must not claim a known window: %+v", unknown)
 	}
 }

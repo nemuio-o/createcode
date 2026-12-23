@@ -10,9 +10,14 @@ export function escapeAction(input: { now: number; lastIdlePress: number; runnin
   return "none";
 }
 
+/** A question that Escape answers with "no": whatever lies behind it must not react to the same key. */
+export function questionOpen(doc: Document): boolean {
+  return !!doc.querySelector('[role="alertdialog"]');
+}
+
 export function escapeOwnedElsewhere(doc: Document): boolean {
-  return !!doc.querySelector(
-    'dialog[open], [role="dialog"][aria-modal="true"], [role="menu"], [role="listbox"], #conversation-options-popover, .rewind-preview, .rewind-picker',
+  return questionOpen(doc) || !!doc.querySelector(
+    'dialog[open], [role="dialog"], [role="menu"], [role="listbox"], .rewind-preview, .rewind-picker, .fork-confirm, .regenerate-confirm, .composer-override-popover, .task-starter-options',
   );
 }
 

@@ -1,4 +1,5 @@
 import type { Project } from "../../api";
+import { workspaceLabel } from "../app/threadTitle";
 
 export type ProjectBreadcrumb =
   | { kind: "project"; projectName: string; subPath: string }
@@ -70,6 +71,13 @@ export function resolveSessionProject(cwd: string, association: string, projects
   const containing = list.filter((project) => isInside(folder, project.path));
   const named = containing.filter((project) => project.name.trim());
   return (deepest(named) || deepest(containing))?.path || "";
+}
+
+/** The name of the project a thread belongs to, or of its folder: the same words in every list. */
+export function sessionProjectLabel(cwd: string, association: string, projects: Project[], t: (en: string, ja: string) => string): string {
+  const path = resolveSessionProject(cwd, association, projects);
+  if (path) return projectName(dedupeProjects(projects).find((project) => sameDirectory(project.path, path)), path);
+  return cwd.trim() ? workspaceLabel(cwd, t) : "";
 }
 
 export function projectLabel(

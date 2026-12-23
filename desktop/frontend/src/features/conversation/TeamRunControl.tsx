@@ -3,6 +3,7 @@ import type { Ref } from "react";
 import { UsersRound, X } from "lucide-react";
 import { APIError, items, json } from "../../api";
 import { useI18n } from "../../i18n";
+import { PromptDialog } from "./PromptDialog";
 
 type AgentProfile = { id: string; name: string; model?: string };
 type Result = { name: string; model?: string; sessionID: string; output?: string; error?: string };
@@ -110,11 +111,10 @@ export default function TeamRunControl({ sessionID, cwd, prompt, disabled = fals
   }), [disabled, sessionID, prompt, openDialog]);
 
   return <>
-    {!hideTrigger && <button type="button" className="team-run-trigger" aria-label={t("Run with agent team", "エージェントチームで実行")} title={t("Run with agent team (Plan only)", "エージェントチームで実行（Planのみ）")} disabled={disabled || !sessionID || !prompt.trim()} onClick={openDialog}><UsersRound size={15} /></button>}
-    {open && <div className="team-run-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !running && !unknown) setOpen(false); }}>
-      <section className="team-run-dialog" role="dialog" aria-modal="true" aria-labelledby="team-run-title">
+    {!hideTrigger && <button type="button" className="team-run-trigger" aria-label={t("Run with agent team", "エージェントチームで実行")} title={t("Run with agent team (Plan only)", "エージェントチームで実行（計画モードのみ）")} disabled={disabled || !sessionID || !prompt.trim()} onClick={openDialog}><UsersRound size={15} /></button>}
+    {open && <PromptDialog className="team-run-dialog" labelledBy="team-run-title" locked={running || unknown} onClose={() => setOpen(false)}>
         <header><div><UsersRound size={17} /><h2 id="team-run-title">{t("Agent team", "エージェントチーム")}</h2></div><button type="button" className="icon" aria-label={t("Close", "閉じる")} disabled={running || unknown} onClick={() => setOpen(false)}><X size={16} /></button></header>
-        <p>{t("The current draft is sent to each selected profile in separate Plan-only conversations. This can make multiple model calls. Temporary workspaces are not supported yet.", "現在の下書きを選択した各プロファイルへ、独立したPlan専用会話として送ります。複数回のモデル呼び出しが発生します。一時ワークスペースにはまだ対応していません。")}</p>
+        <p>{t("The current draft is sent to each selected profile in separate Plan-only conversations. This can make multiple model calls. Temporary workspaces are not supported yet.", "現在の下書きを、選んだプロファイルごとの新しいスレッドへ計画モードで送ります。モデルを複数回呼び出します。一時フォルダにはまだ対応していません。")}</p>
         {canManage === false && <p role="note">{accessError
           ? `${t("Admin access could not be verified. Team runs are unavailable until access can be checked.", "管理者権限を確認できません。権限を確認できるまでチーム実行は利用できません。")} ${accessError}`
           : t("This server requires admin access to run an agent team. Ask the server administrator.", "このサーバーでエージェントチームを実行するには管理者権限が必要です。サーバー管理者に依頼してください。")}</p>}
@@ -128,13 +128,12 @@ export default function TeamRunControl({ sessionID, cwd, prompt, disabled = fals
         {snapshot && <div className="team-run-prompt"><strong>{unknown ? t("Outcome unknown; retry uses the same request key", "結果未確認。再試行では同じリクエストキーを使用") : t("Prompt snapshot", "実行する下書き")}</strong><p>{snapshot.prompt}</p><span>{snapshot.agents.join(" · ")}</span></div>}
         {!snapshot && <div className="team-run-prompt"><strong>{t("Current draft", "現在の下書き")}</strong><p>{effectivePrompt || t("The draft is empty.", "下書きが空です。")}</p><span title={cwd}>{cwd}</span></div>}
         <div className="team-run-actions">
-          {snapshot ? <button type="button" className="primary" disabled={canManage !== true || running} onClick={() => void runTeam(snapshot)}>{running ? t("Running…", "実行中…") : unknown ? t("Retry safely", "同じキーで再確認") : t("Run again", "再実行")}</button> : <button type="button" className="primary" disabled={canManage !== true || running || loading || selectedProfiles.length < 2 || selectedProfiles.length > maxTeamProfiles || !prompt.trim()} onClick={() => { const body = { sessionID, cwd, prompt: prompt.trim(), agents: selectedProfiles.map((profile) => profile.name) }; setSnapshot(body); void runTeam(body); }}>{running ? t("Running…", "実行中…") : t("Run team in Plan mode", "Planモードでチーム実行")}</button>}
+          {snapshot ? <button type="button" className="primary" disabled={canManage !== true || running} onClick={() => void runTeam(snapshot)}>{running ? t("Running…", "実行中…") : unknown ? t("Retry safely", "同じキーで再確認") : t("Run again", "再実行")}</button> : <button type="button" className="primary" disabled={canManage !== true || running || loading || selectedProfiles.length < 2 || selectedProfiles.length > maxTeamProfiles || !prompt.trim()} onClick={() => { const body = { sessionID, cwd, prompt: prompt.trim(), agents: selectedProfiles.map((profile) => profile.name) }; setSnapshot(body); void runTeam(body); }}>{running ? t("Running…", "実行中…") : t("Run team in Plan mode", "計画モードでチーム実行")}</button>}
         </div>
         {error && <p role="alert" className="team-run-error">{unknown ? `${t("The result may be unknown. Retry safely to retrieve the stored result without starting a duplicate run.", "結果が不明です。同じキーで再試行すると重複実行せず保存済み結果を確認できます。")} ` : ""}{error}</p>}
         {!!results.length && <section className="team-run-results" aria-label={t("Agent results", "エージェントの結果")}>
-          {results.map((result) => <article key={result.sessionID}><h3>{result.name}{result.model ? <small> · {result.model}</small> : null}</h3><p>{result.error || result.output || t("No response was returned.", "応答がありません。")}</p><button type="button" className="secondary" onClick={() => onOpenSession?.(result.sessionID, cwd)}>{t("Open conversation", "会話を開く")}</button></article>)}
+          {results.map((result) => <article key={result.sessionID}><h3>{result.name}{result.model ? <small> · {result.model}</small> : null}</h3><p>{result.error || result.output || t("No response was returned.", "応答がありません。")}</p><button type="button" className="secondary" onClick={() => { setOpen(false); onOpenSession?.(result.sessionID, cwd); }}>{t("Open conversation", "会話を開く")}</button></article>)}
         </section>}
-      </section>
-    </div>}
+    </PromptDialog>}
   </>;
 }

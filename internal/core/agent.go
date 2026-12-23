@@ -5,6 +5,7 @@ import (
 
 	"github.com/nemuio-o/createcode/internal/agent"
 	"github.com/nemuio-o/createcode/internal/approval"
+	"github.com/nemuio-o/createcode/internal/config"
 	"github.com/nemuio-o/createcode/internal/hooks"
 	"github.com/nemuio-o/createcode/internal/provider"
 	"github.com/nemuio-o/createcode/internal/run"
@@ -87,6 +88,9 @@ func NewAgent(opts AgentOptions) *agent.Agent {
 		ag.SetFallback(opts.Fallback)
 	}
 	ag.SetRetries(opts.Retries)
+	if !config.RetriesConfigured() {
+		ag.RetryTransient()
+	}
 	if opts.Compact > 0 {
 		ag.SetCompact(opts.Compact)
 	}

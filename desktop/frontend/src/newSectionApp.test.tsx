@@ -87,6 +87,22 @@ type Backend = {
   eventHistoryRows?: Array<{ id: number; session: string; type: string; payload: string; ts: number }>;
   eventHistoryRequests?: Array<{ session: string; since: number; limit: number }>;
   associatedProject?: string;
+  sessionCwd?: string;
+  promoteRequests?: Array<{ body: Record<string, unknown> }>;
+  promoteFiles?: string[];
+  promoteConflicts?: string[];
+  promoteCopiedFailure?: string[];
+  promoteCleanupWarning?: string;
+  schedules?: Array<Record<string, unknown>>;
+  /** Set when another plan arrived after the shown one: the next decision is refused. */
+  planNow?: Record<string, unknown>;
+  planDecisions?: Array<Record<string, unknown>>;
+  sessionTitle?: string;
+  otherSessions?: Array<{ id: string; title: string }>;
+  /** The plan of each thread; the ones that wait are also listed at /plans. */
+  plans?: Record<string, { session_id: string; version: number; summary: string; steps: string[]; status: string; created_at: number }>;
+  sessionEtag?: string;
+  sessionPatchStatus?: number;
   sessionModel?: string;
   sessionModelResolution?: { model: string; stored: string; source: string };
   settingsModelSource?: string;
@@ -145,6 +161,7 @@ function installBackend(backend: Backend) {
     const path = new URL(request.path, "http://isolated.test");
     const body = request.body ? JSON.parse(request.body) : undefined;
     let result: unknown = {};
+    let responseHeaders: Record<string, string> = {};
     const injectedFailureStatus = backend.apiFailureByPath?.[path.pathname];
     if (request.method === "GET" && injectedFailureStatus)
       return response({ status: injectedFailureStatus, body: JSON.stringify({ detail: `isolated HTTP ${injectedFailureStatus}` }), headers: {} });
@@ -165,14 +182,58 @@ function installBackend(backend: Backend) {
     }
     if (request.method === "GET" && path.pathname === `/api/v1/sessions/${backend.sessionId}/model`) result = backend.sessionModelResolution || { sessionID: backend.sessionId, model: backend.sessionModel || "model-old", stored: backend.sessionModel || "model-old", source: "session" };
     else if (request.method === "PUT" && path.pathname === `/api/v1/sessions/${backend.sessionId}/model`) { backend.sessionModel = String(body?.model || ""); result = { sessionID: backend.sessionId, model: backend.sessionModel, stored: backend.sessionModel, source: "session" }; }
-    else if (request.method === "GET" && path.pathname === "/api/v1/sessions") result = { items: backend.sessionId ? [{ id: backend.sessionId, title: "Session", cwd: "/session-workspace", model: backend.sessionModel || "model-old", mode: "plan", pinned: false, archived: false, updated_at: 1 }] : [] };
-    else if (request.method === "GET" && path.pathname === `/api/v1/sessions/${backend.sessionId}`) result = { id: backend.sessionId, title: "Session", cwd: "/session-workspace", model: backend.sessionModel || "model-old", mode: "plan", pinned: false, archived: false, updated_at: 1 };
-    else if (request.method === "PATCH" && path.pathname === `/api/v1/sessions/${backend.sessionId}`) { backend.sessionModel = String(body?.model || backend.sessionModel || "model-old"); result = { id: backend.sessionId, title: "Session", cwd: "/session-workspace", model: backend.sessionModel, mode: "plan", pinned: false, archived: false, updated_at: 2 }; }
+    else if (request.method === "GET" && path.pathname === "/api/v1/sessions") result = { items: backend.sessionId ? [{ id: backend.sessionId, title: backend.sessionTitle || "Session", cwd: backend.sessionCwd || "/session-workspace", model: backend.sessionModel || "model-old", mode: "plan", pinned: false, archived: false, updated_at: 1 }, ...(backend.otherSessions || []).map((item) => ({ ...item, cwd: "/session-workspace", model: "model-old", mode: "plan", pinned: false, archived: false, updated_at: 1 }))] : [] };
+    else if (request.method === "GET" && path.pathname === "/api/v1/plans") result = { items: Object.values(backend.plans || {}).filter((plan) => plan.status === "awaiting_approval").map((plan) => ({ session: plan.session_id, version: plan.version, summary: plan.summary, steps: plan.steps.length, created_at: plan.created_at })) };
+    else if (request.method === "GET" && /^\/api\/v1\/sessions\/[^/]+\/plan$/.test(path.pathname) && backend.plans?.[path.pathname.split("/")[4]]) result = backend.plans[path.pathname.split("/")[4]];
+    else if (request.method === "GET" && path.pathname === `/api/v1/sessions/${backend.sessionId}`) {
+      result = { id: backend.sessionId, title: backend.sessionTitle || "Session", cwd: backend.sessionCwd || "/session-workspace", model: backend.sessionModel || "model-old", mode: "plan", pinned: false, archived: false, updated_at: 1 };
+      responseHeaders = { ETag: `"${backend.sessionEtag || "etag-1"}"` };
+    }
+    else if (request.method === "PATCH" && path.pathname === `/api/v1/sessions/${backend.sessionId}`) {
+      if (backend.sessionPatchStatus === 412) return response({ status: 412, body: JSON.stringify({ title: "precondition failed", detail: "changed elsewhere" }), headers: {} });
+      if (typeof body?.title === "string") backend.sessionTitle = body.title;
+      backend.sessionModel = String(body?.model || backend.sessionModel || "model-old");
+      backend.sessionEtag = "etag-2";
+      result = { id: backend.sessionId, title: backend.sessionTitle || "Session", cwd: "/session-workspace", model: backend.sessionModel, mode: "plan", pinned: false, archived: false, updated_at: 2 };
+      responseHeaders = { ETag: '"etag-2"' };
+    }
     else if (request.method === "GET" && path.pathname === "/api/v1/sessions/archived") result = { items: [] };
     else if (request.method === "GET" && path.pathname === "/api/v1/trash") result = { items: [] };
     else if (request.method === "GET" && path.pathname === "/api/v1/projects") result = { items: backend.projects || [] };
     else if (request.method === "GET" && path.pathname === "/api/v1/status" && backend.statusFailure) return response({ status: 503, body: JSON.stringify({ detail: "isolated status failure" }), headers: {} });
     else if (request.method === "GET" && path.pathname === "/api/v1/status") result = { runs: backend.runs || [] };
+    else if (request.method === "POST" && path.pathname === `/api/v1/sessions/${backend.sessionId}/promote`) {
+      backend.promoteRequests ||= [];
+      backend.promoteRequests.push({ body: body as Record<string, unknown> });
+      const dryRun = body?.dryRun === true;
+      const files = backend.promoteFiles || ["notes.txt", "report.txt"];
+      if (!dryRun && backend.promoteCopiedFailure) {
+        return response({ status: 500, body: JSON.stringify({ title: "promote failed", detail: "copying report.txt failed", copied: backend.promoteCopiedFailure }), headers: {} });
+      }
+      if (!dryRun) backend.sessionCwd = String(body?.projectPath || backend.sessionCwd || "");
+      result = {
+        sessionID: backend.sessionId,
+        projectPath: String(body?.projectPath || ""),
+        dryRun,
+        files,
+        conflicts: dryRun ? (backend.promoteConflicts || []) : [],
+        overwritten: dryRun ? [] : (Array.isArray(body?.overwrite) ? body.overwrite : []),
+        copied: dryRun ? [] : files,
+        destinationHasGit: true,
+        ...(!dryRun && backend.promoteCleanupWarning ? { cleanupWarning: backend.promoteCleanupWarning } : {}),
+      };
+    }
+    else if (request.method === "POST" && /^\/api\/v1\/sessions\/[^/]+\/plan\/decision$/.test(path.pathname)) {
+      const session = path.pathname.split("/")[4];
+      (backend.planDecisions ||= []).push(body as Record<string, unknown>);
+      if (backend.planNow) {
+        backend.plans = { ...backend.plans, [session]: backend.planNow as never };
+        backend.planNow = undefined;
+        return response({ status: 409, body: JSON.stringify({ title: "競合しています", code: "plan_changed", detail: "a newer version of this plan was submitted" }), headers: {} });
+      }
+      result = { ...backend.plans![session], status: "approved" };
+    }
+    else if (request.method === "GET" && path.pathname === "/api/v1/schedules") result = { items: backend.schedules || [] };
     else if (path.pathname.endsWith("/workspace-association")) {
       backend.associationRequests ||= [];
       backend.associationRequests.push({ method: request.method, body: body as Record<string, unknown> | undefined });
@@ -258,7 +319,7 @@ function installBackend(backend: Backend) {
       backend.eventHistoryRequests.push({ session, since, limit });
       result = { items: (backend.eventHistoryRows || []).filter((event) => event.session === session && event.id > since).slice(0, limit) };
     }
-    return response({ status: 200, body: JSON.stringify(result), headers: {} });
+    return response({ status: 200, body: JSON.stringify(result), headers: responseHeaders });
   };
   return () => { globalThis.fetch = originalFetch; };
 }
@@ -465,7 +526,7 @@ test("a new conversation opened from a project starts in that project folder", a
   try {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     const create = app.container.querySelector<HTMLButtonElement>(".nh-project-actions .primary")!;
-    assert.match(create.textContent || "", /New conversation in project/);
+    assert.match(create.textContent || "", /New thread in this project/);
     await act(async () => create.click());
     assert.match(app.container.querySelector(".new-section-project-context")?.textContent || "", /This conversation will use the selected project folder/);
     assert.equal(app.container.querySelector(".new-section-project-context code")?.textContent, projectPath);
@@ -645,6 +706,35 @@ test("Settings search mounts a matching lazy category without requiring a catego
     assert.match(app.container.textContent || "", /No custom agents configured/);
     assert.equal(app.container.querySelector('dialog [role="tab"][aria-selected="true"]')?.textContent, "Agents");
   } finally { app.cleanup(); restoreFetch(); }
+});
+
+test("Choosing a text size in Appearance changes --app-text-scale and stores it", async () => {
+  const backend = freshBackend();
+  const restoreFetch = installBackend(backend);
+  const app = await mountApp();
+  try {
+    await act(async () => { (app.container.querySelector('[aria-keyshortcuts="Control+Comma"]') as HTMLButtonElement).click(); });
+    const category = [...app.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent?.includes("Appearance"));
+    assert.ok(category);
+    await act(async () => { category.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const select = [...app.container.querySelectorAll<HTMLSelectElement>(".settings-content select")].find((element) => element.getAttribute("aria-describedby") === "settings-text-size-help");
+    assert.ok(select, "the text size select is shown in Appearance");
+    assert.equal(select.value, "100");
+    assert.equal(document.documentElement.style.getPropertyValue("--app-text-scale"), "1");
+    const key = Object.keys(select).find((name) => name.startsWith("__reactProps$"));
+    const props = key ? (select as unknown as Record<string, { onChange?: (event: { target: { value: string } }) => void }>)[key] : undefined;
+    assert.ok(props?.onChange, "the text size select has a change handler");
+    await act(async () => { props.onChange!({ target: { value: "130" } }); });
+    assert.equal(document.documentElement.style.getPropertyValue("--app-text-scale"), "1.3");
+    assert.equal(document.documentElement.dataset.textSize, "130");
+    assert.equal(localStorage.getItem("createcode.textSize.v1"), "130");
+    assert.equal(select.value, "130");
+  } finally {
+    app.cleanup();
+    restoreFetch();
+    document.documentElement.style.removeProperty("--app-text-scale");
+    delete document.documentElement.dataset.textSize;
+  }
 });
 
 test("Settings loads read-only storage measurements only when Usage and storage is opened", async () => {
@@ -1010,6 +1100,139 @@ test("project association is a manual metadata change and does not change the th
     await change(app.container, "Associated project", "");
     assert.equal(backend.associatedProject, "");
     assert.equal(backend.associationRequests?.at(-1)?.method, "DELETE");
+  } finally { app.cleanup(); restoreFetch(); }
+});
+
+test("renames a thread inline with Enter and Escape, sends If-Match, and reloads after a 412 conflict", async () => {
+  const backend: Backend = { ...freshBackend(), sessionId: "session-rename" };
+  const restoreFetch = installBackend(backend);
+  const app = await mountApp("session-rename");
+  try {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    await act(async () => { (field(app.container, "Thread options") as unknown as HTMLButtonElement).click(); });
+    const renameButton = () => [...app.container.querySelectorAll("button")].find((button) => button.textContent === "Rename thread")!;
+    assert.ok(renameButton());
+    await act(async () => { renameButton().click(); });
+    const input = app.container.querySelector<HTMLInputElement>(".name-form-input")!;
+    assert.ok(input);
+    assert.equal(document.activeElement, input, "the rename input takes focus so the menu stays keyboard-only");
+    await change(app.container, "Thread name", "Renamed thread");
+    await act(async () => { input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const patch = (backend.requests || []).find((request) => request.method === "PATCH")!;
+    assert.ok(patch);
+    assert.equal(patch.headers?.["If-Match"], '"etag-1"');
+    assert.deepEqual(JSON.parse(patch.body || "{}"), { title: "Renamed thread" });
+    assert.equal(backend.sessionTitle, "Renamed thread");
+    assert.equal(app.container.querySelector(".name-form-input"), null);
+    assert.match(app.container.querySelector(".session-link")?.textContent || "", /Renamed thread/, "the sidebar updates the thread name");
+    assert.equal(renameButton().tabIndex, 0, "the menu returns to the rename button");
+    assert.equal((app.container.querySelector(".name-form-actions button") as HTMLButtonElement | null), null, "Save and Cancel buttons are native focusable buttons only while editing");
+
+    const patchCount = () => (backend.requests || []).filter((request) => request.method === "PATCH").length;
+    const beforeEscape = patchCount();
+    await act(async () => { renameButton().click(); });
+    const escapeInput = app.container.querySelector<HTMLInputElement>(".name-form-input")!;
+    const renameActions = [...app.container.querySelectorAll<HTMLButtonElement>(".name-form-actions button")];
+    assert.equal(renameActions.length, 2);
+    assert.ok(renameActions.every((button) => button.tabIndex === 0 && !button.disabled), "Save and Cancel stay in the Tab order while editing");
+    await change(app.container, "Thread name", "Should not save");
+    await act(async () => { escapeInput.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    assert.equal(patchCount(), beforeEscape, "Escape cancels without saving");
+    assert.equal(app.container.querySelector(".name-form-input"), null);
+    assert.ok(app.container.querySelector("#conversation-options-popover"), "Escape cancels the rename without closing the menu");
+    assert.equal(backend.sessionTitle, "Renamed thread");
+
+    backend.sessionPatchStatus = 412;
+    await act(async () => { renameButton().click(); });
+    const conflictInput = app.container.querySelector<HTMLInputElement>(".name-form-input")!;
+    await change(app.container, "Thread name", "Conflicting rename");
+    const listGetsBefore = (backend.requests || []).filter((request) => request.method === "GET" && request.path.startsWith("/api/v1/sessions?")).length;
+    await act(async () => { conflictInput.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    assert.match(app.container.querySelector('[role="alert"]')?.textContent || "", /changed elsewhere/i);
+    await act(async () => { await waitForCondition(() => (backend.requests || []).filter((request) => request.method === "GET" && request.path.startsWith("/api/v1/sessions?")).length > listGetsBefore); });
+    assert.equal(backend.sessionTitle, "Renamed thread");
+  } finally { app.cleanup(); restoreFetch(); }
+});
+
+test("moves a temporary thread into a project only after conflicts are explicitly overwritten", async () => {
+  const backend: Backend = {
+    ...freshBackend(),
+    sessionId: "session-promote",
+    sessionCwd: "C:\\temp\\CreateCode\\workspaces\\ses_0123456789abcdef",
+    projects: [{ path: "/project/repo", name: "repo", sessions: 0 }],
+    promoteConflicts: ["report.txt"],
+  };
+  const restoreFetch = installBackend(backend);
+  const app = await mountApp("session-promote");
+  try {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    await act(async () => { (field(app.container, "Thread options") as unknown as HTMLButtonElement).click(); });
+    const promoteButton = [...app.container.querySelectorAll("button")].find((button) => button.textContent === "Move to project…");
+    assert.ok(promoteButton, "temporary threads offer moving to a project");
+    await act(async () => { promoteButton.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await waitForCondition(() => (backend.promoteRequests || []).length === 1);
+    const dialog = app.container.querySelector<HTMLElement>(".promote-dialog")!;
+    assert.ok(dialog);
+    assert.deepEqual(backend.promoteRequests?.[0].body, { projectPath: "/project/repo", dryRun: true });
+    assert.match(dialog.textContent || "", /notes\.txt/);
+    assert.match(dialog.textContent || "", /report\.txt/);
+    assert.match(dialog.textContent || "", /uncommitted changes/i);
+    assert.match(dialog.textContent || "", /cannot rewind to them/i);
+    const confirm = () => [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Move to project") as HTMLButtonElement;
+    assert.equal(confirm().disabled, true, "a conflicting file blocks the move until overwrite is chosen");
+    await check(dialog, "Overwrite report.txt", true);
+    assert.equal(confirm().disabled, false);
+    await act(async () => { confirm().click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await waitForCondition(() => (backend.promoteRequests || []).length === 2);
+    assert.deepEqual(backend.promoteRequests?.[1].body, { projectPath: "/project/repo", dryRun: false, overwrite: ["report.txt"] });
+    assert.match(dialog.textContent || "", /Moved the thread to \/project\/repo/);
+    assert.equal(backend.sessionCwd, "/project/repo");
+  } finally { app.cleanup(); restoreFetch(); }
+});
+
+test("keeps the thread temporary and lists copied files when promotion fails midway", async () => {
+  const backend: Backend = {
+    ...freshBackend(),
+    sessionId: "session-promote-fail",
+    sessionCwd: "C:\\temp\\CreateCode\\workspaces\\ses_1123456789abcdef",
+    projects: [{ path: "/project/repo", name: "repo", sessions: 0 }],
+    promoteCopiedFailure: ["notes.txt"],
+  };
+  const restoreFetch = installBackend(backend);
+  const app = await mountApp("session-promote-fail");
+  try {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    await act(async () => { (field(app.container, "Thread options") as unknown as HTMLButtonElement).click(); });
+    const promoteButton = [...app.container.querySelectorAll("button")].find((button) => button.textContent === "Move to project…")!;
+    await act(async () => { promoteButton.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await waitForCondition(() => (backend.promoteRequests || []).length === 1);
+    const dialog = app.container.querySelector<HTMLElement>(".promote-dialog")!;
+    const confirm = () => [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Move to project") as HTMLButtonElement;
+    await waitForCondition(() => !confirm().disabled);
+    await act(async () => { confirm().click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await waitForCondition(() => (dialog.querySelector('[role="alert"]')?.textContent || "").length > 0);
+    assert.match(dialog.querySelector('[role="alert"]')?.textContent || "", /copying report\.txt failed/i);
+    assert.match(dialog.textContent || "", /Files copied before the failure: notes\.txt/);
+    assert.equal(backend.sessionCwd, "C:\\temp\\CreateCode\\workspaces\\ses_1123456789abcdef");
+  } finally { app.cleanup(); restoreFetch(); }
+});
+
+test("a move that leaves the temporary folder behind does not say that it was removed", async () => {
+  const backend: Backend = { ...freshBackend(), sessionId: "session-promote-left", sessionCwd: "C:\\temp\\CreateCode\\workspaces\\ses_2123456789abcdef", projects: [{ path: "/project/repo", name: "repo", sessions: 0 }], promoteCleanupWarning: "the folder is in use" };
+  const restoreFetch = installBackend(backend);
+  const app = await mountApp("session-promote-left");
+  const wait = async (done: () => boolean) => { for (let turn = 0; turn < 60 && !done(); turn++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); assert.ok(done()); };
+  try {
+    await act(async () => { (field(app.container, "Thread options") as unknown as HTMLButtonElement).click(); });
+    await wait(() => [...app.container.querySelectorAll("button")].some((button) => button.textContent === "Move to project…"));
+    await act(async () => { [...app.container.querySelectorAll("button")].find((button) => button.textContent === "Move to project…")!.click(); });
+    const dialog = () => app.container.querySelector<HTMLElement>(".promote-dialog")!;
+    const confirm = () => [...dialog().querySelectorAll("button")].find((button) => button.textContent === "Move to project") as HTMLButtonElement;
+    await wait(() => !!dialog() && !!confirm() && !confirm().disabled);
+    await act(async () => { confirm().click(); });
+    await wait(() => /Moved the thread to/.test(dialog().textContent || ""));
+    assert.doesNotMatch(dialog().textContent || "", /was removed/);
+    assert.match(dialog().textContent || "", /The temporary folder is still there\..*the folder is in use/);
   } finally { app.cleanup(); restoreFetch(); }
 });
 
@@ -1557,15 +1780,17 @@ test("tab bar keeps one fixed New task button and groups tabs from the tab conte
 
     const wrapper = newTab.closest(".app-tab")!;
     await act(async () => { wrapper.dispatchEvent(new dom.window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 80, clientY: 90 })); });
+    const groupItem = [...app.container.querySelectorAll<HTMLButtonElement>("[role='menuitem']")].find((node) => node.textContent === "Tab group…")!;
+    await act(async () => groupItem.click());
     await change(app.container, "Tab group name", "Review");
-    const apply = [...app.container.querySelectorAll("[role='menuitem']")].find((node) => node.textContent === "Apply group") as HTMLButtonElement;
+    const apply = [...app.container.querySelectorAll(".name-form-actions button")].find((node) => node.textContent === "Apply group") as HTMLButtonElement;
     await act(async () => apply.click());
     assert.ok(wrapper.classList.contains("grouped"));
-    assert.equal(app.container.querySelector(".tab-context-menu"), null);
+    assert.equal(app.container.querySelector(".name-dialog"), null);
     await act(async () => { newTab.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true })); });
-    assert.ok(app.container.querySelector(".tab-context-menu"));
-    await act(async () => { newTab.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-    assert.equal(app.container.querySelector(".tab-context-menu"), null);
+    assert.ok(app.container.querySelector("[role='menu']"));
+    await act(async () => { app.container.querySelector("[role='menu'] button")!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    assert.equal(app.container.querySelector("[role='menu']"), null);
     await act(async () => addButtons[0].click());
     assert.equal(app.container.querySelectorAll("[data-tab-id^='new:']").length, 2);
   } finally { app.cleanup(); restoreFetch(); }
@@ -1773,6 +1998,10 @@ test("Japanese settings search finds storage by its Japanese item label", async 
     await change(app.container, "すべての設定を検索", "容量");
     assert.match(app.container.textContent || "", /スレッドとデータ/);
     assert.doesNotMatch(app.container.textContent || "", /該当する設定がありません/);
+    for (const word of ["フォルダー", "作業場所"]) {
+      await change(app.container, "すべての設定を検索", word);
+      assert.doesNotMatch(app.container.textContent || "", /該当する設定がありません/, `the other spelling ${word} still finds settings`);
+    }
   } finally { act(() => { setLanguage("en"); }); app.cleanup(); restoreFetch(); }
 });
 
@@ -1788,3 +2017,145 @@ test("sidebar search ignores Enter during IME composition", async () => {
   } finally { app.cleanup(); restoreFetch(); }
 });
 
+test("a plan is shown and counted only in its own thread, also when the next thread's plan cannot be read", async () => {
+  const plan = (session_id: string, summary: string) => ({ session_id, version: 1, summary, steps: ["one"], files: [], verification: [], status: "awaiting_approval", comment: "", decision: "", decided_by: "", created_at: 1 });
+  const backend: Backend = { ...freshBackend(), sessionId: "s1", sessionTitle: "Alpha", otherSessions: [{ id: "s2", title: "Beta" }], plans: { s1: plan("s1", "Plan of Alpha"), s2: plan("s2", "Plan of Beta") }, apiFailureByPath: { "/api/v1/sessions/s2/plan": 503 } };
+  const restoreFetch = installBackend(backend);
+  const app = await mountApp("s1");
+  const row = (name: string) => [...app.container.querySelectorAll<HTMLButtonElement>(".session-link")].find((item) => item.textContent?.includes(name))!;
+  try {
+    await act(async () => { await waitForCondition(() => !!app.container.querySelector(".decision-dock")); });
+    assert.match(app.container.querySelector(".decision-dock")!.textContent || "", /Plan of Alpha/);
+    await act(async () => { row("Beta").click(); await new Promise((resolve) => setTimeout(resolve, 50)); });
+    assert.doesNotMatch(app.container.querySelector(".decision-dock")?.textContent || "", /Plan of Alpha/, "Alpha's plan cannot be approved from Beta");
+    assert.match(row("Beta").closest(".session-row, li, div")!.innerHTML, /Waiting for you: Plan/, "Beta still waits");
+    backend.apiFailureByPath = undefined;
+    const dock = () => app.container.querySelector(".decision-dock")?.textContent || "";
+    act(() => { dom.window.dispatchEvent(new dom.window.Event("pageshow")); });
+    for (let turn = 0; turn < 50 && !/Plan of Beta/.test(dock()); turn++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    assert.match(dock(), /Plan of Beta/, "the card is read again once the server answers");
+  } finally { app.cleanup(); restoreFetch(); }
+});
+
+test("Escape on a question about another object only closes the question; the open thread keeps running", async () => {
+  const run = (ID: string, SessionID: string) => ({ ID, SessionID, Kind: "agent", Status: "running", Prompt: "x", CWD: "/session-workspace", Error: "", UpdatedAt: 10 });
+  const backend = { ...freshBackend(), sessionId: "s1", sessionTitle: "Alpha", otherSessions: [{ id: "s2", title: "Beta" }], projects: [{ path: "/repo", name: "Repo", sessions: 0 }], runs: [run("r1", "s1"), run("r2", "s2")] } as Backend;
+  const globals = globalThis as { Element?: unknown };
+  const previousElement = globals.Element;
+  globals.Element = dom.window.Element; // The key handler that stops a run reads it.
+  const restoreFetch = installBackend(backend);
+  const app = await mountApp("s1");
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
+  const question = () => app.container.querySelector("[role='alertdialog']");
+  try {
+    await settle();
+    for (const [target, item] of [
+      [() => [...app.container.querySelectorAll(".session-link")].find((link) => link.textContent?.includes("Beta"))!, /trash/i],
+      [() => app.container.querySelector("[data-project-path]")!, /Remove from list/],
+    ] as const) {
+      await act(async () => { target().dispatchEvent(new dom.window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); });
+      const entry = [...document.querySelectorAll<HTMLButtonElement>("[role='menu'] [role='menuitem']")].find((button) => item.test(button.textContent || ""))!;
+      await act(async () => { entry.click(); });
+      await settle();
+      assert.ok(question(), `${item} asks first`);
+      backend.requests = [];
+      await act(async () => { document.activeElement!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+      await settle();
+      assert.equal(question(), null, "the question is closed");
+      assert.deepEqual(backend.requests.filter((request) => request.method !== "GET").map((request) => request.path), [], "nothing was stopped or removed");
+    }
+  } finally { globals.Element = previousElement; app.cleanup(); restoreFetch(); }
+});
+
+test("deciding a plan names the version that was read; a newer one is shown and explained instead", async () => {
+  const plan = (version: number, summary: string) => ({ session_id: "s1", version, summary, steps: ["one"], files: [], verification: [], status: "awaiting_approval", comment: "", decision: "", decided_by: "", created_at: 1 });
+  const backend: Backend = { ...freshBackend(), sessionId: "s1", plans: { s1: plan(2, "The plan that was read") }, planNow: plan(3, "The newer plan") };
+  const restoreFetch = installBackend(backend);
+  const app = await mountApp("s1");
+  const dock = () => app.container.querySelector(".decision-dock");
+  const settle = async (done: () => boolean) => { for (let turn = 0; turn < 50 && !done(); turn++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); assert.ok(done()); };
+  const approve = () => [...dock()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => /^Approve/.test(button.textContent || ""))!;
+  try {
+    await settle(() => /The plan that was read/.test(dock()?.textContent || ""));
+    await act(async () => { approve().click(); });
+    await settle(() => /The newer plan/.test(dock()?.textContent || ""));
+    assert.deepEqual(backend.planDecisions!.map((item) => [item.decision, item.version]), [["approve", 2]]);
+    assert.match(dock()!.textContent || "", /The plan changed while you were reading it/);
+    await act(async () => { approve().click(); });
+    await settle(() => backend.planDecisions!.length === 2);
+    assert.equal(backend.planDecisions![1].version, 3);
+  } finally { app.cleanup(); restoreFetch(); }
+});
+
+test("a schedule on Home opens the schedules of its thread", async () => {
+  const backend: Backend = { ...freshBackend(), sessionId: "s1", sessionTitle: "Alpha", schedules: [{ ID: "p1", SessionID: "s1", Prompt: "Check the links", RunAt: Date.now() + 3_600_000, Status: "pending" }] };
+  const restoreFetch = installBackend(backend);
+  localStorage.setItem("createcode.workspace", JSON.stringify({ restore: true, serverURL: "http://isolated.test", workspace: false, appTabs: [{ id: "home", kind: "home" }], activeTabId: "home" }));
+  const measure = dom.window.Element.prototype.getBoundingClientRect; // jsdom has no layout; rows show from a real width on.
+  dom.window.Element.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 1200, bottom: 700, width: 1200, height: 700, toJSON: () => ({}) }) as DOMRect;
+  const app = await mountApp(undefined, true);
+  const until = async (find: () => Element | null | undefined) => { for (let turn = 0; turn < 60 && !find(); turn++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); return find(); };
+  try {
+    const row = await until(() => [...app.container.querySelectorAll(".nh-widget")].find((widget) => /Scheduled/.test(widget.querySelector("h2")?.textContent || ""))?.querySelector(".nh-row"));
+    assert.ok(row, app.container.querySelector(".nh-home")?.textContent || "no Home");
+    await act(async () => { (row as HTMLButtonElement).click(); });
+    const dialog = await until(() => app.container.querySelector(".schedule-prompt-dialog"));
+    assert.match(dialog?.textContent || "", /Check the links/);
+    assert.ok(app.container.querySelector("[data-tab-id='session:s1']"), "the thread is open behind it");
+  } finally { dom.window.Element.prototype.getBoundingClientRect = measure; app.cleanup(); restoreFetch(); }
+});
+
+test("a saved draft that only has a folder is not turned into a tab again", async () => {
+  const record = (sectionId: string, text: string) => {
+    const draft = { version: 1, sectionId, workspace: `pending:${sectionId}`, projectPath: "/repo", phase: "draft", createdAt: "2026-12-20T00:00:00.000Z", draft: { text, cwd: "/repo", files: "", model: "model-old", mode: "build", effort: "" } };
+    return { id: `r-${sectionId}`, server: "isolated-test-scope", workspace: draft.workspace, path: `new-sections/${sectionId}.json`, draft: JSON.stringify(draft), base: "", etag: "new-section-v1", version: 1, updatedAt: draft.createdAt, kind: "new-section" };
+  };
+  const backend: Backend = { ...freshBackend(), records: [record("section-1", ""), record("section-2", ""), record("section-3", "Written text")] };
+  const restoreFetch = installBackend(backend);
+  const app = await mountApp();
+  try {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    const tab = (id: string) => app.container.querySelector(`[data-tab-id='new:${id}']`);
+    assert.ok(tab("section-1"), "the tab that was open stays");
+    assert.equal(tab("section-2"), null, "a folder alone does not bring a tab back");
+    assert.ok(tab("section-3"), "written text does");
+    assert.match(app.container.querySelector(".new-section-project-context")?.textContent || "", /\/repo/, "the open tab keeps its folder");
+    assert.equal(backend.records.length, 3, "nothing was deleted");
+  } finally { app.cleanup(); restoreFetch(); }
+});
+
+test("a closed New thread with a project folder comes back at the next start and sending still works", async () => {
+  const backend = freshBackend();
+  const projectPath = "C:/work/shop";
+  backend.projects = [{ path: projectPath, name: "Shop", sessions: 0 }];
+  localStorage.setItem("createcode.workspace", JSON.stringify({ restore: true, serverURL: "http://isolated.test", workspaceProject: projectPath, workspace: false,
+    appTabs: [{ id: "home", kind: "home" }, { id: `project:${projectPath}`, kind: "project", path: projectPath }], activeTabId: `project:${projectPath}` }));
+  const restoreFetch = installBackend(backend);
+  const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+  const originalFrame = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (callback) => { setTimeout(() => callback(0), 0); return 1; };
+  let app = await mountApp(undefined, true);
+  try {
+    await wait(20);
+    await act(async () => app.container.querySelector<HTMLButtonElement>(".nh-project-actions .primary")!.click());
+    await change(app.container, "New task", "Add a README note");
+    await wait(300);
+    const close = app.container.querySelector('[data-tab-id^="new:"]')!.closest(".app-tab")!.querySelector<HTMLButtonElement>('button[aria-label^="Close"]')!;
+    await act(async () => { close.click(); });
+    await wait(50);
+    act(() => app.root.unmount());
+    app.container.remove();
+
+    app = await mountApp(undefined, true);
+    await wait(80);
+    assert.equal(app.container.querySelectorAll('[data-tab-id^="new:"]').length, 1);
+    await act(async () => { app.container.querySelector<HTMLButtonElement>('[data-tab-id^="new:"]')!.click(); });
+    await wait(20);
+    assert.equal((field(app.container, "New task") as HTMLTextAreaElement).value, "Add a README note");
+    const start = field(app.container, "Start task") as HTMLButtonElement;
+    assert.equal(start.disabled, false);
+    await act(async () => { start.click(); });
+    await wait(60);
+    assert.deepEqual(backend.sessionRequests.map((request) => request.body.cwd), [projectPath]);
+  } finally { app.cleanup(); restoreFetch(); globalThis.requestAnimationFrame = originalFrame; }
+});

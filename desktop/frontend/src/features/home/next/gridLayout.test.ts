@@ -34,7 +34,7 @@ test("columns and rows follow the minimum cell of 112 x 96 with a 12px gap, at m
   assert.equal(gridRows(0), 0);
 });
 
-test("the default nine pack exactly into 8 columns x 5 rows, as in the catalog", () => {
+test("the default eight pack exactly into 8 columns x 5 rows, as in the catalog", () => {
   const layout = layoutGrid(defaults, boardWidth(8), boardHeight(5));
   assertSound(layout, defaults);
   assert.equal(layout.columns, 8);
@@ -42,9 +42,9 @@ test("the default nine pack exactly into 8 columns x 5 rows, as in the catalog",
   assert.deepEqual(layout.overflow, []);
   const at = Object.fromEntries(layout.placements.map((p) => [p.id, [p.column, p.row, p.columns, p.rows]]));
   assert.deepEqual(at, {
-    approvals: [0, 0, 3, 2], "decision-wait": [3, 0, 2, 2], running: [5, 0, 3, 2],
-    resume: [0, 2, 3, 2], "needs-check": [3, 2, 3, 2], projects: [6, 2, 2, 3],
-    "uncommitted-files": [0, 4, 2, 1], todos: [2, 4, 2, 1], "failing-checks": [4, 4, 2, 1],
+    approvals: [0, 0, 4, 2], running: [4, 0, 4, 2],
+    "needs-check": [0, 2, 3, 2], "usage-daily": [3, 2, 3, 2], "changed-lines": [6, 2, 2, 2],
+    "ci-history": [0, 4, 3, 1], todos: [3, 4, 3, 1], scheduled: [6, 4, 2, 1],
   });
   const cells = layout.placements.reduce((sum, p) => sum + p.columns * p.rows, 0);
   assert.equal(cells, 40, "every cell is used");

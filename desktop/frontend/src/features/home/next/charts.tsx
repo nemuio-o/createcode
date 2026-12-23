@@ -1,18 +1,22 @@
-export type Tone = "done" | "failed" | "running" | "needs" | "stopped" | "unknown" | "accent" | "added" | "deleted"
+export type Tone = "done" | "failed" | "unclear" | "running" | "needs" | "stopped" | "unknown" | "accent" | "added" | "deleted"
   // Names without a state of their own (models, parts of a disk): a fixed, checked order of three, then grey.
   | "series-1" | "series-2" | "series-3" | "series-rest";
 
 const pct = (value: number, max: number) => `${Math.max(0, Math.min(100, (value / Math.max(max, 1)) * 100))}%`;
 
-export function Bars({ columns, label, tones, names, compact, missingLabel }: {
+export function Bars({ columns, label, tones, names, compact, now, missingLabel }: {
 
-  columns: { label: string; values: number[]; short?: string; missing?: boolean }[];
+  /** spoken: said and shown under the pointer instead of the bare number. */
+  columns: { label: string; values: number[]; short?: string; missing?: boolean; spoken?: string }[];
   label: string;
   tones?: Tone[];
 
   names?: string[];
 
   compact?: boolean;
+
+  /** The last column is now: it takes the full colour and the earlier ones a lighter step of it. */
+  now?: boolean;
 
   missingLabel?: string;
 }) {
@@ -24,7 +28,7 @@ export function Bars({ columns, label, tones, names, compact, missingLabel }: {
     if (column.missing && last && columns[last.start].missing && last.start + last.count === index) last.count += 1;
     else groups.push({ start: index, count: 1 });
   });
-  return <figure className="nh-bars" data-compact={compact || undefined} aria-label={label}>
+  return <figure className="nh-bars" data-compact={compact || undefined} data-now={now || undefined} aria-label={label}>
     <ol>{groups.map(({ start, count }) => {
       const column = columns[start];
       const index = start;
@@ -38,8 +42,8 @@ export function Bars({ columns, label, tones, names, compact, missingLabel }: {
           <span className="sr-only">{`${days}: ${text}`}</span>
         </li>;
       }
-      const spoken = column.values.length > 1 && names ? column.values.map((value, segment) => `${names[segment] ?? ""} ${value}`).join(", ") : String(column.values.reduce((sum, value) => sum + value, 0));
-      return <li key={index}>
+      const spoken = column.spoken !== undefined ? column.spoken : column.values.length > 1 && names ? column.values.map((value, segment) => `${names[segment] ?? ""} ${value}`).join(", ") : String(column.values.reduce((sum, value) => sum + value, 0));
+      return <li key={index} title={`${column.label}: ${spoken}`}>
         <span className="nh-bar-stack" style={{ height: pct(column.values.reduce((sum, value) => sum + value, 0), max) }}>
           {column.values.map((value, segment) => value > 0 && <span key={segment} className="nh-bar" data-tone={tones?.[segment] ?? "accent"} style={{ flexGrow: value }} />)}
         </span>
@@ -56,49 +60,7 @@ export function DotStrip({ dots, label }: { dots: { key: string; tone: Tone; lab
   </ol>;
 }
 
-export type RingPart = { key: string; label: string; value: number; tone: Tone; /** The value as written in the legend; the number itself when left out. */ text?: string };
-
-/** The ring's circumference is 100 units, so a part's length is its percentage. */
-const RING_GAP = 2;
-
-/**
- * Parts of one whole. The legend writes every part's value (a zero part too), so nothing is told by colour alone.
- * `rest` names further rows for the legend only: they share the last part's grey.
- */
-export function Ring({ parts, label, center, total, rest = [], wholeLabel }: {
-  parts: readonly RingPart[];
-  label: string;
-  /** Short text in the hole. */
-  center?: string;
-  /** The whole, when the parts do not add up to it. */
-  total?: number;
-  rest?: readonly RingPart[];
-  wholeLabel?: string;
-}) {
-  const shown = parts.filter((part) => part.value > 0);
-  const whole = Math.max(total ?? 0, shown.reduce((sum, part) => sum + part.value, 0));
-  const gap = shown.length > 1 ? RING_GAP : 0;
-  let start = 0;
-  const arcs = shown.map((part) => {
-    const share = whole > 0 ? (part.value / whole) * 100 : 0;
-    const arc = { part, start, length: Math.max(0.8, share - gap) };
-    start += share;
-    return arc;
-  });
-  const legend = rest.length ? [...parts.slice(0, -1), ...rest] : parts;
-  return <figure className="nh-ring" aria-label={label}>
-    <span className="nh-ring-plot">
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle className="nh-ring-track" cx="50" cy="50" r="40" />
-        {arcs.map(({ part, start: from, length }) => <circle key={part.key} className="nh-ring-arc" data-tone={part.tone} cx="50" cy="50" r="40" pathLength={100}
-          strokeDasharray={`${length} ${100 - length}`} strokeDashoffset={-from}><title>{`${part.label}: ${part.text ?? part.value}`}</title></circle>)}
-      </svg>
-      {center && <b>{center}</b>}
-    </span>
-    <figcaption>{wholeLabel && <strong>{wholeLabel}</strong>}{legend.map((part) => <span key={part.key} data-tone={part.tone} title={`${part.label} ${part.text ?? part.value}`}>
-      <i aria-hidden="true" /><span className="nh-ring-name">{part.label}</span> <b>{part.text ?? part.value}</b></span>)}</figcaption>
-  </figure>;
-}
+export type Part = { key: string; label: string; value: number; tone: Tone; /** The value as written in the legend; the number itself when left out. */ text?: string };
 
 export type Dial = {
   key: string;
@@ -116,12 +78,12 @@ export type Dial = {
 
 /** One dial per thing that runs against a limit: it fills as the time goes. */
 export function Dials({ dials, label }: { dials: readonly Dial[]; label: string }) {
-  return <ul className="nh-dials" aria-label={label}>{dials.map((dial) => {
+  return <ul className="nh-dials" data-count={dials.length} aria-label={label}>{dials.map((dial) => {
     const body = <>
       <span className="nh-dial-plot" aria-hidden="true">
         <svg viewBox="0 0 100 100">
-          <circle className="nh-ring-track" data-unknown={dial.fraction === undefined || undefined} cx="50" cy="50" r="42" />
-          {dial.fraction !== undefined && <circle className="nh-ring-arc" data-tone={dial.tone} cx="50" cy="50" r="42" pathLength={100} strokeDasharray={`${Math.max(1, Math.min(1, dial.fraction) * 100)} 100`} />}
+          <circle className="nh-dial-track" data-unknown={dial.fraction === undefined || undefined} cx="50" cy="50" r="42" />
+          {dial.fraction !== undefined && <circle className="nh-dial-arc" data-tone={dial.tone} cx="50" cy="50" r="42" pathLength={100} strokeDasharray={`${Math.max(1, Math.min(1, dial.fraction) * 100)} 100`} />}
         </svg>
         <b>{dial.value}</b>
       </span>
@@ -133,50 +95,36 @@ export function Dials({ dials, label }: { dials: readonly Dial[]; label: string 
   })}</ul>;
 }
 
-export type AreaPoint = { label: string; short?: string; /** undefined: not recorded, left as a gap. */ value?: number };
-
-/** One value over time: a line over a light wash, a gap where nothing was recorded, and the value under the pointer. */
-export function AreaChart({ points, label, compact, missingLabel, topLabel }: {
-  points: readonly AreaPoint[];
-  label: string;
-  /** One-row form: no axis text. */
-  compact?: boolean;
-  missingLabel: string;
-  /** The top of the axis, written out. */
-  topLabel: (max: number) => string;
-}) {
-  const known = points.flatMap((point) => point.value === undefined ? [] : [point.value]);
-  const max = Math.max(1, ...known);
-  const x = (index: number) => ((index + 0.5) / Math.max(1, points.length)) * 100;
-  const y = (value: number) => 100 - (value / max) * 100;
-  const runs: { from: number; to: number; known: boolean }[] = [];
-  points.forEach((point, index) => {
-    const last = runs.at(-1);
-    if (last && last.known === (point.value !== undefined)) last.to = index;
-    else runs.push({ from: index, to: index, known: point.value !== undefined });
-  });
-  const line = (from: number, to: number) => points.slice(from, to + 1).map((point, offset) => `${x(from + offset).toFixed(2)},${y(point.value ?? 0).toFixed(2)}`);
-  const last = points.at(-1);
-  return <figure className="nh-area" data-compact={compact || undefined} aria-label={label}>
-    {!compact && <span className="nh-area-top" aria-hidden="true">{topLabel(max)}</span>}
-    <div className="nh-area-plot">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {runs.filter((run) => run.known).map(({ from, to }) => <g key={from}>
-          <polygon points={[`${x(from).toFixed(2)},100`, ...line(from, to), `${x(to).toFixed(2)},100`].join(" ")} />
-          <polyline points={line(from, to).join(" ")} />
-        </g>)}
-      </svg>
-      {runs.filter((run) => !run.known).map(({ from, to }) => <span key={from} className="nh-area-gap" aria-hidden="true" style={{ left: `${(from / points.length) * 100}%`, width: `${((to - from + 1) / points.length) * 100}%` }}><span>{missingLabel}</span></span>)}
-      {last?.value !== undefined && <i className="nh-area-dot" aria-hidden="true" style={{ left: `${x(points.length - 1)}%`, top: `${y(last.value)}%` }} />}
-      <ol>{points.map((point, index) => <li key={point.label} data-edge={index < points.length / 3 ? "start" : index >= (points.length * 2) / 3 ? "end" : undefined}>
-        {point.value !== undefined && <i aria-hidden="true" style={{ top: `${y(point.value)}%` }} />}
-        <span className="nh-area-tip" aria-hidden="true">{point.value === undefined ? `${point.label}: ${missingLabel}` : point.label}</span>
-        <span className="sr-only">{point.value === undefined ? `${point.label}: ${missingLabel}` : point.label}</span>
-      </li>)}</ol>
-    </div>
-    {!compact && <div className="nh-area-axis" aria-hidden="true">{points.map((point) => <small key={point.label}><span>{point.short}</span></small>)}</div>}
+/** Parts of one whole as a single bar, with every part's value written under it. */
+export function SplitBar({ parts, label, plain }: { parts: readonly Part[]; label: string; /** The values are already written elsewhere on the card. */ plain?: boolean }) {
+  const shown = parts.filter((part) => part.value > 0);
+  return <figure className="nh-split-bar" aria-label={label}>
+    <span className="nh-split-bar-track" aria-hidden="true">{shown.map((part) => <i key={part.key} data-tone={part.tone} style={{ flexGrow: part.value }} />)}</span>
+    <figcaption className={plain ? "sr-only" : undefined}>{parts.map((part) => <span key={part.key} data-tone={part.tone} title={`${part.label} ${part.text ?? part.value}`}><i aria-hidden="true" /><span>{part.label}</span> <b>{part.text ?? part.value}</b></span>)}</figcaption>
   </figure>;
 }
+
+/** How long or how much, next to the thing's name. The value is written beside it, so the bar itself is not read out. */
+export function Meter({ share, tone = "accent" }: { share: number; tone?: Tone }) {
+  return <span className="nh-meter" aria-hidden="true"><i data-tone={tone} style={{ width: `${Math.max(2, Math.min(100, share * 100))}%` }} /></span>;
+}
+
+/** Commits behind to the left of the middle, ahead to the right. */
+export function Diverge({ behind, ahead, max }: { behind: number | null; ahead: number | null; max: number }) {
+  const side = (value: number | null) => `${value ? Math.max(8, (value / Math.max(1, max)) * 100) : 0}%`;
+  return <span className="nh-diverge" aria-hidden="true" data-unknown={behind === null || ahead === null || undefined}>
+    <span><i data-side="behind" style={{ width: side(behind) }} /></span><span><i data-side="ahead" style={{ width: side(ahead) }} /></span>
+  </span>;
+}
+
+/** One block per thing to do, filled as they are done. Many things become one bar. */
+export function Blocks({ done, overdue, total }: { done: number; overdue: number; total: number }) {
+  if (total > 14) return <span className="nh-blocks" aria-hidden="true">{[["done", done], ["failed", overdue], ["", total - done - overdue]].map(([tone, count]) => Number(count) > 0 && <i key={tone} data-tone={tone || undefined} style={{ flexGrow: Number(count) }} />)}</span>;
+  return <span className="nh-blocks" aria-hidden="true">{Array.from({ length: total }, (_, index) => <i key={index} data-tone={index < done ? "done" : index < done + overdue ? "failed" : undefined} />)}</span>;
+}
+
+/** The mark of a result: its shape differs as well as its colour. */
+export const ResultMark = ({ tone }: { tone: Tone }) => <i className="nh-result" data-tone={tone} aria-hidden="true" />;
 
 export type HeatRow = { key: string; label: string; /** The row's total as written ("—" when unknown). */ total: string; cells: { label: string; /** undefined: not loaded. */ value?: number }[] };
 

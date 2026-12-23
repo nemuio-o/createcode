@@ -21,6 +21,7 @@ import {
   Monitor,
   Paperclip,
   GitBranch,
+  Hand,
   Home,
   Image as ImageIcon,
   Minus,
@@ -49,6 +50,7 @@ import {
 } from "lucide-react";
 import {
   APIError,
+  isRunActive,
   connect,
   connection,
   items,
@@ -59,6 +61,7 @@ import {
 import type {
   Approval,
   PendingQuestion,
+  WaitingPlan,
   Change,
   Connection,
   EventRow,
@@ -71,6 +74,8 @@ import type {
 } from "./api";
 import { closeAppTab, connectPreferences, convertNewSectionTab, displayDate, groupAppTab, loadPreferences, openNewSectionTab, openProjectTab, openSearchTab, openSessionTab, reorderAppTab, returnFromSearch, savePreferences, selectTab } from "./state";
 import type { SearchTarget } from "./state";
+import { useBackdropPress } from "./features/app/useBackdropPress";
+import { recoveryWarningText } from "./features/workspace/recoveryWords";
 import { deleteNewSectionRecovery, encodeNewSectionAttachmentPaths, isSafeNewSectionAttachmentPath, listNewSectionRecovery, newSectionAttachmentPaths, newSectionOutcomeExpired, newSectionWorkspaceIdentity, saveNewSectionRecovery, submitNewSectionSafely } from "./features/workspace/newSectionRecovery";
 import type { NewSectionAttachment, NewSectionDiagnostic, NewSectionDraft, NewSectionRecovery } from "./features/workspace/newSectionRecovery";
 import { deleteLiveInjectionRecovery, listLiveInjectionRecovery, liveInjectionOutcomeExpired, saveLiveInjectionRecovery } from "./features/workspace/liveInjectionRecovery";
@@ -82,14 +87,20 @@ import ZoomIndicator from "./features/app/ZoomIndicator";
 import { createStreamReopener, retryTransient } from "./features/app/transientRetry";
 import { NotificationSettings, useDesktopNotifications, useNotificationsPrefs } from "./features/app/Notifications";
 import { applyZoom, loadZoom, saveZoom, snapZoom, ZOOM_DEFAULT, zoomIn, zoomOut } from "./features/app/zoom";
+import { applyTextSize, loadTextSize, saveTextSize, snapTextSize } from "./features/app/textSize";
 import SidebarSessions from "./features/home/SidebarSessions";
 import SessionStatusIcon from "./features/home/SessionStatusIcon";
 import { PLAN_STEPS_FOLD_HEIGHT, markRootShape, useWindowShape } from "./features/app/windowShape";
+import { waitingEntries, waitingIn, waitingInAll, waitingKindsText, waitingLabel, waitingTotal } from "./features/app/waiting";
+import { useOverflowStrip } from "./features/app/tabOverflow";
 import { sessionStatus, sessionStatusLabel, sessionStatusTabTitle } from "./features/home/sessionStatus";
 import { defaultUISettings, UISettingsConflictError } from "./features/home/homeSettingsModel";
 import type { UISettings } from "./features/home/homeSettingsModel";
 import { saveSettingsOnConnection } from "./features/home/settingsSave";
 import { projectDisplayName } from "./features/app/projectName";
+import { itemClass, MenuList, type MenuItem } from "./features/app/MenuList";
+import { menuTargetOf, projectMenuItems, tabMenuItems, threadMenuItems, withTabItems, type MenuTarget } from "./features/app/objectMenu";
+import { NameForm } from "./features/app/NameForm";
 import { readDeepLink, registerServiceWorker, uploadToSession, withLinkedSessions, type DeepLink } from "./features/app/pwa";
 import { isTemporaryWorkspace, withThreadTitles } from "./features/app/threadTitle";
 import { approvalDecisionOutcome } from "./features/conversation/approvalModel";
@@ -122,6 +133,7 @@ import { ModelOverrideNote } from "./features/composer/ModelOverrideNote";
 import { composerPlaceholder } from "./features/composer/composerPlaceholder";
 import type { ComposerMenuGroup } from "./features/composer/ComposerPlusMenu";
 import type { PDFAttachmentPreview } from "./features/conversation/pdfAttachment";
+import { detailsPlacement } from "./features/details/detailsModel";
 import { goalForLatestRun } from "./features/conversation/todoModel";
 import { loadEventHistory, loadExactEvent, mergeSessionEvents, parseLiveEvent } from "./features/conversation/eventHistory";
 import { extractTransferFiles, transferHasFiles } from "./features/conversation/composerDrop";
@@ -131,7 +143,8 @@ import { ContextPanelButton } from "./features/conversation/contextPanelButton";
 import { quotedBlock } from "./features/conversation/sendToSession";
 import { SendToSessionDialog } from "./features/conversation/sendToSessionDialog";
 import { StatusStrip } from "./features/conversation/statusStripView";
-import type { StatusTarget } from "./features/conversation/statusStrip";
+import { latestActiveRun, type StatusTarget } from "./features/conversation/statusStrip";
+import { resolveSessionProject, sameDirectory, sessionProjectLabel } from "./features/conversation/projectLabel";
 import type { SearchHit } from "./features/search/SearchView";
 import { useComposerAssist } from "./features/composer/useComposerAssist";
 import { quoteBlock, insertAtCursor } from "./features/composer/quote";
@@ -148,6 +161,7 @@ import { createCommandGate, isModKey, platformInfo, shortcutLabel } from "./feat
 import type { CloseMode } from "./features/settings/closeBehavior";
 import { CloseBehaviorSetting } from "./features/settings/CloseBehaviorSetting";
 import { QuitConfirmBanner } from "./features/settings/QuitConfirmBanner";
+import { ConfirmAction } from "./features/settings/ConfirmAction";
 import { connectAction, connectionStatus } from "./features/settings/connectionStatus";
 
 const Workspace = lazy(() => import("./features/workspace/Workspace"));
@@ -160,7 +174,7 @@ import RunTimeLimitSettings, { runTimeoutSeconds } from "./features/settings/Run
 
 const REWIND_COMMAND: CommandChoice = { name: "rewind", description: "Restore code, conversation, or both to before an earlier request", agent: "", model: "", source: "built-in" };
 import RewindPicker, { rewindPoints } from "./features/conversation/RewindPicker";
-import { useEscapeControls } from "./features/conversation/escapeKeys";
+import { questionOpen, useEscapeControls } from "./features/conversation/escapeKeys";
 import { useQueuedInstructions } from "./features/conversation/QueuedInstructions";
 const AddProjectDialog = lazy(() => import("./features/home/AddProjectDialog"));
 const HomeSettings = lazy(() => import("./features/home/HomeSettings"));
@@ -181,6 +195,7 @@ const FolderModes = lazy(() => import("./features/settings/FolderModes").then((m
 const FolderAccessSettings = lazy(() => import("./features/settings/FolderAccessSettings").then((module) => ({ default: module.FolderAccessSettings })));
 const DesktopControlSettings = lazy(() => import("./features/settings/DesktopControlSettings").then((module) => ({ default: module.DesktopControlSettings })));
 const Conversation = lazy(() => import("./features/conversation/Conversation").then((module) => ({ default: module.Conversation })));
+const DetailsPanel = lazy(() => import("./features/details/DetailsPanel"));
 const TodoCard = lazy(() => import("./features/conversation/TodoCard").then((module) => ({ default: module.TodoCard })));
 const GoalSummary = lazy(() => import("./features/conversation/TodoCard").then((module) => ({ default: module.GoalSummary })));
 const SearchView = lazy(() => import("./features/search/SearchView").then((module) => ({ default: module.SearchView })));
@@ -206,6 +221,15 @@ function removeDraftBlock(draft: string, block: string) {
   const before = draft.slice(0, index).replace(/\n+$/, "");
   const after = draft.slice(index + block.length).replace(/^\n+/, "");
   return { draft: before && after ? `${before}\n\n${after}` : before || after, removed: true };
+}
+
+/** Undefined when the list could not be read; an older server has no such list. */
+async function readWaitingPlans(): Promise<WaitingPlan[] | undefined> {
+  try {
+    return await items<WaitingPlan>("/plans");
+  } catch (reason) {
+    return reason instanceof APIError && [404, 405, 501].includes(reason.status) ? [] : undefined;
+  }
 }
 
 function approvalOrigin(server: string) {
@@ -259,7 +283,7 @@ async function previewVideo(file: File) {
     canvas.height = cellHeight * 2;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Video preview canvas is unavailable.");
-    context.fillStyle = "#111827";
+    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--cc-bg").trim() || "transparent";
     context.fillRect(0, 0, canvas.width, canvas.height);
     for (let index = 0; index < 4; index++) {
       const timestamp = video.duration * ((index + 1) / 5);
@@ -278,7 +302,12 @@ async function previewVideo(file: File) {
       context.fillStyle = "rgba(0,0,0,.72)";
       context.fillRect((index % 2) * cellWidth + 8, Math.floor(index / 2) * cellHeight + cellHeight - 32, 100, 24);
       context.fillStyle = "white";
-      context.font = "14px sans-serif";
+      const probe = document.createElement("span");
+      probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;font-size:var(--cc-type-lg);";
+      document.body.appendChild(probe);
+      const previewFont = parseFloat(getComputedStyle(probe).fontSize) || 14;
+      probe.remove();
+      context.font = `${previewFont}px sans-serif`;
       context.fillText(`${timestamp.toFixed(1)} sec`, (index % 2) * cellWidth + 14, Math.floor(index / 2) * cellHeight + cellHeight - 15);
     }
     const preview = canvas.toDataURL("image/jpeg", 0.86);
@@ -356,6 +385,27 @@ const errorText = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 type AgentChoice = { id: string; name: string; model: string; cwd: string; mode: string; system: string; created_at: number; updated_at: number };
 
+type PromotePlan = {
+  sessionID: string;
+  projectPath: string;
+  dryRun: boolean;
+  files: string[];
+  conflicts: string[];
+  destinationHasGit: boolean;
+};
+
+type PromoteResult = {
+  sessionID: string;
+  projectPath: string;
+  dryRun: boolean;
+  files: string[];
+  conflicts: string[];
+  copied?: string[];
+  overwritten?: string[];
+  destinationHasGit: boolean;
+  cleanupWarning?: string;
+};
+
 export default function App() {
   const { language, t } = useI18n();
   const modeHelpText = (value: string) => {
@@ -396,6 +446,19 @@ export default function App() {
   const [associationError, setAssociationError] = useState("");
   const [associationSaving, setAssociationSaving] = useState(false);
   const [sessionOptionsOpen, setSessionOptionsOpen] = useState(false);
+  const [sessionRenameOpen, setSessionRenameOpen] = useState(false);
+  const [sessionRenameBusy, setSessionRenameBusy] = useState(false);
+  const [sessionRenameError, setSessionRenameError] = useState("");
+  const [promoteOpen, setPromoteOpen] = useState(false);
+  const [promoteSessionId, setPromoteSessionId] = useState("");
+  const [promoteProject, setPromoteProject] = useState("");
+  const [promotePlan, setPromotePlan] = useState<PromotePlan | null>(null);
+  const [promoteOverwrite, setPromoteOverwrite] = useState<string[]>([]);
+  const [promoteLoading, setPromoteLoading] = useState(false);
+  const [promoteBusy, setPromoteBusy] = useState(false);
+  const [promoteError, setPromoteError] = useState("");
+  const [promoteCopied, setPromoteCopied] = useState<string[]>([]);
+  const [promoteDone, setPromoteDone] = useState<{ projectPath: string; copied: string[]; cleanupWarning?: string } | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [runState, setRunState] = useState<"loading" | "ready" | "failed">("loading");
   const [resumingRunId, setResumingRunId] = useState("");
@@ -407,15 +470,23 @@ export default function App() {
   const [modelSavingSessionID, setModelSavingSessionID] = useState("");
   const [sessionModelResolution, setSessionModelResolution] = useState<SessionModelResolution | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
-  /** The thread just moved to the trash, while Undo is offered. */
-  const [trashedSession, setTrashedSession] = useState<Session | null>(null);
+  /** The thread just put away, while Undo is offered. */
+  const [putAway, setPutAway] = useState<{ session: Session; to: "trash" | "archive" } | null>(null);
+  const [trashingRunning, setTrashingRunning] = useState<Session | null>(null);
+  const [trashBusy, setTrashBusy] = useState(false);
   useEffect(() => {
-    if (!trashedSession) return;
-    const timer = window.setTimeout(() => setTrashedSession(null), 8000);
+    if (!putAway) return;
+    const timer = window.setTimeout(() => setPutAway(null), 8000);
     return () => window.clearTimeout(timer);
-  }, [trashedSession]);
+  }, [putAway]);
+  /** The menu of a thread, project or tab: where it was opened, and what gets focus back. */
+  const [objectMenu, setObjectMenu] = useState<{ target: MenuTarget; at: { x: number; top: number; bottom: number }; from: HTMLElement } | null>(null);
+  const [naming, setNaming] = useState<{ kind: "thread"; session: Session } | { kind: "project"; project: Project } | { kind: "tab"; tabID: string; groupID: string } | null>(null);
+  const [removingProject, setRemovingProject] = useState<Project | null>(null);
+  const [removingProjectBusy, setRemovingProjectBusy] = useState(false);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [questions, setQuestions] = useState<PendingQuestion[]>([]);
+  const [waitingPlans, setWaitingPlans] = useState<WaitingPlan[]>([]);
   const [approvalsState, setApprovalsState] = useState<"loading" | "ready" | "failed">("loading");
   const [questionsState, setQuestionsState] = useState<"loading" | "ready" | "failed">("loading");
   const [noticesState, setNoticesState] = useState<"loading" | "ready" | "failed">("loading");
@@ -427,7 +498,8 @@ export default function App() {
   const [workspaceVersion, setWorkspaceVersion] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [sessionPlan, setSessionPlan] = useState<Plan | undefined>(undefined);
+  const [loadedPlan, setSessionPlan] = useState<Plan | undefined>(undefined);
+  const [planRetry, setPlanRetry] = useState(0);
   const [planBusy, setPlanBusy] = useState(false);
   const [planError, setPlanError] = useState("");
   const [connectionVersion, setConnectionVersion] = useState(0);
@@ -461,6 +533,7 @@ export default function App() {
 
   const [commandGate] = useState(() => createCommandGate());
   const [zoomLevel, setZoomLevel] = useState(loadZoom);
+  const [textSize, setTextSize] = useState(loadTextSize);
   const [zoomNotice, setZoomNotice] = useState<number | null>(null);
   const [notificationPrefs] = useNotificationsPrefs();
   const zoomRef = useRef(zoomLevel);
@@ -468,6 +541,14 @@ export default function App() {
   useEffect(() => {
     applyZoom(zoomLevel);
   }, [zoomLevel]);
+  useEffect(() => {
+    applyTextSize(textSize);
+  }, [textSize]);
+  const changeTextSize = useCallback((next: number) => {
+    const value = snapTextSize(next);
+    setTextSize(value);
+    saveTextSize(value);
+  }, []);
   useEffect(() => {
     if (zoomNotice === null) return;
     const timer = window.setTimeout(() => setZoomNotice(null), 1600);
@@ -482,6 +563,10 @@ export default function App() {
   useDesktopNotifications({
     runs,
     approvals,
+    questions,
+    plans: waitingPlans,
+    loaded: runState === "ready" && approvalsState !== "loading" && questionsState !== "loading",
+    server: conn.baseURL,
     prefs: notificationPrefs,
     onOpen: (id) => openSession(id),
     titleOf: (id) => sessions.find((session) => session.id === id)?.title || t("A thread", "スレッド"),
@@ -509,8 +594,6 @@ export default function App() {
   const [commandMenuDismissed, setCommandMenuDismissed] = useState(false);
   const [searchFilters, setSearchFilters] = useState({ scope: "all", kind: "all", period: "all" });
   const [searchFilterOpen, setSearchFilterOpen] = useState(false);
-  const [groupMenu, setGroupMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
-  const [tabGroupDraft, setTabGroupDraft] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchScopeRequest, setSearchScopeRequest] = useState({ scope: "all" as "all" | "project" | "session", revision: 0, sessionId: undefined as string | undefined, projectPath: undefined as string | undefined });
   const [conversationTarget, setConversationTarget] = useState<{ sessionId: string; seq?: number; eventId?: number; intentId?: string; runId?: string; tool?: string; actor?: string; outcome?: string; updatedAt?: number; snippet: string; term: string } | null>(null);
@@ -542,6 +625,7 @@ export default function App() {
   const [diff, setDiff] = useState("");
   const [workspaceError, setWorkspaceError] = useState<WorkspaceFailure | null>(null);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [detailsFront, setDetailsFront] = useState(false);
   const activeTab = prefs.appTabs.find((tab) => tab.id === prefs.activeTabId) || prefs.appTabs[0];
 
   const workPaneBeside = windowShape.workPane === "beside";
@@ -591,10 +675,41 @@ export default function App() {
   const voiceRef = useRef<{ openFilePicker: () => void } | null>(null);
   const teamRef = useRef<{ open: () => void } | null>(null);
   const scheduleRef = useRef<{ open: () => void } | null>(null);
+  const [schedulesFor, setSchedulesFor] = useState("");
   const triggerRef = useRef<{ open: () => void } | null>(null);
   useEffect(() => {
     setSessionOptionsOpen(false);
+    setSessionRenameOpen(false);
+    setSessionRenameError("");
   }, [activeSessionId]);
+  useEffect(() => {
+    if (sessionOptionsOpen) return;
+    setSessionRenameOpen(false);
+    setSessionRenameError("");
+  }, [sessionOptionsOpen]);
+  useEffect(() => {
+    if (!promoteOpen || !promoteSessionId || !promoteProject) return;
+    let alive = true;
+    setPromoteLoading(true);
+    setPromoteError("");
+    setPromoteOverwrite([]);
+    setPromoteCopied([]);
+    setPromotePlan(null);
+    request(`/sessions/${encodeURIComponent(promoteSessionId)}/promote`, "POST", { projectPath: promoteProject, dryRun: true })
+      .then((result) => {
+        if (!alive) return;
+        setPromotePlan(JSON.parse(result.body) as PromotePlan);
+      })
+      .catch((reason) => {
+        if (!alive) return;
+        setPromotePlan(null);
+        setPromoteError(errorText(reason));
+      })
+      .finally(() => {
+        if (alive) setPromoteLoading(false);
+      });
+    return () => { alive = false; };
+  }, [promoteOpen, promoteSessionId, promoteProject]);
   useEffect(() => {
     if (!sessionOptionsOpen) return;
     const dismissOnOutsidePointer = (event: PointerEvent) => {
@@ -604,6 +719,7 @@ export default function App() {
     };
     const dismissOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (event.target instanceof Element && event.target.closest(".name-form-input")) return;
       setSessionOptionsOpen(false);
       sessionOptionsRef.current?.querySelector<HTMLButtonElement>(".conversation-options-trigger")?.focus();
     };
@@ -747,7 +863,20 @@ export default function App() {
 
   const latestSessionRunStatus = [...sessionRuns].sort((a, b) => b.UpdatedAt - a.UpdatedAt)[0]?.Status;
 
-  const sessionQuestionCount = questions.filter((question) => question.session === activeSessionId).length;
+  // The plan of the thread before stays loaded until this thread's own answer comes: it is never shown or decided here.
+  const sessionPlan = loadedPlan?.session_id === activeSessionId ? loadedPlan : undefined;
+  const plansWaiting = useMemo(() => {
+    // The open thread's own plan is read separately and sooner: the list follows it.
+    const others = waitingPlans.filter((plan) => plan.session !== activeSessionId || !sessionPlan);
+    return sessionPlan?.status === "awaiting_approval"
+      ? [...others, { session: activeSessionId, version: sessionPlan.version, summary: sessionPlan.summary, steps: sessionPlan.steps.length, created_at: sessionPlan.created_at }] : others;
+  }, [waitingPlans, sessionPlan, activeSessionId]);
+  const stateSources = { runs, notices, approvals, questions, plans: plansWaiting };
+  const sessionWaiting = waitingIn(activeSessionId, stateSources);
+  /** Shown in the title bar while the thread list is out of sight. */
+  const waitingEverywhere = waitingInAll(stateSources);
+  // The number on the button is part of its name, also for a single decision.
+  const waitingEverywhereLabel = t(`${waitingTotal(waitingEverywhere)} waiting for you: ${waitingKindsText(waitingEverywhere, t)}`, `判断待ち ${waitingTotal(waitingEverywhere)} 件：${waitingKindsText(waitingEverywhere, t)}`);
   const currentRun = runs
     .filter((run) => run.SessionID === activeSessionId && activeStatus(run.Status))
     .sort((a, b) => b.UpdatedAt - a.UpdatedAt)[0];
@@ -803,7 +932,7 @@ export default function App() {
     if (!workOverlayOpen || workPaneBeside) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return;
+      if (questionOpen(document) || document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return;
       setWorkOverlayOpen(false);
       document.querySelector<HTMLElement>(".workspace-toggle")?.focus();
     };
@@ -862,7 +991,7 @@ export default function App() {
         setAssociatedProject(value.projectPath || "");
         setSessionProjects((current) => ({ ...current, [activeTab.sessionId]: value.projectPath || "" }));
       })
-      .catch((reason) => { if (alive) setAssociationError(`Project association could not be loaded. ${errorText(reason)}`); })
+      .catch((reason) => { if (alive) setAssociationError(`${t("The project of this thread could not be loaded.", "このスレッドのプロジェクトを読み込めませんでした。")} ${errorText(reason)}`); })
       .finally(() => { if (alive) setAssociationLoading(false); });
     return () => { alive = false; };
   }, [conn.connected, conn.baseURL, connectionVersion, activeTab?.id, activeTab?.kind]);
@@ -915,7 +1044,7 @@ export default function App() {
     setModelCatalogLoaded(false);
     setProviderCredentialConfigured(null);
     try {
-      const [s, p, status, n, a, resolved, catalog] = await Promise.allSettled([
+      const [s, p, status, n, a, resolved, catalog, asked, waiting] = await Promise.allSettled([
         items<Session>("/sessions?limit=200"),
         items<Project>("/projects"),
         json<{ runs: Run[] | null }>("/status"),
@@ -923,6 +1052,8 @@ export default function App() {
         items<Approval>("/approvals?status=pending", approvalOriginRef.current),
         json<{ model: string; apiKeySet?: boolean; keyNeeded?: boolean; configSources?: Record<string, string> }>("/settings"),
         json<{ items: ModelChoice[] }>("/models"),
+        items<PendingQuestion>("/questions"),
+        readWaitingPlans(),
       ]);
       if (
         epoch !== connectionEpoch.current ||
@@ -941,7 +1072,9 @@ export default function App() {
       else setNoticesState("failed");
       if (a.status === "fulfilled") { setApprovals(a.value); setApprovalsState("ready"); }
       else setApprovalsState("failed");
-      void items<PendingQuestion>("/questions").then((value) => { if (epoch === connectionEpoch.current) { setQuestions(value); setQuestionsState("ready"); } }, () => { if (epoch === connectionEpoch.current) setQuestionsState("failed"); });
+      if (asked.status === "fulfilled") { setQuestions(asked.value); setQuestionsState("ready"); }
+      else setQuestionsState("failed");
+      if (waiting.status === "fulfilled" && waiting.value) setWaitingPlans(waiting.value);
       if (resolved.status === "fulfilled") {
         setResolvedModel(resolved.value.model);
         setResolvedModelSource(resolved.value.configSources?.model || "");
@@ -1133,6 +1266,8 @@ export default function App() {
           let next = current;
           for (const entry of recovered) {
             const { sectionId } = entry.record;
+            // Only a folder was chosen: worth keeping for its own tab, not worth a tab where there is none.
+            if (entry.record.phase === "draft" && entry.record.draft.cwd && !hasMeaningfulNewSectionDraft({ ...entry.record.draft, cwd: "" }, entry.record.draft.model) && !next.appTabs.some((tab) => tab.kind === "new" && tab.sectionId === sectionId)) continue;
             if (!entry.confirmed) {
               nextRecoveries[sectionId] = { id: entry.id, record: entry.record };
               nextDrafts[sectionId] = entry.record.draft;
@@ -1177,7 +1312,7 @@ export default function App() {
       } catch (reason) {
         if (!alive || epoch !== connectionEpoch.current) return;
         setNewSectionRecoveryState("unavailable");
-        setNewSectionRecoveryError(`Secure New section draft recovery is unavailable. Sending is disabled to avoid losing or duplicating work. ${errorText(reason)}`);
+        setNewSectionRecoveryError(`${t("The saved drafts of new threads cannot be read. Sending is disabled so that nothing is lost or sent twice.", "新しいスレッドの下書きを読み込めません。失ったり二重に送ったりしないよう、送信を止めています。")} ${errorText(reason)}`);
       }
     })();
     return () => { alive = false; };
@@ -1258,7 +1393,7 @@ export default function App() {
         if (newSectionSubmitting.current.has(tab.sectionId)) return;
         void persistNewSectionDraft(record, true).catch((reason) => {
           setNewSectionRecoveryState("unavailable");
-          setNewSectionRecoveryError(`Secure New section draft recovery failed. The draft remains open, but sending and closing are disabled until recovery is available. ${errorText(reason)}`);
+          setNewSectionRecoveryError(`${t("The draft could not be saved. It stays open, but it cannot be sent or closed until saving works again.", "下書きを保存できませんでした。開いたままにしますが、保存できるようになるまで送信も終了もできません。")} ${errorText(reason)}`);
         });
       }, 250);
       newSectionSaveTimers.current.set(tab.sectionId, timer);
@@ -1273,12 +1408,14 @@ export default function App() {
   }, [conn.connected, conn.baseURL, conn.recoveryScope, newSectionRecoveryState, prefs.appTabs, newDrafts, sendingNewSectionId, resolvedModel]);
   const refreshRunState = useCallback(async () => {
     const epoch = connectionEpoch.current;
-    const [status, pending, asked] = await Promise.allSettled([
+    const [status, pending, asked, plans] = await Promise.allSettled([
       json<{ runs: Run[] | null }>("/status"),
       items<Approval>("/approvals?status=pending", approvalOriginRef.current),
       items<PendingQuestion>("/questions"),
+      readWaitingPlans(),
     ]);
     if (epoch !== connectionEpoch.current) return;
+    if (plans.status === "fulfilled" && plans.value) setWaitingPlans(plans.value);
     if (asked.status === "fulfilled") { setQuestions(asked.value); setQuestionsState("ready"); }
     else setQuestionsState("failed");
     if (status.status === "fulfilled") { setRuns(status.value.runs || []); setRunState("ready"); setStatusAt(Date.now()); }
@@ -1482,7 +1619,7 @@ export default function App() {
       const live = activeSessionId === "home" ? undefined : parseLiveEvent(raw as MessageEvent<string>, activeSessionId);
       if (live) setEvents((current) => mergeSessionEvents(current, [live], activeSessionId));
       clearTimeout(stateDebounce);
-      if (["prompt", "state", "approval", "question", "notice", "error", "cancel", "resync"].includes(eventType)) {
+      if (["prompt", "state", "approval", "question", "plan", "notice", "error", "cancel", "resync"].includes(eventType)) {
         stateDebounce = setTimeout(() => {
           if (epoch === connectionEpoch.current) void refreshRunState();
         }, 120);
@@ -1641,7 +1778,7 @@ export default function App() {
     }).catch((reason) => {
       if (reason instanceof APIError && reason.status === 404) {
         setDeepLink((current) => current?.session === link.session ? null : current);
-        setError(t("The thread for this notification is no longer available. Pending approvals are listed on Home.", "この通知のスレッドはもうありません。承認待ちはホームに表示されています。"));
+        setError(t("The thread for this notification is no longer available. What waits for your decision is listed on Home.", "この通知のスレッドはもうありません。判断待ちはホームに表示されています。"));
         return;
       }
 
@@ -1666,7 +1803,11 @@ export default function App() {
         setPlanError(errorText(reason));
       });
     return () => { alive = false; };
-  }, [conn.connected, conn.baseURL, connectionVersion, activeSessionId, planEventData.signal]);
+  }, [conn.connected, conn.baseURL, connectionVersion, activeSessionId, planEventData.signal, planRetry]);
+  useEffect(() => {
+    // The list says that this thread's plan waits, but its card is missing: the read failed or came too early.
+    if (!sessionPlan && waitingPlans.some((plan) => plan.session === activeSessionId)) setPlanRetry((value) => value + 1);
+  }, [waitingPlans]);
   useEffect(() => {
     if (!conn.connected) return;
     const timer = setInterval(() => void refreshRunState(), currentRun ? 2500 : 10000);
@@ -1824,6 +1965,7 @@ export default function App() {
     const key = (event: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
+        if (event.defaultPrevented || questionOpen(document)) return;
         if (searchOpen && activeTab?.kind === "search") { event.preventDefault(); closeSearch(); return; }
         setSettings(false);
       }
@@ -1882,7 +2024,7 @@ export default function App() {
       const projectPath = folder || (activeTab?.kind === "project" ? activeTab.path : "");
       setNewDrafts((value) => ({ ...value, [sectionId]: { text, cwd: projectPath, model: resolvedModel, mode: "build", effort: "", files: "", attachments: [], agentName: "", ...emptyGoalPlan() } }));
       setPrefs((value) => openNewSectionTab(value, sectionId));
-      setWorkOverlayOpen(false);
+      closeOverlays();
       return true;
     } catch (reason) {
       setError(errorText(reason));
@@ -1919,7 +2061,7 @@ export default function App() {
     setSearch(queryText);
     setSearchScopeRequest((value) => ({ scope: target.scope, revision: value.revision + 1, sessionId: target.sessionId, projectPath: target.projectPath }));
     setPrefs((value) => openSearchTab(value, target));
-    setWorkOverlayOpen(false);
+    closeOverlays();
   }
   function closeSearch() {
     setSearchOpen(false);
@@ -1948,16 +2090,16 @@ export default function App() {
       return;
     }
     const goalRequest = goalPlanRequest(goalPlan);
-    if (newSectionRecoveryConflicts[activeTab.sectionId]) { setError(newSectionRecoveryConflicts[activeTab.sectionId]); return; }
+    if (newSectionRecoveryConflicts[activeTab.sectionId]) { setError(recoveryWarningText(newSectionRecoveryConflicts[activeTab.sectionId], t)); return; }
     const attachmentPaths = newSectionAttachmentPaths(activeNewDraft.files);
-    if (attachmentPaths.length && !activeNewDraft.cwd.trim()) { setError(t("File attachments need a project workspace. Choose a project, then add files from that folder.", "ファイル添付にはプロジェクト作業フォルダーが必要です。プロジェクトを選び、そのフォルダー内のファイルを追加してください。")); return; }
-    if (attachmentPaths.some((path) => !isSafeNewSectionAttachmentPath(path))) { setError(t("A saved file reference is outside the project folder. Remove it and attach the file again from the project.", "保存されたファイル参照がプロジェクトフォルダー外です。削除して、プロジェクト内から添付し直してください。")); return; }
+    if (attachmentPaths.length && !activeNewDraft.cwd.trim()) { setError(t("File attachments need a project workspace. Choose a project, then add files from that folder.", "ファイル添付にはプロジェクト作業フォルダが必要です。プロジェクトを選び、そのフォルダ内のファイルを追加してください。")); return; }
+    if (attachmentPaths.some((path) => !isSafeNewSectionAttachmentPath(path))) { setError(t("A saved file reference is outside the project folder. Remove it and attach the file again from the project.", "保存されたファイル参照がプロジェクトフォルダ外です。削除して、プロジェクト内から添付し直してください。")); return; }
     if (newSectionImageModelUnsupported) { setError(t("The selected model cannot read images. Choose a model marked Vision; your files will stay attached.", "選択中のモデルは画像を読めません。Vision対応モデルを選んでください。ファイルは添付したまま保持されます。")); return; }
-    if (newSectionRecoveryState !== "ready") { setError(newSectionRecoveryError || "Secure recovery is not available. Sending is disabled."); return; }
+    if (newSectionRecoveryState !== "ready") { setError(newSectionRecoveryError || t("Drafts cannot be saved safely right now, so sending is disabled.", "下書きを安全に保存できないため、送信できません。")); return; }
     const sectionId = activeTab.sectionId, projectPath = activeNewDraft.cwd.trim(), original = { ...activeNewDraft, ...goalPlan, cwd: "" };
     const existing = newSectionRecoveryRecords.current.get(sectionId)?.record;
     if (existing && existing.phase !== "draft") {
-      setError(existing.warning || "This section has an unresolved operation. Automatic replay is disabled.");
+      setError(existing.warning ? recoveryWarningText(existing.warning, t) : t("An earlier attempt of this thread has no confirmed result. It is not sent again automatically.", "このスレッドには結果を確認できていない操作があります。自動では再送しません。"));
       return;
     }
     const record: NewSectionRecovery = {
@@ -2036,12 +2178,12 @@ export default function App() {
       } else {
         newSectionRecoveryRecords.current.set(sectionId, { id: newSectionRecoveryIds.current.get(sectionId) || "", record: saved });
         setNewSectionRecoveries((value) => ({ ...value, [sectionId]: { id: newSectionRecoveryIds.current.get(sectionId) || "", record: saved } }));
-        setError(saved.warning || "The operation could not be confirmed. Automatic replay is disabled.");
+        setError(saved.warning ? recoveryWarningText(saved.warning, t) : t("The result could not be confirmed. It is not sent again automatically.", "結果を確認できませんでした。自動では再送しません。"));
       }
     } catch (reason) {
       const saved = newSectionRecoveryRecords.current.get(sectionId)?.record;
       if (saved?.phase === "draft") setError(errorText(reason));
-      else setError(`Could not submit this section. Its encrypted recovery record is retained; do not retry unless server status is confirmed. ${errorText(reason)}`);
+      else setError(`${t("The new thread could not be sent. Its draft is kept; check the server before you send it again.", "新しいスレッドを送信できませんでした。下書きは残っています。再送する前にサーバーの状態を確認してください。")} ${errorText(reason)}`);
     }
     finally { newSectionSubmitting.current.delete(sectionId); setSending(false); setSendingNewSectionId(""); }
   }
@@ -2101,8 +2243,120 @@ export default function App() {
   function openSession(id: string, sessionCwd?: string) {
     const targetCwd =
       sessionCwd || sessions.find((session) => session.id === id)?.cwd || "";
-    setWorkOverlayOpen(false);
+    closeOverlays();
     setPrefs((value) => openSessionTab(value, id, targetCwd));
+  }
+  function openSchedules(id: string) {
+    openSession(id);
+    setSchedulesFor(id);
+  }
+  useEffect(() => {
+    // The composer that holds the dialog may appear some renders after the thread was opened.
+    if (!schedulesFor) return;
+    if (activeSessionId !== schedulesFor) { setSchedulesFor(""); return; }
+    if (!selected || !scheduleRef.current) return;
+    scheduleRef.current.open();
+    setSchedulesFor("");
+  });
+  function openPromote(session: Session) {
+    setSessionOptionsOpen(false);
+    setPromoteSessionId(session.id);
+    const linked = sessionProjects[session.id] || (session.id === activeSessionId ? associatedProject : "");
+    setPromoteProject(projects.some((project) => project.path === linked) ? linked : projects[0]?.path || "");
+    setPromotePlan(null);
+    setPromoteOverwrite([]);
+    setPromoteError("");
+    setPromoteCopied([]);
+    setPromoteDone(null);
+    setPromoteOpen(true);
+  }
+  async function confirmPromote() {
+    if (!promoteSessionId || !promoteProject || promoteBusy) return;
+    const missing = (promotePlan?.conflicts || []).filter((file) => !promoteOverwrite.includes(file));
+    if (missing.length) {
+      setPromoteError(t("Choose overwrite for every file that already exists in the project.", "プロジェクトにすでにあるファイルはすべて上書きを選んでください。"));
+      return;
+    }
+    setPromoteBusy(true);
+    setPromoteError("");
+    setPromoteCopied([]);
+    try {
+      const response = await request(`/sessions/${encodeURIComponent(promoteSessionId)}/promote`, "POST", { projectPath: promoteProject, dryRun: false, overwrite: promoteOverwrite });
+      const result = JSON.parse(response.body) as PromoteResult;
+      setPromoteDone({ projectPath: result.projectPath, copied: result.copied || [], cleanupWarning: result.cleanupWarning });
+      setSessions((value) => value.map((item) => item.id === promoteSessionId ? { ...item, cwd: result.projectPath } : item));
+      setSessionProjects((current) => { const next = { ...current }; delete next[promoteSessionId]; return next; });
+      if (activeSessionRef.current === promoteSessionId) setAssociatedProject("");
+      void refresh();
+    } catch (reason) {
+      if (reason instanceof APIError) {
+        const copied = Array.isArray(reason.payload?.copied) ? reason.payload?.copied as string[] : [];
+        setPromoteCopied(copied);
+        if (reason.status === 409) {
+          try {
+            const retry = await request(`/sessions/${encodeURIComponent(promoteSessionId)}/promote`, "POST", { projectPath: promoteProject, dryRun: true });
+            setPromotePlan(JSON.parse(retry.body) as PromotePlan);
+            setPromoteOverwrite([]);
+          } catch {
+            setPromotePlan(null);
+          }
+        }
+      }
+      setPromoteError(errorText(reason));
+    } finally {
+      setPromoteBusy(false);
+    }
+  }
+  async function renameSession(session: Session, title: string): Promise<boolean> {
+    if (sessionRenameBusy) return false;
+    if (!title) {
+      setSessionRenameError(t("Enter a thread name.", "スレッド名を入力してください。"));
+      return false;
+    }
+    setSessionRenameBusy(true);
+    setSessionRenameError("");
+    try {
+      const current = await request(`/sessions/${encodeURIComponent(session.id)}`);
+      const etag = current.headers.ETag || current.headers.etag || "";
+      if (!etag || etag === "*") throw new APIError("The server did not provide a safe session version. Refresh and try again.", 428);
+      const result = await request(`/sessions/${encodeURIComponent(session.id)}`, "PATCH", { title }, { "If-Match": etag });
+      const updated = JSON.parse(result.body) as Session;
+      setSessions((value) => withThreadTitles(value.map((item) => item.id === updated.id ? { ...item, ...updated } : item)));
+      setSessionRenameOpen(false);
+      return true;
+    } catch (reason) {
+      if (reason instanceof APIError && reason.status === 412) {
+        setSessionRenameError(t("This thread was changed elsewhere. Reloading the latest name.", "別の場所でスレッドが変更されました。最新の名前を読み込みます。"));
+        setSessionRenameOpen(false);
+        await refresh();
+      } else {
+        setSessionRenameError(reason instanceof Error ? reason.message : String(reason));
+      }
+      return false;
+    } finally {
+      setSessionRenameBusy(false);
+    }
+  }
+  async function setArchived(session: Session, archived: boolean) {
+    try {
+      const current = await request(`/sessions/${encodeURIComponent(session.id)}`);
+      const etag = current.headers.ETag || current.headers.etag || "";
+      if (!etag || etag === "*") throw new APIError("The server did not provide a safe session version. Refresh and try again.", 428);
+      await request(`/sessions/${encodeURIComponent(session.id)}`, "PATCH", { archived }, { "If-Match": etag });
+    } catch (reason) {
+      setError(errorText(reason));
+      return;
+    }
+    if (archived) {
+      setSessions((value) => value.filter((item) => item.id !== session.id));
+      closeSessionTab(session.id);
+      setPutAway({ session, to: "archive" });
+    }
+    await refresh();
+  }
+  function closeSessionTab(sessionID: string) {
+    const open = prefs.appTabs.find((tab) => tab.kind === "session" && tab.sessionId === sessionID);
+    if (open) void closeTab(open.id);
   }
   async function togglePinned(session: Session) {
     const pinned = !session.pinned;
@@ -2117,21 +2371,30 @@ export default function App() {
       setError(errorText(reason));
     }
   }
-  async function trashSession(session: Session) {
-    try {
-      await request(`/sessions/${encodeURIComponent(session.id)}/trash`, "POST");
-    } catch (reason) {
-      setError(errorText(reason));
+  async function trashSession(session: Session, stopRunning = false) {
+    if (!stopRunning && runs.some((run) => run.SessionID === session.id && activeStatus(run.Status))) {
+      setTrashingRunning(session);
       return;
     }
+    setTrashBusy(true);
+    try {
+      await request(`/sessions/${encodeURIComponent(session.id)}/trash${stopRunning ? "?stopRunning=true" : ""}`, "POST");
+    } catch (reason) {
+      if (!stopRunning && isRunActive(reason)) setTrashingRunning(session);
+      else setError(isRunActive(reason) ? t("The run did not stop, so the thread was not moved to the trash. Try again in a moment.", "実行が止まらなかったため、ゴミ箱へ移していません。少し待ってからもう一度試してください。") : errorText(reason));
+      return;
+    } finally {
+      setTrashBusy(false);
+    }
+    setTrashingRunning(null);
     setSessions((value) => value.filter((item) => item.id !== session.id));
-    const open = prefs.appTabs.find((tab) => tab.kind === "session" && tab.sessionId === session.id);
-    if (open) void closeTab(open.id);
-    setTrashedSession(session);
+    closeSessionTab(session.id);
+    setPutAway({ session, to: "trash" });
     void refresh();
   }
-  async function restoreTrashed(session: Session) {
-    setTrashedSession(null);
+  async function undoPutAway({ session, to }: { session: Session; to: "trash" | "archive" }) {
+    setPutAway(null);
+    if (to === "archive") { await setArchived(session, false); return; }
     try { await request(`/trash/${encodeURIComponent(session.id)}/restore`, "POST"); }
     catch (reason) { setError(errorText(reason)); }
     await refresh();
@@ -2139,7 +2402,7 @@ export default function App() {
   function openProject(path: string): boolean {
     if (!path.trim()) return false;
     try {
-      setWorkOverlayOpen(false);
+      closeOverlays();
       setPrefs((value) => openProjectTab(value, path));
       return true;
     } catch (reason) {
@@ -2176,6 +2439,34 @@ export default function App() {
     await json<void>(`/projects${query({ path })}`, "DELETE");
     if (epoch !== connectionEpoch.current) throw new APIError("The project may have been removed on the previous server. Check the current project list before retrying.", 409);
     setProjects((current) => current.filter((project) => project.path !== path));
+    setSessionProjects((current) => {
+      const next: Record<string, string> = {};
+      for (const [id, projectPath] of Object.entries(current)) if (projectPath !== path) next[id] = projectPath;
+      return next;
+    });
+    setAssociatedProject((current) => current === path ? "" : current);
+  }
+  function closeNaming() {
+    setNaming(null);
+    setSessionRenameError("");
+  }
+  async function renameProject(project: Project, name: string) {
+    if (!name) return;
+    setSessionRenameBusy(true);
+    setSessionRenameError("");
+    try {
+      await json<unknown>("/projects", "POST", { path: project.path, name });
+      setNaming(null);
+      await refresh();
+    } catch (reason) {
+      setSessionRenameError(errorText(reason));
+    } finally { setSessionRenameBusy(false); }
+  }
+  async function confirmRemoveProject(project: Project) {
+    setRemovingProjectBusy(true);
+    try { await removeProject(project.path); setRemovingProject(null); }
+    catch (reason) { setError(errorText(reason)); }
+    finally { setRemovingProjectBusy(false); }
   }
   async function changeProjectAssociation(projectPath: string) {
     if (activeTab?.kind !== "session" || currentRun || associationSaving) return;
@@ -2189,7 +2480,7 @@ export default function App() {
       if (activeSessionRef.current === sessionID) setAssociatedProject(result.projectPath || "");
       setSessionProjects((current) => ({ ...current, [sessionID]: result.projectPath || "" }));
     } catch (reason) {
-      setAssociationError(`Project association was not changed. ${errorText(reason)}`);
+      setAssociationError(`${t("The project of this thread was not changed.", "このスレッドのプロジェクトは変更されませんでした。")} ${errorText(reason)}`);
     } finally { setAssociationSaving(false); }
   }
   async function compactConversation(sessionID: string, focus: string): Promise<CompactResult> {
@@ -2201,7 +2492,8 @@ export default function App() {
     if (closing?.kind === "new") {
       const draft = newDrafts[closing.sectionId];
       if (draft) {
-        const meaningful = hasMeaningfulNewSectionDraft(draft, resolvedModel);
+        // A closed tab comes back for what was written in it, not for a folder alone.
+        const meaningful = hasMeaningfulNewSectionDraft({ ...draft, cwd: "" }, resolvedModel);
         if (!meaningful) {
           const pendingTimer = newSectionSaveTimers.current.get(closing.sectionId);
           if (pendingTimer) {
@@ -2220,17 +2512,18 @@ export default function App() {
             version: 1,
             sectionId: closing.sectionId,
             workspace: newSectionWorkspaceIdentity(draft, closing.sectionId),
+            ...(draft.cwd ? { projectPath: draft.cwd } : {}),
             draft,
             phase: "draft",
             createdAt: current?.createdAt || new Date().toISOString(),
           };
           try { await persistNewSectionDraft(record); }
-          catch (reason) { setError(`This New section was kept open because encrypted recovery failed. ${errorText(reason)}`); return; }
+          catch (reason) { setError(`${t("This New thread stays open because its draft could not be saved.", "下書きを保存できなかったため、この新しいスレッドは開いたままにします。")} ${errorText(reason)}`); return; }
         } else {
           const recoveryId = newSectionRecoveryIds.current.get(closing.sectionId) || stored?.id;
           if (recoveryId) {
             try { await deleteNewSectionRecovery(recoveryId); }
-            catch (reason) { setError(`This empty New section was kept open because its recovery record could not be removed. ${errorText(reason)}`); return; }
+            catch (reason) { setError(`${t("This New thread stays open because its saved draft could not be removed.", "保存した下書きを削除できなかったため、この新しいスレッドは開いたままにします。")} ${errorText(reason)}`); return; }
           }
           newSectionRecoveryIds.current.delete(closing.sectionId);
           newSectionRecoveryRecords.current.delete(closing.sectionId);
@@ -2252,16 +2545,32 @@ export default function App() {
   }
   useEffect(() => {
     const tab = [...document.querySelectorAll<HTMLButtonElement>("[role='tab'][data-tab-id]")].find((button) => button.dataset.tabId === prefs.activeTabId);
-    const reveal = () => tab?.closest(".app-tab")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const box = tab?.closest(".app-tab");
+    const reveal = () => box?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     reveal();
     const strip = tab?.closest(".app-tabs");
-    if (!strip || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(reveal);
+    if (!box || !strip || typeof ResizeObserver === "undefined") return;
+    // A tab grows when its state gets a count. The open tab stays in view then, unless the user scrolled away from it.
+    let inView = true;
+    const scrolled = () => {
+      const { left, right } = box.getBoundingClientRect(), edge = strip.getBoundingClientRect();
+      inView = left >= edge.left - 1 && right <= edge.right + 1;
+    };
+    const observer = new ResizeObserver((entries) => { if (inView || entries.some((entry) => entry.target === strip)) reveal(); });
     observer.observe(strip);
-    return () => observer.disconnect();
-  }, [prefs.activeTabId]);
-  function activateTab(tabId: string) {
+    strip.querySelectorAll(".app-tab").forEach((item) => observer.observe(item));
+    strip.addEventListener("scroll", scrolled, { passive: true });
+    return () => { observer.disconnect(); strip.removeEventListener("scroll", scrolled); };
+  }, [prefs.activeTabId, prefs.appTabs.length]);
+  const tabStrip = useRef<HTMLDivElement | null>(null);
+  useOverflowStrip(tabStrip, prefs.appTabs.length);
+  /** A pane laid over the window closes when the destination changes. */
+  function closeOverlays() {
     setWorkOverlayOpen(false);
+    setMobileNavigationOpen(false);
+  }
+  function activateTab(tabId: string) {
+    closeOverlays();
     setPrefs((value) => selectTab(value, tabId));
   }
   function insertCommand(name: string) {
@@ -2560,7 +2869,7 @@ export default function App() {
             }
           } catch {}
           pendingNewSectionPrompts.current.set(submissionKey, { ...pending, safeToSend: false });
-          setError(`The first message result is unknown. Its draft is retained, but automatic resend is blocked. ${errorText(e)}`);
+          setError(`${t("The result of the first message is unknown. Its draft is kept, but it is not sent again automatically.", "最初のメッセージの結果が分かりません。下書きは残っていますが、自動では再送しません。")} ${errorText(e)}`);
         } else {
           setError(t(`Send failed; your draft is retained. ${errorText(e)}. Retrying this unchanged prompt reuses its idempotency key, so an accepted request is not submitted twice.`, `送信できませんでした。下書きは残っています。${errorText(e)}。同じ内容で再送すると同じ冪等キーを使うため、受け付け済みの要求が二重に送られることはありません。`));
         }
@@ -2739,7 +3048,7 @@ export default function App() {
       const chosen = (Array.isArray(result) ? result : [result]).filter(Boolean);
       if (!chosen.length) return;
       const relativePaths = chosen.map((path) => workspaceRelativeAttachmentPath(path, activeNewDraft.cwd));
-      if (relativePaths.some((path) => path === null)) throw new Error(t("Choose files inside the selected project folder.", "選択中のプロジェクトフォルダー内のファイルを選択してください。"));
+      if (relativePaths.some((path) => path === null)) throw new Error(t("Choose files inside the selected project folder.", "選択中のプロジェクトフォルダ内のファイルを選択してください。"));
       const paths = [...new Set([...newSectionAttachmentPaths(activeNewDraft.files), ...relativePaths as string[]])];
       if (paths.length > 20) throw new Error(t("Attach up to 20 project files.", "プロジェクトファイルは20件まで添付できます。"));
       const uploadedImageCount = (activeNewDraft.attachments || []).filter((item) => item.kind === "image").length;
@@ -3156,7 +3465,7 @@ export default function App() {
   function scrollToStatusTarget(target: StatusTarget) {
     const root = document.querySelector<HTMLElement>(".conversation");
     let element: HTMLElement | null = null;
-    if (target === "approval") element = root?.querySelector<HTMLElement>(".composer-area .approval-dock") || null;
+    if (target === "decision") element = root?.querySelector<HTMLElement>(".composer-area .decision-dock") || null;
     else if (target === "run") element = root?.querySelector<HTMLElement>(".messages .run-state") || null;
     else {
       const nodes = root?.querySelectorAll<HTMLElement>(".messages [data-message-seq]");
@@ -3324,10 +3633,13 @@ export default function App() {
     setPlanBusy(true);
     setPlanError("");
     try {
-      const result = await request(`/sessions/${encodeURIComponent(sessionID)}/plan/decision`, "POST", { decision, comment });
+      const result = await request(`/sessions/${encodeURIComponent(sessionID)}/plan/decision`, "POST", { decision, comment, version: sessionPlan?.version });
       if (activeSessionRef.current === sessionID) setSessionPlan(result.body ? JSON.parse(result.body) as Plan : undefined);
+      setWaitingPlans((value) => value.filter((item) => item.session !== sessionID));
+      void refreshRunState();
     } catch (reason) {
-      const message = errorText(reason);
+      const changed = reason instanceof APIError && reason.status === 409 && reason.payload?.code === "plan_changed";
+      const message = changed ? t("The plan changed while you were reading it. Check the new version, then decide.", "読んでいる間に計画が変わりました。新しい内容を確かめてから決めてください。") : errorText(reason);
       try {
         const current = await request(`/sessions/${encodeURIComponent(sessionID)}/plan`);
         if (activeSessionRef.current === sessionID) setSessionPlan(current.body ? JSON.parse(current.body) as Plan : undefined);
@@ -3366,32 +3678,115 @@ export default function App() {
       return current.trim() ? value : { ...value, [activeDraftKey]: t("Carry out the approved plan.", "承認された計画を実行してください。") };
     });
   }
+  // Beside the list while the sidebar is open, otherwise above the page: the narrow rail has no room for a question.
+  const asideNotices = trashingRunning || removingProject || putAway ? <>
+    {trashingRunning && <ConfirmAction
+      key={trashingRunning.id}
+      className="is-sidebar"
+      message={t(`"${trashingRunning.title || "Untitled thread"}" is running. Stop the run and move the thread to the trash?`, `「${trashingRunning.title || "無題のスレッド"}」は実行中です。実行を止めて、ゴミ箱へ移しますか？`)}
+      confirmLabel={t("Stop and move to trash", "止めてゴミ箱へ移す")}
+      busy={trashBusy}
+      onConfirm={() => void trashSession(trashingRunning, true)}
+      onCancel={() => setTrashingRunning(null)}
+    />}
+    {removingProject && <ConfirmAction
+      key={removingProject.path}
+      className="is-sidebar"
+      message={t(`Remove "${projectDisplayName(removingProject)}" from the project list? Its folder and threads are not deleted.`, `「${projectDisplayName(removingProject)}」を一覧から外しますか？フォルダとスレッドは消えません。`)}
+      confirmLabel={t("Remove from list", "一覧から外す")}
+      busy={removingProjectBusy}
+      onConfirm={() => void confirmRemoveProject(removingProject)}
+      onCancel={() => setRemovingProject(null)}
+    />}
+    {putAway && <p className="sidebar-undo" role="status"><span>{putAway.to === "trash"
+      ? t(`"${putAway.session.title || "Untitled thread"}" is in the trash.`, `「${putAway.session.title || "無題のスレッド"}」をゴミ箱へ移しました。`)
+      : t(`"${putAway.session.title || "Untitled thread"}" is archived.`, `「${putAway.session.title || "無題のスレッド"}」をアーカイブしました。`)}</span>
+      <button type="button" className="secondary" onClick={() => void undoPutAway(putAway)}>{t("Undo", "元に戻す")}</button></p>}
+  </> : null;
   const activeProject = activeTab?.kind === "project" ? projects.find((project) => project.path === activeTab.path) : undefined;
   const activeProjectHeader = activeTab?.kind === "project" ? <header className="nh-project-head">
     <div><h1>{activeProject?.name || activeTab.path.split(/[\\/]/).at(-1)}</h1><p title={activeTab.path}>{activeTab.path}</p></div>
-    <div className="nh-project-actions"><button type="button" className="primary" onClick={() => { createNewSection(); }}>{t("New conversation in project", "プロジェクト内に新しい会話")}</button>
-    {activeProject && <HomeProjectActions project={activeProject} disabled={apiState === "offline" || apiState === "checking"} canRemove={false} onSetFavorite={setProjectFavorite} onRemove={removeProject} />}</div>
+    <div className="nh-project-actions"><button type="button" className="primary" onClick={() => { createNewSection(); }}>{t("New thread in this project", "このプロジェクトで新しいスレッド")}</button>
+    {activeProject && <HomeProjectActions project={activeProject} disabled={apiState === "offline" || apiState === "checking"} canRemove onSetFavorite={setProjectFavorite} onRemove={removeProject} />}</div>
   </header> : undefined;
   const sideSessions = sessions.filter(
     (s) =>
       !s.archived &&
       (s.title + s.cwd).toLowerCase().includes(search.toLowerCase()),
   );
+  const projectAt = (path: string) => projects.find((project) => sameDirectory(project.path, path));
+  const folderProject = selected ? projectAt(resolveSessionProject(selected.cwd, "", projects)) : undefined;
+  const folderProjectName = folderProject ? projectDisplayName(folderProject) : "";
   const sessionApprovals = approvals.filter((a) => a.session === activeSessionId);
   const sessionQuestions = questions.filter((question) => question.session === activeSessionId);
 
+  const detailsPlace = detailsPlacement(prefs.details.place, windowShape.height);
+  // Beside the chat the details already say these; behind an overlay they do not count as shown.
+  const detailsSay = (id: "goal" | "checklist") => workPaneBeside && workspaceVisible && detailsFront && prefs.details.items.includes(id);
   const decisionWaiting = sessionPlan?.status === "awaiting_approval" || sessionApprovals.length > 0 || sessionQuestions.length > 0;
   if (uncertainApprovalRecord?.session === activeSessionId && !sessionApprovals.some((a) => a.id === uncertainApprovalRecord.id)) {
     sessionApprovals.push(uncertainApprovalRecord);
   }
 
-  function openTabGroupMenu(tabId: string, x: number, y: number, groupId?: string) {
-    setTabGroupDraft(groupId || "");
-    setGroupMenu({
-      tabId,
-      x: Math.max(8, Math.min(x, window.innerWidth - 228)),
-      y: Math.max(8, Math.min(y, window.innerHeight - 170)),
-    });
+  function openObjectMenu(element: Element | null, x?: number): boolean {
+    const found = menuTargetOf(element);
+    if (!found) return false;
+    if (!objectMenuContent(found.target)) return false;
+    const { left, right, top, bottom } = found.node.getBoundingClientRect();
+    const from = element?.closest<HTMLElement>("button, summary, a") ?? found.node.querySelector<HTMLElement>("button, summary, a") ?? found.node;
+    setObjectMenu({ target: found.target, at: { x: x === undefined ? left : Math.max(left, Math.min(x, right)), top, bottom }, from });
+    return true;
+  }
+  // One listener on the window, after every part's own handler: a right click or the menu key on a thread, project or tab.
+  const openMenuFor = useRef(openObjectMenu);
+  openMenuFor.current = openObjectMenu;
+  useEffect(() => {
+    const click = (event: MouseEvent) => { if (!event.defaultPrevented && openMenuFor.current(event.target as Element, event.clientX)) event.preventDefault(); };
+    const key = (event: KeyboardEvent) => { if ((event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) && !event.defaultPrevented && openMenuFor.current(event.target as Element)) event.preventDefault(); };
+    window.addEventListener("contextmenu", click);
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("contextmenu", click); window.removeEventListener("keydown", key); };
+  }, []);
+  /** The same actions for a thread wherever it is shown. */
+  function threadItems(session: Session): MenuItem[] {
+    const run = latestActiveRun(runs, session.id);
+    return threadMenuItems(session, { showing: activeSessionId === session.id, running: !!run, temporary: isTemporaryWorkspace(session.cwd) }, {
+      open: () => openSession(session.id, session.cwd),
+      rename: () => { setSessionRenameError(""); setNaming({ kind: "thread", session }); },
+      pin: () => void togglePinned(session),
+      move: () => openPromote(session),
+      stop: () => { if (run) void (run.Status === "pending" ? cancelQueued(run.ID) : cancelRun(run.ID)); },
+      archive: () => void setArchived(session, true),
+      trash: () => void trashSession(session),
+    }, t);
+  }
+  function projectItems(project: Project): MenuItem[] {
+    return projectMenuItems(project, { showing: activeTab?.kind === "project" && sameDirectory(activeTab.path, project.path), offline: apiState === "offline" || apiState === "checking" }, {
+      open: () => { openProject(project.path); },
+      newThread: () => { createNewSection("", project.path); },
+      favorite: () => void setProjectFavorite(project.path, !project.favorite).catch((reason) => setError(errorText(reason))),
+      rename: () => { setSessionRenameError(""); setNaming({ kind: "project", project }); },
+      remove: () => setRemovingProject(project),
+    }, t);
+  }
+  function objectMenuContent({ threadID, projectPath, tabID }: MenuTarget): { heading: string; items: MenuItem[] } | null {
+    const tab = tabID ? prefs.appTabs.find((item) => item.id === tabID) : undefined;
+    const session = threadID ? sessions.find((item) => item.id === threadID) : undefined;
+    const project = projectPath ? projectAt(projectPath) : undefined;
+    const tabItems = tab ? tabMenuItems({
+      group: () => setNaming({ kind: "tab", tabID: tab.id, groupID: tab.groupId || "" }),
+      close: tab.kind === "home" || sendingNewSectionId === tab.id ? undefined : () => void closeTab(tab.id),
+    }, t) : [];
+    const items = withTabItems(session ? threadItems(session) : project ? projectItems(project) : [], tabItems);
+    if (!items.length) return null;
+    return { heading: session ? session.title || t("Untitled thread", "無題のスレッド") : project ? projectDisplayName(project) : tab ? tabTitle(tab) : "", items };
+  }
+  function tabTitle(tab: (typeof prefs.appTabs)[number]): string {
+    if (tab.kind === "home") return t("Home", "ホーム");
+    if (tab.kind === "search") return t("Search", "検索");
+    if (tab.kind === "new") return t("New thread", "新しいスレッド");
+    if (tab.kind === "project") return projects.find((project) => project.path === tab.path)?.name || tab.path.split(/[\\/]/).at(-1) || tab.path;
+    return sessions.find((session) => session.id === tab.sessionId)?.title || t("Thread", "スレッド");
   }
 
   async function readNotice(notice: Notice) {
@@ -3455,7 +3850,9 @@ export default function App() {
         {compactViewport ? (mobileNavigationOpen ? <X size={17}/> : <Menu size={17}/>) : (sidebarOpen ? <PanelLeftClose size={17}/> : <PanelLeftOpen size={17}/>)}
       </button>
       <strong className="titlebar-brand">CreateCode</strong>
-      <NotificationsPopover notices={notices} onReadNotice={readNotice} onReadAll={readAllNotifications} onCorrelate={correlateNotices} onUnlink={unlinkNoticeCorrelation} threadTitle={(id) => sessions.find((item) => item.id === id)?.title || undefined} />
+      <NotificationsPopover notices={notices} onReadNotice={readNotice} onReadAll={readAllNotifications} onCorrelate={correlateNotices} onUnlink={unlinkNoticeCorrelation} threadTitle={(id) => sessions.find((item) => item.id === id)?.title || undefined} waitingFor={(id) => { const counts = waitingIn(id, stateSources); return waitingTotal(counts) ? waitingLabel(counts, t) : ""; }} />
+      {!sidebarOpen && waitingTotal(waitingEverywhere) > 0 && <button type="button" className="titlebar-waiting" aria-label={t(`${waitingEverywhereLabel}. Open the oldest`, `${waitingEverywhereLabel}。一番古いものを開く`)} title={waitingEverywhereLabel}
+        onClick={() => { const oldest = waitingEntries(stateSources).at(-1); if (oldest) openSession(oldest.session); }}><Hand size={15} aria-hidden="true" /><span>{waitingTotal(waitingEverywhere)}</span></button>}
 
       {windowShape.navigation === "overlay" && windowShape.narrow && windowShape.shape === "tall" && !sidebarOpen && <div className="titlebar-connection">
         <ConnectionStatus
@@ -3483,7 +3880,7 @@ export default function App() {
         } as React.CSSProperties
       }
     >
-      <aside className="sidebar" aria-label={t("Navigation", "ナビゲーション")} onClickCapture={(event) => { if (compactViewport && event.target instanceof Element && event.target.closest(".nav, .session-link")) setMobileNavigationOpen(false); }}>
+      <aside className="sidebar" aria-label={t("Navigation", "ナビゲーション")}>
         <nav>
           <button
             aria-label={t("Home","ホーム")}
@@ -3522,14 +3919,13 @@ export default function App() {
             <span className="section-label-text"><span className="section-label-word">{t("THREADS", "スレッド")}</span> <span className="section-label-count">{sideSessions.length}</span></span>
           </div>
           {groupingError && <p className="sidebar-empty" role="status">{t("Some project links are unavailable. Threads use their working folder until links load.", "一部のプロジェクト関連付けを取得できません。読み込まれるまでスレッドを作業フォルダにまとめます。")}</p>}
-          <SidebarSessions sessions={sideSessions} projects={search ? projects.filter((project) => sideSessions.some((session) => (sessionProjects[session.id] || session.cwd) === project.path)) : projects} associations={sessionProjects} runs={runs} notices={notices} approvals={approvals} activeSessionID={activeSessionId} onOpenSession={openSession} onOpenProject={openProject} onPin={(session) => void togglePinned(session)} onTrash={(session) => void trashSession(session)} />
+          <SidebarSessions sessions={sideSessions} projects={search ? projects.filter((project) => sideSessions.some((session) => (sessionProjects[session.id] || session.cwd) === project.path)) : projects} associations={sessionProjects} runs={runs} notices={notices} approvals={approvals} questions={questions} plans={plansWaiting} activeSessionID={activeSessionId} onOpenSession={openSession} onOpenProject={openProject} onPin={(session) => void togglePinned(session)} onTrash={(session) => void trashSession(session)} />
           {conn.connected && !sideSessions.length && (search || !projects.length) && (
             <p className="sidebar-empty">{search ? t("No matching threads.", "一致するスレッドはありません。") : t("Your threads will appear here.", "スレッドがここに表示されます。")}</p>
           )}
           </div>
         </div>
-        {trashedSession && <p className="sidebar-undo" role="status"><span>{t(`"${trashedSession.title || "Untitled thread"}" is in the trash.`, `「${trashedSession.title || "無題のスレッド"}」をゴミ箱へ移しました。`)}</span>
-          <button type="button" className="secondary" onClick={() => void restoreTrashed(trashedSession)}>{t("Undo", "元に戻す")}</button></p>}
+        {sidebarOpen && asideNotices}
         <div className="sidebar-foot">
           <button
             className="nav"
@@ -3554,7 +3950,7 @@ export default function App() {
       {workspaceVisible && !workPaneBeside && <button type="button" className="work-overlay-scrim" tabIndex={-1} aria-label={t("Close workspace", "作業パネルを閉じる")} onClick={() => setWorkOverlayOpen(false)} />}
       <main className="main" id="main-content" tabIndex={-1}>
         <div className="tabbar">
-          <div className="app-tabs">
+          <div className="app-tabs" ref={tabStrip}>
 
             <div
               role="tablist"
@@ -3563,36 +3959,21 @@ export default function App() {
               style={{ display: "contents" }}
             />
             {prefs.appTabs.map((tab, index) => {
-              const title = tab.kind === "home"
-                ? t("Home", "ホーム")
-                : tab.kind === "search" ? t("Search", "検索") : tab.kind === "new" ? t("New thread", "新しいスレッド") : tab.kind === "project"
-                  ? projects.find((project) => project.path === tab.path)?.name || tab.path.split(/[\\/]/).at(-1) || tab.path
-                  : sessions.find((session) => session.id === tab.sessionId)?.title || t("Thread", "スレッド");
-              const tabStatus = tab.kind === "session" ? sessionStatus(tab.sessionId, { runs, notices, approvals }) : null;
-              const tabStatusLabel = tabStatus && tabStatus.status !== "idle" ? sessionStatusLabel(tabStatus.status, tabStatus.approvalCount, t) : "";
+              const title = tabTitle(tab);
+              const tabStatus = tab.kind === "session" ? sessionStatus(tab.sessionId, stateSources) : null;
+              const tabStatusLabel = tabStatus && tabStatus.status !== "idle" ? sessionStatusLabel(tabStatus.status, tabStatus.waiting, t) : "";
               const accessibleTitle = sessionStatusTabTitle(title, tabStatus, t);
               return (
-                <div role="presentation" draggable className={`app-tab ${tab.kind === "home" || tab.kind === "search" ? "app-tab--fixed" : ""} ${activeTab?.id === tab.id ? "selected" : ""} ${tab.groupId ? "grouped" : ""}`} key={tab.id} onContextMenu={(event) => { event.preventDefault(); openTabGroupMenu(tab.id, event.clientX, event.clientY, tab.groupId); }} onDragStart={(event) => event.dataTransfer.setData("text/tab-id", tab.id)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setPrefs((value) => reorderAppTab(value, event.dataTransfer.getData("text/tab-id"), tab.id)); }}>
+                <div role="presentation" draggable className={`app-tab ${tab.kind === "home" || tab.kind === "search" ? "app-tab--fixed" : ""} ${activeTab?.id === tab.id ? "selected" : ""} ${tab.groupId ? "grouped" : ""}`} key={tab.id} data-tab={tab.id} data-thread-id={tab.kind === "session" ? tab.sessionId : undefined} data-project-path={tab.kind === "project" ? tab.path : undefined} onDragStart={(event) => event.dataTransfer.setData("text/tab-id", tab.id)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setPrefs((value) => reorderAppTab(value, event.dataTransfer.getData("text/tab-id"), tab.id)); }}>
                   <button
                     role="tab"
                     id={`app-tab-${index}`}
                     data-tab-id={tab.id}
                     aria-selected={activeTab?.id === tab.id}
                     tabIndex={activeTab?.id === tab.id ? 0 : -1}
-                    title={accessibleTitle}
-                    onClick={() => { setGroupMenu(null); activateTab(tab.id); }}
+                    title={tab.groupId ? `${accessibleTitle}\n${t("Group", "グループ")}: ${tab.groupId}` : accessibleTitle}
+                    onClick={() => activateTab(tab.id)}
                     onKeyDown={(event) => {
-                      if (event.key === "Escape" && groupMenu?.tabId === tab.id) {
-                        event.preventDefault();
-                        setGroupMenu(null);
-                        return;
-                      }
-                      if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-                        event.preventDefault();
-                        const bounds = event.currentTarget.getBoundingClientRect();
-                        openTabGroupMenu(tab.id, bounds.left, bounds.bottom, tab.groupId);
-                        return;
-                      }
                       const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
                       if (delta) {
                         event.preventDefault();
@@ -3605,7 +3986,7 @@ export default function App() {
                       }
                     }}
                   >
-                    {tab.kind === "home" ? <Home size={15} /> : tab.kind === "search" ? <Search size={15}/> : tab.kind === "new" ? null : tab.kind === "project" ? <Folder size={15} /> : <SessionStatusIcon status={tabStatus?.status || "idle"} approvalCount={tabStatus?.approvalCount || 0} decorative />}
+                    {tab.kind === "home" ? <Home size={15} /> : tab.kind === "search" ? <Search size={15}/> : tab.kind === "new" ? null : tab.kind === "project" ? <Folder size={15} /> : <SessionStatusIcon status={tabStatus?.status || "idle"} waiting={tabStatus?.waiting} decorative />}
                     <span>{title}</span>
                     {tabStatusLabel && <span className="sr-only"> — {tabStatusLabel}</span>}
                   </button>
@@ -3620,11 +4001,7 @@ export default function App() {
             <button className="icon tab-add" aria-label={t("Create new thread", "新しいスレッドを作成")} title={t("New thread", "新しいスレッド")} onClick={() => { createNewSection(); }}><Plus size={17}/></button>
           </div>
         </div>
-        {groupMenu && <div className="tab-context-menu" role="menu" style={{ left: groupMenu.x, top: groupMenu.y }} onKeyDown={(event) => { if (event.key === "Escape") setGroupMenu(null); }}>
-          <label>{t("Tab group", "タブグループ")}<input aria-label={t("Tab group name", "タブグループ名")} value={tabGroupDraft} onChange={(event) => setTabGroupDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setPrefs((value) => groupAppTab(value, groupMenu.tabId, tabGroupDraft.trim())); setGroupMenu(null); } }}/></label>
-          <button role="menuitem" onClick={() => { setPrefs((value) => groupAppTab(value, groupMenu.tabId, tabGroupDraft.trim())); setGroupMenu(null); }}>{t("Apply group", "グループを適用")}</button>
-          <button role="menuitem" onClick={() => { setPrefs((value) => groupAppTab(value, groupMenu.tabId, "")); setGroupMenu(null); }}>{t("Remove from group", "グループから外す")}</button>
-        </div>}
+        {!sidebarOpen && asideNotices && <div className="main-notices">{asideNotices}</div>}
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
@@ -3661,6 +4038,7 @@ export default function App() {
             currentProjectPath={activeSearchTarget?.projectPath}
             notice={activeSearchTarget?.notice}
             scopeRequest={searchScopeRequest}
+            statusOf={(id) => sessionStatus(id, stateSources)}
             onClose={closeSearch}
             onOpenHit={async (hit: SearchHit, term: string) => {
               if (hit.kind === "project") {
@@ -3680,7 +4058,7 @@ export default function App() {
                   if (!exact) { setError(t("The original search log is no longer available. No neighboring event was opened.", "検索対象のログは利用できません。別のイベントは開いていません。")); return; }
                   setEvents((current) => mergeSessionEvents(current, [exact], hit.sessionId!));
                 } catch (reason) {
-                  setError(`Could not verify the exact search log. No event was opened. ${errorText(reason)}`); return;
+                  setError(`${t("The log entry of this search result could not be found, so nothing was opened.", "この検索結果のログを確認できなかったため、何も開いていません。")} ${errorText(reason)}`); return;
                 }
               }
               setConversationTarget(hit.kind === "message" ? { sessionId: hit.sessionId, seq: hit.seq, snippet: hit.snippet, term }
@@ -3696,17 +4074,17 @@ export default function App() {
               <div className="new-section-intro">
                 <p className="breadcrumb">{t("New thread", "新しいスレッド")}</p>
                 <h1>{t("What would you like to work on?", "何に取り組みたいですか？")}</h1>
-                {activeNewDraft?.cwd ? <p className="new-section-project-context">{t("This conversation will use the selected project folder:", "この会話では選択中のプロジェクトフォルダーを使います：")} <code title={activeNewDraft.cwd}>{activeNewDraft.cwd}</code></p> : <p>{t("A private workspace is created when you send. You can choose a project later.", "送信時に作業スペースを作成します。プロジェクトは後から選べます。")}</p>}
+                {activeNewDraft?.cwd ? <p className="new-section-project-context">{t("This conversation will use the selected project folder:", "このスレッドでは選択中のプロジェクトフォルダを使います：")} <code title={activeNewDraft.cwd}>{activeNewDraft.cwd}</code></p> : <p>{t("A private workspace is created when you send. You can choose a project later.", "送信時に作業スペースを作成します。プロジェクトは後から選べます。")}</p>}
               </div>
               {!conn.connected && <p role={apiState === "auth-error" || desktopBridgeState === "unavailable" ? "alert" : "status"} className={apiState === "auth-error" || desktopBridgeState === "unavailable" ? "field-error" : "recovery-checking"}>{desktopBridgeState === "checking" ? "Checking server connection…" : desktopBridgeState === "unavailable" ? t("The local CreateCode browser bridge is unavailable. Start the desktop app or browser verification host, then retry.", "CreateCodeのローカル接続ブリッジに接続できません。デスクトップアプリまたはブラウザー検証ホストを起動して、再試行してください。") : apiState === "auth-error" ? t("Authentication failed. Check your server token, then reconnect.", "認証に失敗しました。サーバートークンを確認して再接続してください。") : canAutoReconnect && conn.errorCode === "server_unavailable" ? t("Reconnecting to the configured server. You can open Connection settings to change it.", "設定済みサーバーへ再接続しています。接続設定から接続先を変更できます。") : t("Connect to your server to check secure draft recovery. Sending stays disabled until you connect.", "安全な下書きの復旧にはサーバーへの接続が必要です。接続するまで送信できません。")}</p>}
               {!conn.connected && desktopBridgeState === "unavailable" && <button className="secondary" onClick={() => void probeDesktopConnection(true)}>{t("Retry desktop connection", "デスクトップ接続を再試行")}</button>}
               {!conn.connected && desktopBridgeState === "available" && !canAutoReconnect && <button className="secondary" onClick={() => { setSettingsCategory("Connection"); setSettings(true); }}>{t("Open connection settings", "接続設定を開く")}</button>}
               {conn.connected && newSectionRecoveryState === "checking" && <p role="status" className="recovery-checking">{t("Checking encrypted draft recovery…", "下書きの安全な復元を確認しています…")}</p>}
               {conn.connected && newSectionRecoveryState === "unavailable" && <div role="alert" className="field-error"><p>{t("Sending is disabled because secure draft recovery is unavailable. Restart the app and try again.", "下書きの安全な復元を利用できないため、送信できません。アプリを再起動してもう一度お試しください。")}</p>{newSectionRecoveryError && <details><summary>{t("Details", "詳細")}</summary><p>{newSectionRecoveryError}</p></details>}</div>}
-              {newSectionRecoveries[activeTab.sectionId]?.record.warning && <div role="alert" className="field-error"><p>{t(newSectionRecoveries[activeTab.sectionId].record.warning!, newSectionRecoveries[activeTab.sectionId].record.warning === "The server confirmed that no session was created. Review the draft and submit again." ? "サーバーはスレッド未作成を確認しました。下書きを確認して、もう一度送信してください。" : newSectionRecoveries[activeTab.sectionId].record.warning === "The server confirmed no session was created. Review the draft and submit again." ? "サーバーはスレッド未作成を確認しました。下書きを確認して、もう一度送信してください。" : newSectionRecoveries[activeTab.sectionId].record.warning === "Session creation has no confirmed result. Automatic creation is stopped." ? "スレッド作成の結果を確認できません。自動作成を停止しています。" : newSectionRecoveries[activeTab.sectionId].record.warning!)}</p>{newSectionRecoveries[activeTab.sectionId].record.diagnostics?.length ? <button className="secondary" onClick={() => void navigator.clipboard.writeText(JSON.stringify({ version: 1, diagnostics: newSectionRecoveries[activeTab.sectionId].record.diagnostics }, null, 2)).catch((error: unknown) => setError(errorText(error)))}>{t("Copy diagnostic details", "診断情報をコピー")}</button> : null}</div>}
-              {newSectionRecoveryConflicts[activeTab.sectionId] && <p role="alert" className="field-error">{newSectionRecoveryConflicts[activeTab.sectionId]}</p>}
+              {newSectionRecoveries[activeTab.sectionId]?.record.warning && <div role="alert" className="field-error"><p>{recoveryWarningText(newSectionRecoveries[activeTab.sectionId].record.warning!, t)}</p>{newSectionRecoveries[activeTab.sectionId].record.diagnostics?.length ? <button className="secondary" onClick={() => void navigator.clipboard.writeText(JSON.stringify({ version: 1, diagnostics: newSectionRecoveries[activeTab.sectionId].record.diagnostics }, null, 2)).catch((error: unknown) => setError(errorText(error)))}>{t("Copy diagnostic details", "診断情報をコピー")}</button> : null}</div>}
+              {newSectionRecoveryConflicts[activeTab.sectionId] && <p role="alert" className="field-error">{recoveryWarningText(newSectionRecoveryConflicts[activeTab.sectionId], t)}</p>}
               {agentLoadError && <p role="status" className="recovery-checking">Agent profiles are unavailable. {agentLoadError}</p>}
-              {activeNewDraft?.files.trim() && (!activeNewDraft.cwd.trim() || newSectionAttachmentPaths(activeNewDraft.files).some((path) => !isSafeNewSectionAttachmentPath(path))) && <div role="alert" className="field-error"><p>{t("These saved file references need a project folder and must stay inside it. Select the original project or remove the references before sending.", "保存されたファイル参照にはプロジェクトフォルダーが必要で、その中に置く必要があります。元のプロジェクトを選ぶか、送信前に参照を削除してください。")}</p><button className="secondary" disabled={sending || newSectionRecoveryState !== "ready"} onClick={() => setNewDrafts((value) => ({ ...value, [activeTab.sectionId]: { ...activeNewDraft!, files: "" } }))}>{t("Remove files", "ファイルを削除")}</button></div>}
+              {activeNewDraft?.files.trim() && (!activeNewDraft.cwd.trim() || newSectionAttachmentPaths(activeNewDraft.files).some((path) => !isSafeNewSectionAttachmentPath(path))) && <div role="alert" className="field-error"><p>{t("These saved file references need a project folder and must stay inside it. Select the original project or remove the references before sending.", "保存されたファイル参照にはプロジェクトフォルダが必要で、その中に置く必要があります。元のプロジェクトを選ぶか、送信前に参照を削除してください。")}</p><button className="secondary" disabled={sending || newSectionRecoveryState !== "ready"} onClick={() => setNewDrafts((value) => ({ ...value, [activeTab.sectionId]: { ...activeNewDraft!, files: "" } }))}>{t("Remove files", "ファイルを削除")}</button></div>}
               <div
                 className={`new-section-composer${newSectionDropActive ? " is-drop-target" : ""}`}
                 onDragEnter={handleNewSectionComposerDragEnter}
@@ -3736,7 +4114,7 @@ export default function App() {
                 {newSectionAssist.listbox}
                 {newSectionAssist.chips}
                 {activeNewDraft && newSectionGoalOpenVisible && <GoalPlanFields collapsible={false} value={newSectionGoalPlan} disabled={sending || newSectionRecoveryState !== "ready" || !!newSectionRecoveryConflicts[activeTab.sectionId]} onChange={(plan) => setNewDrafts((value) => ({ ...value, [activeTab.sectionId]: { ...activeNewDraft, ...plan } }))} />}
-                {newTaskModelOverridden && !newTaskAgentModelBlocked && <p className="composer-connection" role="status">{t(`The server environment model override is active: ${resolvedModel}. This New task will use that model instead of its selected model.`, `サーバーの環境変数によるモデル上書きが有効です: ${resolvedModel}。このNew taskでは選択モデルではなく、このモデルを使います。`)}</p>}
+                {newTaskModelOverridden && !newTaskAgentModelBlocked && <p className="composer-connection" role="status">{t(`The server environment model override is active: ${resolvedModel}. This new thread will use that model instead of its selected model.`, `サーバーの環境変数によるモデル上書きが有効です: ${resolvedModel}。この新しいスレッドでは、選んだモデルではなくこのモデルを使います。`)}</p>}
                 {newTaskAgentModelBlocked && <p className="composer-connection" role="status">{t(`Agent “${newTaskAgent.name}” requests ${newTaskAgent.model}, but the server override keeps this task on ${resolvedModel}. The Agent instructions are selected; its model override is not applied.`, `Agent「${newTaskAgent.name}」のモデルは${newTaskAgent.model}ですが、サーバー上書きによりこのタスクでは${resolvedModel}を使います。Agentの指示は適用されますが、Agentのモデル上書きは適用されません。`)}</p>}
                 <div className="composer-row">
                   <ComposerPlusMenu
@@ -3847,8 +4225,8 @@ export default function App() {
               scope={activeTab?.kind === "project" ? { path: activeTab.path } : undefined}
               header={activeProjectHeader}
               serverURL={conn.baseURL}
-              data={{ approvals, questions, runs, sessions, projects, notices, sessionProjects, approvalsState, questionsState, noticesState, statusAt, loading, runState, connected: apiState === "online" || apiState === "partial" }}
-              actions={{ openSession, newSection: () => { createNewSection(); }, refresh: () => { void refresh(); }, stopRun: (run) => { void cancelRun(run.ID); }, openProject: (path) => { openProject(path); }, addProject: () => setAddProjectOpen(true), openNotice: (notice) => { void readNotice(notice); }, readAllNotices: () => { void readAllNotifications(); }, openSettings: () => { setSettingsCategory("Connection"); setSettings(true); }, resolveNotice, openProjectGit: (path) => { if (openProject(path)) setWorkspaceOpen(true); } }}
+              data={{ approvals, questions, plans: plansWaiting, runs, sessions, projects, notices, sessionProjects, approvalsState, questionsState, noticesState, statusAt, loading, runState, connected: apiState === "online" || apiState === "partial" }}
+              actions={{ openSession, openSchedules, newSection: () => { createNewSection(); }, refresh: () => { void refresh(); }, stopRun: (run) => { void cancelRun(run.ID); }, openProject: (path) => { openProject(path); }, addProject: () => setAddProjectOpen(true), openNotice: (notice) => { void readNotice(notice); }, readAllNotices: () => { void readAllNotifications(); }, openSettings: () => { setSettingsCategory("Connection"); setSettings(true); }, resolveNotice, openProjectGit: (path) => { if (openProject(path)) setWorkspaceOpen(true); } }}
               firstRun={activeTab?.kind !== "project" && shouldShowFirstRunGuide({ connected: apiState === "online", ready: runState === "ready" && !loading, projectView: false, editingHome: false, hasSections: sessions.length > 0 || prefs.appTabs.some((tab) => tab.kind === "new"), hasWork: !!(projects.length || sessions.length || runs.length || notices.length || approvals.length) })
                 ? <FirstRunGuide onAddProject={() => setAddProjectOpen(true)} onCreateSection={() => { createNewSection(); }} providerSetupNeeded={providerSetupNeeded} onOpenProviderSetup={() => { setSettingsCategory("Models"); setSettings(true); }} />
                 : undefined}
@@ -3859,7 +4237,7 @@ export default function App() {
             <header className="conversation-heading">
 
               <h1 className="sr-only">{selected?.title || t("Thread", "スレッド")}</h1>
-              <StatusStrip runs={sessionRuns} approvals={sessionApprovals} questionCount={sessionQuestionCount} sessionID={activeSessionId} onActivate={scrollToStatusTarget} />
+              <StatusStrip runs={sessionRuns} waiting={sessionWaiting} sessionID={activeSessionId} onActivate={scrollToStatusTarget} />
               <div className="conversation-options" ref={sessionOptionsRef}>
                 <button
                   className="icon conversation-options-trigger"
@@ -3874,10 +4252,17 @@ export default function App() {
                 </button>
                 {sessionOptionsOpen && (
                   <div id="conversation-options-popover" className="conversation-options-popover" role="dialog" aria-label={t("Thread options", "スレッドのオプション")}>
+                    {selected && (sessionRenameOpen
+                      ? <NameForm label={t("Thread name", "スレッド名")} initial={selected.title || ""} busy={sessionRenameBusy} error={sessionRenameError} onSave={(title) => void renameSession(selected, title)} onCancel={() => { setSessionRenameOpen(false); setSessionRenameError(""); }} />
+                      : <div className="conversation-options-actions">
+                        {threadItems(selected).map((item) => <button key={item.id} type="button" className={itemClass(item)} disabled={item.disabled} title={item.title}
+                          onClick={() => { if (item.id === "rename") { setSessionRenameError(""); setSessionRenameOpen(true); return; } setSessionOptionsOpen(false); item.onSelect(); }}>{item.icon}{item.label}</button>)}
+                        {sessionRenameError && <small role="alert" className="name-form-error">{sessionRenameError}</small>}
+                      </div>)}
                     <label className="association-control">
                       <span>{t("Associated project", "関連プロジェクト")}</span>
                       <select aria-label={t("Associated project", "関連プロジェクト")} disabled={associationLoading || associationSaving || !!currentRun || activeTab?.kind !== "session"} value={associatedProject} onChange={(event) => void changeProjectAssociation(event.target.value)}>
-                        <option value="">{t("No project association", "プロジェクトの関連付けなし")}</option>
+                        <option value="">{folderProjectName ? t(`From the folder: ${folderProjectName}`, `作業フォルダから：${folderProjectName}`) : t("None", "なし")}</option>
                         {associatedProject && !projects.some((project) => project.path === associatedProject) && <option value={associatedProject}>{associatedProject}</option>}
                         {projects.map((project) => <option key={project.path} value={project.path}>{project.name || project.path}</option>)}
                       </select>
@@ -3885,7 +4270,7 @@ export default function App() {
                       {associationError && <small role="status">{associationError}</small>}
                     </label>
                     <div className="conversation-session-info">
-                      <span className="conversation-session-info-row"><span className="conversation-session-info-label">{t("Folder", "フォルダー")}</span><span className="conversation-session-info-value" title={selected?.cwd || undefined}>{isTemporaryWorkspace(selected?.cwd) ? t("Temporary workspace", "一時ワークスペース") : selected?.cwd}</span></span>
+                      <span className="conversation-session-info-row"><span className="conversation-session-info-label">{t("Folder", "フォルダ")}</span><span className="conversation-session-info-value" title={selected?.cwd || undefined}>{isTemporaryWorkspace(selected?.cwd) ? t("Temporary workspace", "一時フォルダ") : selected?.cwd}</span></span>
                       
                     </div>
                     <CompactControl
@@ -3932,7 +4317,7 @@ export default function App() {
               opinionModels={modelChoices}
               currentModel={sessionModelResolutionCurrent ? selectedModelID : ""}
               onSecondOpinionQuote={quoteIntoComposer}
-              waitingForYou={sessionQuestionCount > 0}
+              waitingForYou={sessionWaiting.approval + sessionWaiting.question > 0}
               onRegenerate={regenerateLastReply}
               canRegenerate={!currentRun}
               onRewindTo={rewindToMessage}
@@ -3950,13 +4335,9 @@ export default function App() {
               {runState === "loading" && sessionRuns.length === 0 && <p className="composer-connection" role="status">{t("Loading run history…", "実行履歴を読み込み中…")}</p>}
               {runState === "failed" && <p className="composer-connection" role="status">{t("Run history refresh failed", "実行履歴を更新できませんでした")}{sessionRuns.length > 0 ? t("; showing the last available data.", "。取得済みの情報を表示しています。") : t(".", "。") }</p>}
               {/* Own boundaries: without them the first load of these parts replaces the whole thread, decision box included. */}
-              {!(decisionWaiting && sessionRuns.some((run) => ["pending", "queued", "running"].includes(run.Status))) && <Suspense fallback={null}><GoalSummary goal={goalForLatestRun(sessionRuns)}/></Suspense>}
+              {!(decisionWaiting && sessionRuns.some((run) => ["pending", "queued", "running"].includes(run.Status))) && <Suspense fallback={null}><GoalSummary goal={detailsSay("goal") ? undefined : goalForLatestRun(sessionRuns)}/></Suspense>}
               {unresolvedFirstPromptRecovery?.record.warning && <div role="alert" className="field-error">
-                <p>{unresolvedFirstPromptRecovery.record.warning === "First-message status expired. It will not be submitted again automatically."
-                  ? t("The first message’s status has expired. Its result is still unknown; verify whether it ran before sending again.", "最初のメッセージの確認期限が切れました。結果は未確認です。実行済みか確認するまで再送しないでください。")
-                  : unresolvedFirstPromptRecovery.record.warning === "The first message is not confirmed. Review the session before sending again."
-                    ? t("The first message is not confirmed. Review the thread before sending again.", "最初のメッセージの結果は未確認です。スレッドを確認するまで再送しないでください。")
-                    : unresolvedFirstPromptRecovery.record.warning}</p>
+                <p>{recoveryWarningText(unresolvedFirstPromptRecovery.record.warning, t)}</p>
                 {unresolvedFirstPromptRecovery.record.diagnostics?.length ? <button className="secondary" onClick={() => void navigator.clipboard.writeText(JSON.stringify({ version: 1, diagnostics: unresolvedFirstPromptRecovery.record.diagnostics }, null, 2)).catch((error: unknown) => setError(errorText(error)))}>{t("Copy diagnostic details", "診断情報をコピー")}</button> : null}
               </div>}
               {liveInjectionRecoveryState === "checking" && injectableRun && <p className="composer-connection" role="status">{t("Checking encrypted instruction recovery…", "指示の暗号化された復元情報を確認しています…")}</p>}
@@ -3973,8 +4354,8 @@ export default function App() {
                     : setDrafts((value) => ({ ...value, [activeDraftKey]: entry.record.text }))}>{restoredDraft ? t("Check instruction status", "指示の状態を確認") : t("Restore exact instruction", "元の指示を復元")}</button>
                 </div>;
               })()}
-              <PlanStepsCard steps={planEventData.steps ?? []} folded={windowShape.height < PLAN_STEPS_FOLD_HEIGHT} runStatus={latestSessionRunStatus} />
-              {sessionRuns.some((run) => ["pending", "queued", "running"].includes(run.Status)) && <Suspense fallback={null}><TodoCard key={`${conn.baseURL}:${activeSessionId}`} runs={sessionRuns} expanded={!!prefs.todoExpandedBySession[activeSessionId]} onExpandedChange={(expanded) => updatePrefs({ todoExpandedBySession: { ...prefs.todoExpandedBySession, [activeSessionId]: expanded } })} onLoadRunDetail={loadRunDetail} compact={decisionWaiting} goal={goalForLatestRun(sessionRuns)} /></Suspense>}
+              <PlanStepsCard steps={detailsSay("checklist") ? [] : planEventData.steps ?? []} folded={windowShape.height < PLAN_STEPS_FOLD_HEIGHT} runStatus={latestSessionRunStatus} />
+              {sessionRuns.some((run) => ["pending", "queued", "running"].includes(run.Status)) && (!waitingTotal(sessionWaiting) || !!goalForLatestRun(sessionRuns)) && <Suspense fallback={null}><TodoCard key={`${conn.baseURL}:${activeSessionId}`} runs={sessionRuns} expanded={!!prefs.todoExpandedBySession[activeSessionId]} onExpandedChange={(expanded) => updatePrefs({ todoExpandedBySession: { ...prefs.todoExpandedBySession, [activeSessionId]: expanded } })} onLoadRunDetail={loadRunDetail} compact={decisionWaiting} goal={goalForLatestRun(sessionRuns)} /></Suspense>}
               {workspaceRestricted === true && <RestrictedModeNotice onReview={() => { setSettingsCategory("Memory and folder modes"); setSettings(true); }} />}
               {sandbox && sandboxFallback(sandbox) && <SandboxFallbackNotice status={sandbox} onReview={() => { setSettingsCategory("Memory and folder modes"); setSettings(true); }} />}
               <DecisionDock restricted={workspaceRestricted === true} plan={sessionPlan} planBusy={planBusy} planError={planError} onPlanDecide={decidePlan} onSwitchToBuild={switchPlanToBuild} canSwitchToBuild={mode !== "build"} onAskForRevision={askPlanRevision} approvals={sessionApprovals} onApprovalDecide={decide} onApprovalVerify={verifyApproval} approvalBusyID={decidingApproval} approvalUncertainID={uncertainApproval} questions={sessionQuestions} onQuestionAnswer={answerQuestion} onApprovalRevise={stopAndReviseApproval} />
@@ -4197,8 +4578,8 @@ export default function App() {
                 </div>
               </div>
               <TeamRunControl ref={teamRef} hideTrigger sessionID={selected?.id || ""} cwd={selected?.cwd || ""} prompt={draft} disabled={sending || attaching || sessionModelLoading || sessionModelFailed || sessionModelSaving || !!currentRun || !selected} onOpenSession={openSession} onOpenSettings={(category) => { setSettingsCategory(category); setSettings(true); }} />
-              <SchedulePromptControl ref={scheduleRef} hideTrigger onActiveCountChange={setScheduleCount} sessionID={selected?.id || ""} cwd={selected?.cwd || ""} prompt={draft} mode={mode} model={selectedModelID} agentName={prefs.agentsBySession[`${conn.baseURL}::${activeSessionId}`] || ""} hasAttachments={attachPaths.length > 0 || selectedImageAttachments.length > 0 || selectedPDFPreviews.length > 0} attachmentFingerprint={JSON.stringify([...attachPaths, ...selectedImageAttachments.map((image) => image.path), ...selectedPDFPreviews.map((pdf) => pdf.path)])} disabled={sending || attaching || sessionModelLoading || sessionModelFailed || sessionModelSaving || !selected} />
-              <TriggerControl ref={triggerRef} hideTrigger onActiveCountChange={setTriggerCount} sessionID={selected?.id || ""} cwd={selected?.cwd || ""} disabled={sending || attaching || sessionModelLoading || sessionModelFailed || sessionModelSaving || !selected} />
+              <SchedulePromptControl key={`schedules:${selected?.id || ""}`} ref={scheduleRef} hideTrigger onActiveCountChange={setScheduleCount} sessionID={selected?.id || ""} cwd={selected?.cwd || ""} prompt={draft} mode={mode} model={selectedModelID} agentName={prefs.agentsBySession[`${conn.baseURL}::${activeSessionId}`] || ""} hasAttachments={attachPaths.length > 0 || selectedImageAttachments.length > 0 || selectedPDFPreviews.length > 0} attachmentFingerprint={JSON.stringify([...attachPaths, ...selectedImageAttachments.map((image) => image.path), ...selectedPDFPreviews.map((pdf) => pdf.path)])} disabled={sending || attaching || sessionModelLoading || sessionModelFailed || sessionModelSaving || !selected} />
+              <TriggerControl key={`triggers:${selected?.id || ""}:${selected?.cwd || ""}`} ref={triggerRef} hideTrigger onActiveCountChange={setTriggerCount} sessionID={selected?.id || ""} cwd={selected?.cwd || ""} disabled={sending || attaching || sessionModelLoading || sessionModelFailed || sessionModelSaving || !selected} />
               <div className="composer-meta">
                 {sessionModelOverridden && <ModelOverrideNote explanation={t(`The server ${sessionModelResolution?.source} override is active: ${selectedModelID}. Thread model changes cannot override it.`, `サーバーの${sessionModelResolution?.source}上書きが有効です: ${selectedModelID}。スレッド側では変更できません。`)} />}
                 <span className="composer-mode"><select
@@ -4254,7 +4635,7 @@ export default function App() {
           />
         )}
       </main>
-      <Suspense fallback={workspaceVisible ? <div className="workspace-loading" role="status">{t("Loading workspace…", "作業画面を読み込み中…")}</div> : null}>
+      <Suspense fallback={workspaceVisible ? <div className="workspace-loading" role="status">{t("Loading workspace…", "作業パネルを読み込み中…")}</div> : null}>
       <Workspace
         sessionID={selected?.id || ""}
         onReply={() => { void refreshRunState(); void reloadConversation(activeSessionId); setWorkspaceVersion((value) => value + 1); }}
@@ -4266,6 +4647,7 @@ export default function App() {
         }
         server={conn.baseURL}
         cwd={cwd}
+        projectName={cwd ? sessionProjectLabel(cwd, "", projects, t) : ""}
         version={workspaceVersion + connectionVersion}
         restore={prefs.restore}
         visible={workspaceVisible}
@@ -4280,6 +4662,32 @@ export default function App() {
         width={prefs.workspaceWidth}
         onWidth={(workspaceWidth) => updatePrefs({ workspaceWidth })}
         onOpenSession={(id) => openSession(id)}
+        details={activeTab?.kind === "session" ? {
+          place: detailsPlace,
+          height: prefs.details.height,
+          onHeight: (height) => updatePrefs({ details: { ...prefs.details, height } }),
+          onOpen: () => updatePrefs({ details: { ...prefs.details, place: "tab" } }),
+          onClose: () => updatePrefs({ details: { ...prefs.details, place: "off" } }),
+          onFront: setDetailsFront,
+          render: (openPanel) => <Suspense fallback={<p className="workspace-loading" role="status">{t("Loading…", "読み込み中…")}</p>}><DetailsPanel
+            key={`${conn.baseURL}:${activeSessionId}`}
+            sessionID={activeSessionId}
+            server={conn.baseURL}
+            cwd={cwd}
+            connected={conn.connected}
+            runs={sessionRuns}
+            steps={planEventData.steps ?? []}
+            version={`${workspaceVersion}:${connectionVersion}:${visibleMessages.length}:${latestSessionRunStatus}`}
+            items={prefs.details.items}
+            onItems={(items) => updatePrefs({ details: { ...prefs.details, items } })}
+            placement={detailsPlace === "top" ? "top" : "tab"}
+            onMove={detailsPlacement("top", windowShape.height) === "top" ? () => updatePrefs({ details: { ...prefs.details, place: detailsPlace === "top" ? "tab" : "top" } }) : undefined}
+            onClose={detailsPlace === "top" ? () => updatePrefs({ details: { ...prefs.details, place: "off" } }) : undefined}
+            onOpenPanel={openPanel}
+            onOpenSession={(id) => openSession(id)}
+            onOpenSchedules={() => scheduleRef.current?.open()}
+          /></Suspense>,
+        } : undefined}
       />
       </Suspense>
       {settings && (
@@ -4292,6 +4700,7 @@ export default function App() {
           sessions={sessions}
           sessionsLoading={loading}
           runningSessionIds={new Set(runs.filter((run) => activeStatus(run.Status)).map((run) => run.SessionID))}
+          waitingSessionIds={new Set(waitingEntries(stateSources).map((item) => item.session))}
           closeMode={closeBehavior.mode}
           onCloseModeChange={closeBehavior.setMode}
           closeNativeAvailable={closeBehavior.nativeAvailable}
@@ -4299,6 +4708,8 @@ export default function App() {
           onTryPrompt={(text) => { if (createNewSection(text, cwd)) setSettings(false); }}
           runTimeoutMinutes={prefs.runTimeoutMinutes}
           activeSessionId={activeTab?.kind === "session" ? activeTab.sessionId : ""}
+          textSize={textSize}
+          onTextSizeChange={changeTextSize}
           onSessionsChanged={async () => { await refresh(); }}
           onAgentsChanged={refreshAgentChoices}
           onConnectionChanging={() => {
@@ -4345,7 +4756,10 @@ export default function App() {
             setProjectsLoaded(false);
             setRuns([]);
             setNotices([]);
+            setRunState("loading");
             setApprovals([]);
+            setQuestions([]);
+            setWaitingPlans([]);
             setApprovalsState("loading");
             setQuestionsState("loading");
             setNoticesState("loading");
@@ -4369,6 +4783,72 @@ export default function App() {
         />
       )}
       {addProjectOpen && <Suspense fallback={<div className="dialog-loading" role="status">{t("Loading…", "読み込み中…")}</div>}><AddProjectDialog onClose={() => setAddProjectOpen(false)} onAdd={addProject} /></Suspense>}
+      {objectMenu && (() => {
+        const content = objectMenuContent(objectMenu.target);
+        if (!content) return null;
+        return <MenuList key={JSON.stringify(objectMenu.target)} label={t(`Actions for ${content.heading}`, `${content.heading}の操作`)} heading={content.heading} items={content.items} at={objectMenu.at}
+          onClose={(returnFocus) => { setObjectMenu(null); if (returnFocus && objectMenu.from.isConnected) objectMenu.from.focus(); }} />;
+      })()}
+      {naming && <Dialog className="name-dialog" title={naming.kind === "thread" ? t("Rename thread", "スレッドの名前を変更") : naming.kind === "project" ? t("Rename project", "プロジェクトの名前を変更") : t("Tab group", "タブグループ")} onClose={() => { if (!sessionRenameBusy) closeNaming(); }}>
+        {naming.kind === "thread" ? <NameForm label={t("Thread name", "スレッド名")} initial={naming.session.title || ""} busy={sessionRenameBusy} error={sessionRenameError} onCancel={closeNaming}
+          onSave={(title) => void renameSession(naming.session, title).then((saved) => { if (saved) setNaming(null); })} />
+          : naming.kind === "project" ? <NameForm label={t("Project name", "プロジェクト名")} initial={naming.project.name} busy={sessionRenameBusy} error={sessionRenameError} onCancel={closeNaming}
+            onSave={(name) => void renameProject(naming.project, name)} />
+            : <NameForm label={t("Tab group name", "タブグループ名")} initial={naming.groupID} required={false} saveLabel={t("Apply group", "グループを適用")} onCancel={closeNaming}
+              onSave={(group) => { setPrefs((value) => groupAppTab(value, naming.tabID, group)); setNaming(null); }} />}
+        {naming.kind === "tab" && <p className="name-form-note">{t("Leave it empty to take the tab out of its group.", "空にすると、タブをグループから外します。")}</p>}
+      </Dialog>}
+      {promoteOpen && <Dialog title={t("Move thread to project", "スレッドをプロジェクトへ移す")} className="promote-dialog" onClose={() => { if (!promoteBusy) setPromoteOpen(false); }}>
+        {promoteDone ? <>
+          <p role="status">{promoteDone.cleanupWarning
+            ? t(`Moved the thread to ${promoteDone.projectPath}. ${promoteDone.copied.length} file(s) copied.`, `スレッドを ${promoteDone.projectPath} へ移しました。${promoteDone.copied.length} 件のファイルをコピーしました。`)
+            : t(`Moved the thread to ${promoteDone.projectPath}. ${promoteDone.copied.length} file(s) copied. The temporary folder was removed.`, `スレッドを ${promoteDone.projectPath} へ移しました。${promoteDone.copied.length} 件のファイルをコピーし、一時フォルダを削除しました。`)}</p>
+          {promoteDone.cleanupWarning && <p className="field-error">{t("The temporary folder is still there. Nothing uses it any more, so you can delete it yourself.", "一時フォルダが残っています。もう使わないので、手動で削除してかまいません。")} {promoteDone.cleanupWarning}</p>}
+          <p className="promote-note">{t("Checkpoints taken before the move are kept, but you cannot rewind to them.", "移す前のチェックポイントは残りますが、その地点へは巻き戻せません。")}</p>
+          <div className="dialog-actions"><button type="button" className="primary" onClick={() => setPromoteOpen(false)}>{t("Close", "閉じる")}</button></div>
+        </> : <>
+          <p className="dialog-description">{t("Copies the temporary folder into the project folder, switches this thread's working folder to the project, and removes the temporary folder.", "一時フォルダの中身をプロジェクトのフォルダへコピーし、このスレッドの作業フォルダをプロジェクトに切り替えて、一時フォルダを削除します。")}</p>
+          <label>{t("Project", "プロジェクト")}
+            <select aria-label={t("Promote destination project", "移し先のプロジェクト")} value={promoteProject} disabled={promoteLoading || promoteBusy} onChange={(event) => setPromoteProject(event.target.value)}>
+              {!projects.length && <option value="">{t("No projects available. Add a project first.", "プロジェクトがありません。先にプロジェクトを追加してください。")}</option>}
+              {projects.map((project) => <option key={project.path} value={project.path}>{project.name || project.path}</option>)}
+            </select>
+          </label>
+          <p className="promote-note">{t("Checkpoints taken before the move are kept, but you cannot rewind to them.", "移す前のチェックポイントは残りますが、その地点へは巻き戻せません。")}</p>
+          {promotePlan?.destinationHasGit && <p className="promote-note">{t("This project is a Git working tree. Copied files will appear as uncommitted changes.", "このプロジェクトは Git の作業ツリーです。コピーしたファイルは未コミットの変更として表示されます。")}</p>}
+          {promoteLoading && <p role="status">{t("Checking files…", "ファイルを確認中…")}</p>}
+          {promoteError && <p className="field-error" role="alert">{promoteError}</p>}
+          {promotePlan && !promoteLoading && <section className="promote-files" aria-label={t("Files in the temporary folder", "一時フォルダのファイル")}>
+            <h3>{t("Files in the temporary folder", "一時フォルダのファイル")}</h3>
+            {promotePlan.files.length === 0
+              ? <p className="promote-note">{t("The temporary folder is empty. Only the working folder and the thread are moved.", "一時フォルダは空です。作業フォルダとスレッドだけを移します。")}</p>
+              : <ul className="promote-file-list">
+                {promotePlan.files.map((file) => {
+                  const conflict = promotePlan.conflicts.includes(file);
+                  return <li key={file}>
+                    <span className="promote-file-path">{file}</span>
+                    {conflict && <label className="promote-overwrite">
+                      <input
+                        type="checkbox"
+                        aria-label={t(`Overwrite ${file}`, `${file}を上書き`)}
+                        checked={promoteOverwrite.includes(file)}
+                        disabled={promoteBusy}
+                        onChange={(event) => setPromoteOverwrite((current) => event.target.checked ? [...new Set([...current, file])] : current.filter((item) => item !== file))}
+                      />
+                      {t("Overwrite existing file", "既存のファイルを上書き")}
+                    </label>}
+                  </li>;
+                })}
+              </ul>}
+            {promotePlan.conflicts.length > 0 && <p className="promote-note">{t("Some files already exist in the project. Choose overwrite for every conflicting file, or cancel and move the files yourself.", "プロジェクトにすでにあるファイルがあります。衝突するファイルはすべて上書きを選ぶか、取り消して手動で移してください。")}</p>}
+          </section>}
+          {promoteCopied.length > 0 && <p role="status">{t("Files copied before the failure:", "失敗までにコピーしたファイル:")} {promoteCopied.join(", ")}</p>}
+          <div className="dialog-actions">
+            <button type="button" className="secondary" disabled={promoteBusy} onClick={() => setPromoteOpen(false)}>{t("Cancel", "キャンセル")}</button>
+            <button type="button" className="primary" disabled={promoteBusy || promoteLoading || !promoteProject || !promotePlan || promotePlan.conflicts.some((file) => !promoteOverwrite.includes(file))} onClick={() => void confirmPromote()}>{promoteBusy ? t("Moving…", "移動中…") : t("Move to project", "プロジェクトへ移す")}</button>
+          </div>
+        </>}
+      </Dialog>}
     </div>
     </div>
     <ZoomIndicator level={zoomNotice} />
@@ -4376,11 +4856,12 @@ export default function App() {
       <QuickSwitcher
         sessions={sessions}
         projects={projects}
+        associations={sessionProjects}
         currentId={activeSessionId}
         onOpenSession={(id, sessionCwd) => openSession(id, sessionCwd)}
         onOpenProject={openProject}
         onAddProject={() => setAddProjectOpen(true)}
-        statusOf={(id) => sessionStatus(id, { runs, notices, approvals })}
+        statusOf={(id) => sessionStatus(id, stateSources)}
         onClose={() => setQuickSwitchOpen(false)}
       />
     )}
@@ -4388,6 +4869,8 @@ export default function App() {
       sessions={sessions}
       runs={runs}
       approvals={approvals}
+      questions={questions}
+      plans={plansWaiting}
       notices={notices}
       place={prefs.activeTabId}
       onOpenSession={(id) => openSession(id)}
@@ -4422,6 +4905,7 @@ function SettingsDialog({
   sessions,
   sessionsLoading,
   runningSessionIds,
+  waitingSessionIds,
   closeMode,
   onCloseModeChange,
   closeNativeAvailable,
@@ -4429,6 +4913,8 @@ function SettingsDialog({
   onTryPrompt,
   runTimeoutMinutes,
   activeSessionId,
+  textSize,
+  onTextSizeChange,
   onSessionsChanged,
   onAgentsChanged,
   theme,
@@ -4447,6 +4933,7 @@ function SettingsDialog({
   sessions: Session[];
   sessionsLoading: boolean;
   runningSessionIds: ReadonlySet<string>;
+  waitingSessionIds: ReadonlySet<string>;
   closeMode: CloseMode;
   onCloseModeChange: (mode: CloseMode) => void;
   closeNativeAvailable: boolean;
@@ -4454,6 +4941,8 @@ function SettingsDialog({
   onTryPrompt: (text: string) => void;
   runTimeoutMinutes: number;
   activeSessionId: string;
+  textSize: number;
+  onTextSizeChange: (value: number) => void;
   onSessionsChanged: () => Promise<void>;
   onAgentsChanged: () => Promise<void>;
   homeSettings?: React.ReactNode;
@@ -4486,11 +4975,11 @@ function SettingsDialog({
   const categories = ["Connection", "Appearance", "Updates", "Home and notifications", "Sessions and data", "Agents", "MCP and plugins", "Models", "Web search", "Editor and handover", "Memory and folder modes", "Folder access", "Desktop and power", "Diagnostics"];
   const settingLabels: Record<string, string[]> = {
     Connection: ["server url", "access token", "サーバー", "接続", "トークン"],
-    Appearance: ["theme", "language", "言語", "日本語", "テーマ", "外観"],
+    Appearance: ["theme", "language", "text size", "font", "font size", "言語", "日本語", "テーマ", "外観", "文字", "文字の大きさ", "大きさ"],
     Updates: ["update", "release", "version", "更新", "リリース", "バージョン"],
     "Home and notifications": ["home sections", "notification retention", "news feed", "restore tabs", "desktop notifications", "os notifications", "run finished", "approval needed", "slack", "webhook", "ホーム", "通知", "ニュース", "タブ", "デスクトップ通知", "承認"],
     "Sessions and data": ["active threads", "archive threads", "restore threads", "trash threads", "スレッド", "アーカイブ", "ゴミ箱", "復元", "database size", "storage usage", "message content", "reclaimable space", "usage", "storage", "使用量", "容量", "データベース", "ストレージ", "メッセージ", "回収可能"],
-    Agents: ["agent definitions", "model id", "default workspace", "system instructions", "エージェント", "モデル", "作業場所", "指示"],
+    Agents: ["agent definitions", "model id", "default workspace", "system instructions", "エージェント", "モデル", "作業場所", "作業フォルダ", "指示"],
     "MCP and plugins": ["mcp servers", "claude plugins", "plugin trust", "hooks", "extensions", "skills", "connectors", "プラグイン", "サーバー", "フック", "信頼", "スキル", "接続"],
     Models: ["models", "providers", "model availability", "provider connection", "authentication", "モデル", "プロバイダー", "認証", "接続"],
     "Web search": ["searxng", "search connection", "search url", "websearch", "検索", "接続確認", "ウェブ検索"],
@@ -4503,11 +4992,11 @@ function SettingsDialog({
   const categoryLabels: Record<string, string> = { Connection: t("Connection", "接続"), Appearance: t("Appearance", "外観"), Updates: t("Updates", "更新"), "Home and notifications": t("Home and notifications", "ホームと通知"), "Sessions and data": t("Threads and data", "スレッドとデータ"), Agents: t("Agents", "エージェント"), "MCP and plugins": t("MCP and plugins", "MCPとプラグイン"), Models: t("Models", "モデル"), "Web search": t("Web search", "ウェブ検索"), "Editor and handover": t("Editor and handover", "エディタと引き継ぎ"), "Memory and folder modes": t("Memory and folder modes", "メモリとフォルダごとのモード"), "Folder access": t("Folder access", "フォルダのアクセス"), "Desktop and power": t("Desktop and power", "デスクトップと電源"), Diagnostics: t("Diagnostics", "診断") };
   const categoryDescriptions: Record<string, string> = {
     Connection: t("Connect this desktop to the server that stores your work.", "作業データを保存するサーバーにこのアプリを接続します。"),
-    Appearance: t("Choose the language and theme used across the app.", "アプリ全体で使う言語とテーマを選びます。"),
+    Appearance: t("Choose the language, theme and text size used across the app.", "アプリ全体で使う言語・テーマ・文字の大きさを選びます。"),
     Updates: t("Check for a newer CreateCode release and install it from a terminal.", "新しいCreateCodeリリースを確認し、ターミナルからインストールします。"),
     "Home and notifications": t("Choose what appears on Home and how read notifications are kept.", "ホームに表示する内容と既読通知の保存期間を設定します。"),
     "Sessions and data": t("Manage active, archived and deleted threads, and see how much storage they use.", "実行中・アーカイブ・削除したスレッドと、その使用容量を管理します。"),
-    Agents: t("Manage agent definitions and their workspace behavior.", "エージェントの定義と作業場所の動作を管理します。"),
+    Agents: t("Manage agent definitions and their workspace behavior.", "エージェントの定義と作業フォルダの動作を管理します。"),
     "MCP and plugins": t("Connect services, and add plugins and skills for the agent to use.", "エージェントが使うサービス、プラグイン、スキルを追加します。"),
     Models: t("Choose the default model and connect providers.", "既定のモデルを選び、プロバイダーをつなぎます。"),
     "Web search": t("Let the agent look things up on the web.", "エージェントがウェブで調べものをできるようにします。"),
@@ -4525,7 +5014,7 @@ function SettingsDialog({
     { label: t("AI and integrations", "AIと連携"), items: ["Models", "Agents", "MCP and plugins", "Web search"] },
     { label: t("Advanced", "詳細"), items: ["Diagnostics"] },
   ];
-  const queryText = filter.trim().toLowerCase();
+  const queryText = filter.trim().toLowerCase().replaceAll("フォルダー", "フォルダ");
   const visibleCategories = categories.filter((item) => !queryText || item.toLowerCase().includes(queryText) || categoryLabels[item].toLowerCase().includes(queryText) || settingLabels[item].some((label) => label.includes(queryText)));
   const selectedCategory = visibleCategories.includes(category) ? category : visibleCategories[0] || "";
   useEffect(() => {
@@ -4736,11 +5225,30 @@ function SettingsDialog({
             <option value="dark">{t("Dark", "ダーク")}</option>
           </select>
         </label>
+        <div className="settings-field">
+          <label>
+            {t("Text size", "文字の大きさ")}
+            <select
+              aria-describedby="settings-text-size-help"
+              value={textSize}
+              onChange={(e) => onTextSizeChange(Number(e.target.value))}
+            >
+              <option value={90}>{t("Small 90%", "小さめ 90%")}</option>
+              <option value={100}>{t("Standard 100% (default)", "標準 100%（既定）")}</option>
+              <option value={110}>{t("Slightly larger 110%", "やや大きめ 110%")}</option>
+              <option value={120}>{t("Larger 120%", "大きめ 120%")}</option>
+              <option value={130}>{t("Extra large 130%", "特大 130%")}</option>
+            </select>
+          </label>
+          <p className="settings-field-help" id="settings-text-size-help">
+            {t("To zoom the whole screen, use Ctrl + / - (⌘ + / - on macOS).", "画面全体を拡大するときは Ctrl +／-（macOS は ⌘ +／-）が使えます。")}
+          </p>
+        </div>
       </div>
       <div hidden={selectedCategory !== "Home and notifications"}>{homeSettings}<NotificationSettings />{initial.connected && selectedCategory === "Home and notifications" && <Suspense fallback={null}><NotifyWebhook /></Suspense>}</div>
       {selectedCategory === "Sessions and data" && (
         initial.connected ? (
-          <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><SessionManagement activeSessions={sessions} sessionsLoading={sessionsLoading} runningSessionIds={runningSessionIds} onSessionsChanged={onSessionsChanged} /></Suspense>
+          <Suspense fallback={<p role="status">{t("Loading settings…", "設定を読み込み中…")}</p>}><SessionManagement activeSessions={sessions} sessionsLoading={sessionsLoading} runningSessionIds={runningSessionIds} waitingSessionIds={waitingSessionIds} admin={initial.admin !== false} onSessionsChanged={onSessionsChanged} /></Suspense>
         ) : connectHint(t("Connect to a server to manage archived and trashed threads.", "アーカイブやゴミ箱のスレッドを管理するにはサーバーに接続してください。"))
       )}
       {selectedCategory === "Sessions and data" && (
@@ -4805,7 +5313,7 @@ function SettingsDialog({
               checked={restore}
               onChange={(e) => onPreferences({ restore: e.target.checked })}
             />
-            {t("Restore tabs and workspace layout", "タブと作業画面の配置を復元")}
+            {t("Restore tabs and workspace layout", "タブと作業パネルの配置を復元")}
           </label>
           <p>{t("When disabled, each launch starts at Home.", "無効にすると、起動時にホームを表示します。")}</p>
         </div>
@@ -4837,8 +5345,13 @@ function Dialog({
   useEffect(() => {
     const node = ref.current!;
     node.showModal();
+    // showModal() focuses the first button; a dialog that asks for one thing starts there.
+    const start = node.querySelector<HTMLInputElement>("input[data-autofocus]");
+    start?.focus();
+    start?.select();
     return () => node.close();
   }, []);
+  useBackdropPress(ref, onClose);
   return (
     <dialog
       ref={ref}
@@ -4847,9 +5360,6 @@ function Dialog({
       onCancel={(e) => {
         e.preventDefault();
         onClose();
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="dialog-header">

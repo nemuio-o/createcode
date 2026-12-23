@@ -173,3 +173,28 @@ func TestParseAt(t *testing.T) {
 		t.Fatal("expected an error for an unparseable time")
 	}
 }
+
+func TestNewAtTheSameMomentOnAFreshDatabase(t *testing.T) {
+	for round := 0; round < 20; round++ {
+		db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "same.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		db.SetMaxOpenConns(1) // as session.Open does
+		start, errs := make(chan struct{}), make(chan error, 8)
+		for i := 0; i < cap(errs); i++ {
+			go func() {
+				<-start
+				_, err := New(db)
+				errs <- err
+			}()
+		}
+		close(start)
+		for i := 0; i < cap(errs); i++ {
+			if err := <-errs; err != nil {
+				t.Errorf("round %d: %v", round, err)
+			}
+		}
+		db.Close()
+	}
+}

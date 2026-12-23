@@ -157,6 +157,9 @@
       "name": "parallel"
     },
     {
+      "name": "plans"
+    },
+    {
       "name": "plugins"
     },
     {
@@ -11215,6 +11218,78 @@
         }
       }
     },
+    "/api/v1/plans": {
+      "get": {
+        "tags": [
+          "plans"
+        ],
+        "operationId": "getApiV1Plans",
+        "summary": "List plans waiting for a decision",
+        "description": "One item per thread whose newest plan awaits approval, oldest first. Archived and trashed threads are left out, and temporary-session ownership filtering matches the plan endpoint.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingPlansResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plugins": {
       "get": {
         "tags": [
@@ -14385,15 +14460,69 @@
           "purge"
         ],
         "operationId": "postApiV1Purge",
-        "summary": "POST /api/v1/purge",
+        "summary": "Permanently delete sessions that were not updated for a number of days",
+        "description": "Answers 409 with code run_active and changes nothing while a session it would remove has a pending or running run. With stopRunning it stops those runs, waits for them to end, and then deletes. A session that a stopped run has just written to is no longer old, so it stays.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Unique key for safe retries",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "older_than_days": {
+                    "type": "integer"
+                  },
+                  "stopRunning": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "older_than_days",
+                  "confirm"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
+                  "properties": {
+                    "purged": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "purged"
+                  ],
                   "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -14420,6 +14549,16 @@
           },
           "405": {
             "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting state or in-flight request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20697,7 +20836,8 @@
           "sessions"
         ],
         "operationId": "deleteApiV1SessionsId",
-        "summary": "Delete (trash) a session",
+        "summary": "Permanently delete a session",
+        "description": "Answers 409 with code run_active and changes nothing while the session has a pending or running run. With stopRunning=true it stops the run, waits for it to end, and then deletes.",
         "parameters": [
           {
             "name": "id",
@@ -20706,6 +20846,14 @@
             "description": "Session id",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "stopRunning",
+            "in": "query",
+            "description": "Stop an active run first",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -21845,12 +21993,14 @@
           "sessions"
         ],
         "operationId": "getApiV1SessionsIdContext",
-        "summary": "GET /api/v1/sessions/{id}/context",
+        "summary": "Read what the next run of a session starts with",
+        "description": "historyTokens estimates the conversation after compaction. model and windowTokens describe the model the next run would use; windowKnown is false when the size is only a fallback.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
+            "description": "Session id",
             "schema": {
               "type": "string"
             }
@@ -21862,7 +22012,68 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
+                  "properties": {
+                    "historyTokens": {
+                      "type": "integer"
+                    },
+                    "messageCount": {
+                      "type": "integer"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "parts": {
+                      "items": {
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "tokens": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "name",
+                          "text",
+                          "tokens"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "sessionID": {
+                      "type": "string"
+                    },
+                    "totalTokens": {
+                      "type": "integer"
+                    },
+                    "windowKnown": {
+                      "type": "boolean"
+                    },
+                    "windowTokens": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "sessionID",
+                    "messageCount",
+                    "totalTokens",
+                    "historyTokens",
+                    "model",
+                    "windowTokens",
+                    "windowKnown",
+                    "parts"
+                  ],
                   "type": "object"
                 }
               }
@@ -21880,6 +22091,16 @@
           },
           "403": {
             "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23256,7 +23477,7 @@
         ],
         "operationId": "postApiV1SessionsIdPlanDecision",
         "summary": "Approve, request revision of, or reject the current plan",
-        "description": "A plan must be submitted first (422), a second approval is 409, and an unknown decision is 400.",
+        "description": "A plan must be submitted first (422), a second approval is 409, and an unknown decision is 400. With version set, a plan that has a newer version is 409 and stays undecided.",
         "parameters": [
           {
             "name": "id",
@@ -23285,6 +23506,139 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Plan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope or disallowed origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting state or in-flight request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request failed semantic validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server failure",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}/promote": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "postApiV1SessionsIdPromote",
+        "summary": "Move a temporary thread and its files into a project",
+        "description": "dryRun lists the temporary folder's files and reports which already exist in the project folder without changing anything. A real run copies the files, switches the thread's working folder to the project, and removes the temporary folder. Existing files are replaced only when listed in overwrite. Symbolic links and .git folders in the temporary folder stop the operation. If copying fails, a run starts, or files change meanwhile, the thread stays in its temporary folder and copied lists the files already written.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Session id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoteResponse"
                 }
               }
             }
@@ -23643,25 +23997,46 @@
           "sessions"
         ],
         "operationId": "postApiV1SessionsIdTrash",
-        "summary": "POST /api/v1/sessions/{id}/trash",
+        "summary": "Move a session to the trash",
+        "description": "Answers 409 with code run_active and changes nothing while a session it would remove has a pending or running run. With stopRunning it stops those runs, waits for them to end, and then moves the session.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
+            "description": "Session id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stopRunning",
+            "in": "query",
+            "description": "Stop an active run first",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Unique key for safe retries",
             "schema": {
               "type": "string"
             }
           }
         ],
         "responses": {
-          "200": {
-            "description": "Success",
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Malformed request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -23686,8 +24061,28 @@
               }
             }
           },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "405": {
             "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting state or in-flight request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26438,14 +26833,32 @@
           "trash"
         ],
         "operationId": "deleteApiV1Trash",
-        "summary": "DELETE /api/v1/trash",
+        "summary": "Permanently delete every session in the trash",
+        "description": "Answers 409 with code run_active and changes nothing while a session it would remove has a pending or running run. With stopRunning it stops those runs, waits for them to end, and then deletes.",
+        "parameters": [
+          {
+            "name": "stopRunning",
+            "in": "query",
+            "description": "Stop active runs first",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
+                  "properties": {
+                    "purged": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "purged"
+                  ],
                   "type": "object"
                 }
               }
@@ -26473,6 +26886,16 @@
           },
           "405": {
             "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting state or in-flight request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26580,15 +27003,65 @@
           "trash"
         ],
         "operationId": "postApiV1TrashPurge",
-        "summary": "POST /api/v1/trash/purge",
+        "summary": "Permanently delete every session in the trash, with a confirmation",
+        "description": "Answers 409 with code run_active and changes nothing while a session it would remove has a pending or running run. With stopRunning it stops those runs, waits for them to end, and then deletes.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Unique key for safe retries",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "stopRunning": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "confirm"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
+                  "properties": {
+                    "purged": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "purged"
+                  ],
                   "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -26615,6 +27088,16 @@
           },
           "405": {
             "description": "Method not supported by the endpoint",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting state or in-flight request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31895,6 +32378,9 @@
               "reject"
             ],
             "type": "string"
+          },
+          "version": {
+            "type": "integer"
           }
         },
         "required": [
@@ -32069,6 +32555,78 @@
           "type",
           "title",
           "status"
+        ],
+        "type": "object"
+      },
+      "PromoteRequest": {
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "overwrite": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "projectPath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectPath"
+        ],
+        "type": "object"
+      },
+      "PromoteResponse": {
+        "properties": {
+          "cleanupWarning": {
+            "type": "string"
+          },
+          "conflicts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "copied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "destinationHasGit": {
+            "type": "boolean"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "overwritten": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "projectPath": {
+            "type": "string"
+          },
+          "sessionID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionID",
+          "projectPath",
+          "dryRun",
+          "files",
+          "conflicts",
+          "destinationHasGit"
         ],
         "type": "object"
       },
@@ -33289,6 +33847,9 @@
       },
       "VersionResponse": {
         "properties": {
+          "admin": {
+            "type": "boolean"
+          },
           "apiVersion": {
             "type": "string"
           },
@@ -33298,7 +33859,52 @@
         },
         "required": [
           "version",
-          "apiVersion"
+          "apiVersion",
+          "admin"
+        ],
+        "type": "object"
+      },
+      "WaitingPlan": {
+        "properties": {
+          "created_at": {
+            "description": "When the plan was submitted, in the unit of the plan's own created_at.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "session": {
+            "type": "string"
+          },
+          "steps": {
+            "description": "Number of steps in the plan.",
+            "type": "integer"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session",
+          "version",
+          "summary",
+          "steps",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "WaitingPlansResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingPlan"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },

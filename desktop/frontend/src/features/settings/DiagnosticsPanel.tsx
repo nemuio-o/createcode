@@ -65,12 +65,12 @@ export function DiagnosticsPanel() {
     <section className="settings-section" aria-label={t("Diagnostics", "診断") }>
       <h3>{t("Log collection and review", "ログ記録と確認")}</h3>
       <p>{t("When enabled, failed connection and API metadata is kept temporarily in the desktop app, even while disconnected. When connected, the server can also record API requests and Go application logs; text and JSON bodies are capped at 4 KB per direction and credential-like fields are redacted. Desktop entries omit bodies, headers, and the server URL. The combined view and download contain up to 1,000 entries. Buffers clear when diagnostics are enabled again or their app/server process restarts. Review the downloaded file before sharing it.", "有効にすると、未接続中も失敗した接続・API通信の概要をデスクトップアプリ内に一時記録します。接続中はサーバー側のAPI要求とGoアプリケーションログも記録できます。テキスト・JSON本文は送受信それぞれ最大4KBで、認証情報と思われる項目を伏せます。デスクトップ側の記録には本文・ヘッダー・サーバーURLを含めません。画面とダウンロードに含まれる記録は新しいものから最大1,000件です。診断を再度有効にするかアプリ／サーバーを再起動すると、それぞれの記録を消去します。共有前にダウンロードしたファイルを確認してください。")}</p>
-      <div className="settings-actions">
+      <div className="settings-inline-actions">
         <button type="button" className={diagnosticsEnabled ? "secondary" : "primary"} disabled={!state || busy} onClick={() => void toggle()}>
           {diagnosticsEnabled ? t("Turn diagnostics off", "診断を停止") : t("Turn diagnostics on", "診断を開始")}
         </button>
-        <button type="button" disabled={!state?.entries.length} onClick={download}>{t("Download log", "ログをダウンロード")}</button>
-        <button type="button" disabled={busy} onClick={() => void refresh()}>{t("Refresh", "更新")}</button>
+        <button type="button" className="secondary" disabled={!state?.entries.length} onClick={download}>{t("Download log", "ログをダウンロード")}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => void refresh()}>{t("Refresh", "更新")}</button>
       </div>
       {error && <p className="field-error" role="alert">{error}</p>}
       <p role="status">
@@ -97,8 +97,8 @@ export function DiagnosticsPanel() {
       <section className="settings-section admin-summary" aria-labelledby="admin-summary-title">
         <h3 id="admin-summary-title">{t("Run overview", "実行の概要")}</h3>
         <p>{t("Read-only totals from the server run ledger. This view does not contain terminal output or full conversation content and requires an administrator connection.", "サーバーの実行台帳にある件数のみを表示します。ターミナル出力や会話全文は含みません。管理者接続が必要です。")}</p>
-        <div className="settings-actions">
-          <button type="button" disabled={adminBusy} onClick={() => void loadAdminSummary()}>{adminBusy ? t("Loading…", "読み込み中…") : adminSummary ? t("Refresh overview", "概要を更新") : t("Load overview", "概要を表示")}</button>
+        <div className="settings-inline-actions">
+          <button type="button" className="secondary" disabled={adminBusy} onClick={() => void loadAdminSummary()}>{adminBusy ? t("Loading…", "読み込み中…") : adminSummary ? t("Refresh overview", "概要を更新") : t("Load overview", "概要を表示")}</button>
         </div>
         {adminError && <p className="field-error" role="alert">{adminError}</p>}
         {adminSummary && <>

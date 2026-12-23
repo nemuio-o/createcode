@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { query } from "../../../../api";
 import { externalGithubURL, githubRunState, githubSetupHint, githubSetupHintJa, type GithubPullRequest, type GithubRun } from "../../../workspace/githubModel";
-import { DiffSquares, DotStrip, type Tone } from "../charts";
+import { DiffSquares, Diverge, DotStrip, SplitBar, type Tone } from "../charts";
 import FitList, { type FitItem } from "../FitList";
 import { readFeed, type Feed } from "../feeds";
 import { changeMark, middlePath, type GitFile, type GitLineStat } from "../gitSummary";
@@ -120,13 +120,14 @@ function githubOr(ctx: WidgetCtx, name: string): Got<GithubReady> {
 
 // ---------- rows ----------
 
-type RowProps = { main: string; sub?: string; meta?: string; mark?: string; markWord?: string; title?: string; result?: "failed" | "done"; onClick?: () => void; disabled?: boolean };
+type RowProps = { main: string; graphic?: ReactNode; sub?: string; meta?: string; mark?: string; markWord?: string; title?: string; result?: "failed" | "done"; onClick?: () => void; disabled?: boolean };
 
-function row({ main, sub, meta, mark, markWord, title, result, onClick, disabled }: RowProps): ReactNode {
+function row({ main, graphic, sub, meta, mark, markWord, title, result, onClick, disabled }: RowProps): ReactNode {
   const body = <>
     {mark && <span className="nh-mark" aria-hidden="true">{mark}</span>}
     {markWord && <span className="sr-only">{markWord}: </span>}
     <span className="nh-row-main"><strong>{main}</strong>{sub && <small>{sub}</small>}</span>
+    {graphic}
     {meta && <span className="nh-row-meta">{meta}</span>}
   </>;
   return onClick
@@ -135,7 +136,7 @@ function row({ main, sub, meta, mark, markWord, title, result, onClick, disabled
 }
 
 const single = (node: ReactNode) => <ul className="nh-rows"><li>{node}</li></ul>;
-const fitList = (list: FitItem[], total: number, t: Translate) => <FitList items={list} total={total} t={t} />;
+const fitList = (list: FitItem[], total: number, t: Translate, className?: string) => <FitList items={list} total={total} className={className} t={t} />;
 
 /** Characters of a path that fit in w cells. */
 const pathChars = (w: number) => 14 + 16 * Math.max(0, w - 1);
@@ -246,22 +247,27 @@ function changedLinesView(ctx: WidgetCtx): WidgetView {
   const answer = known.length ? plusMinus(added, deleted) : UNKNOWN;
   const answerLabel = known.length ? t(`${added} lines added and ${deleted} removed in ${name}`, `${name} で ${added} 行追加、${deleted} 行削除`) : t("Line counts unknown", "行数は不明");
   const partial = [lines.truncated ? t("Some files were not counted.", "一部のファイルは数えていません。") : "", unknown ? t(`${unknown} files cannot be counted (binary or new).`, `数えられないファイル ${unknown}（バイナリか新しいファイル）。`) : ""].filter(Boolean).join(" ") || undefined;
-  const head = { state: "ready" as const, answer, answerLabel, detail, partial, tone: "warn" as ChipTone, updated };
+  const head = { state: "ready" as const, answer, answerLabel, detail, partial, signed: true, updated };
   const display = (stat: GitLineStat | undefined) => isCounted(stat) ? plusMinus(stat.Added, stat.Deleted) : UNKNOWN;
   if (cells.w === 1) return { ...head, children: single(row({ main: name, onClick: openGit(ctx, "changes") })) };
   if (cells.h === 1) {
     const top = rows[0];
     return { ...head, children: single(row({ main: middlePath(top.path, pathChars(cells.w) - 8), sub: cells.w < 3 ? name : undefined, meta: display(top.stat), title: top.path, onClick: openGit(ctx, "changes", top.path) })) };
   }
+  const split = known.length > 0 && <SplitBar plain label={t("Lines added and removed", "追加と削除の行数")} parts={[
+    { key: "added", label: t("Added", "追加"), value: added, tone: "added" }, { key: "deleted", label: t("Removed", "削除"), value: deleted, tone: "deleted" }]} />;
+  // Two columns are too narrow for a path with its figures: the totals, their split and how many files they are in.
+  if (cells.w === 2 && cells.h === 2) return { ...head, detail: undefined, updated: undefined, children: <div className="nh-foot-end">{split}
+    <button type="button" className="nh-row" onClick={openGit(ctx, "changes")}><span className="nh-row-main"><small>{t(rows.length === 1 ? "1 file" : `${rows.length} files`, `${rows.length} ファイル`)} · {name}</small></span></button></div> };
   const list = rows.slice(0, lineBars(cells.h)).map(({ path, stat }) => ({
     key: path,
     node: <button type="button" className="nh-row" title={path} onClick={openGit(ctx, "changes", path)}>
       <span className="nh-row-main"><strong>{middlePath(path, pathChars(cells.w) - 14)}</strong></span>
       <span className="nh-row-meta">{display(stat)}</span>
-      <DiffSquares added={isCounted(stat) ? stat.Added : undefined} deleted={isCounted(stat) ? stat.Deleted : undefined} />
+      {cells.w > 2 && <DiffSquares added={isCounted(stat) ? stat.Added : undefined} deleted={isCounted(stat) ? stat.Deleted : undefined} />}
     </button>,
   }));
-  return { ...head, children: fitList(list, rows.length, t) };
+  return { ...head, children: <div className="nh-chart-stack">{split}{fitList(list, rows.length, t)}</div> };
 }
 
 // ---------- branch-sync ----------
@@ -310,9 +316,10 @@ function branchSyncView(ctx: WidgetCtx): WidgetView {
   const answer = t(`${drifted.length} out of sync`, `${drifted.length} 本ずれ`);
   const answerLabel = t(`${drifted.length} local branches differ from their upstream in ${name}`, `${name} で upstream とずれているローカルブランチ ${drifted.length}`);
   if (!drifted.length) return { state: "empty", answer, answerLabel, detail, tone: "done", updated, message: tracked.length ? t(`Every branch with an upstream is in sync${noUpstream ? `; ${noUpstream} without upstream` : ""}.`, `upstream のあるブランチはすべて同期済みです${noUpstream ? `（upstream なし ${noUpstream}）` : ""}。`) : t("No local branch has an upstream.", "upstream のあるローカルブランチはありません。") };
+  const most = Math.max(1, ...drifted.flatMap((item) => [item.ahead ?? 0, item.behind ?? 0]));
   const list = drifted.slice(0, branchRows(cells.h)).map((item) => ({
     key: item.name,
-    node: row({ main: item.name, sub: `→ ${item.upstream}`, meta: syncWords(item.ahead, item.behind, t), title: `${item.name} → ${item.upstream}`, onClick: openGit(ctx, "history", item.name) }),
+    node: row({ main: item.name, sub: syncWords(item.ahead, item.behind, t), graphic: <Diverge behind={item.behind} ahead={item.ahead} max={most} />, title: `${item.name} → ${item.upstream}`, onClick: openGit(ctx, "history", item.name) }),
   }));
   return {
     state: "ready", answer, answerLabel, detail, tone: "warn", updated,
@@ -357,7 +364,7 @@ function recentCommitsView(ctx: WidgetCtx): WidgetView {
       sub: [commit.hash.slice(0, 7), when(commit), ...(cells.w >= 3 ? [commit.author, ...commit.tags] : [])].filter(Boolean).join(" · "),
     }),
   }));
-  return { ...head, children: <div className="nh-chart-stack">{fitList(list, shown.length, t)}{more && <p className="nh-note">{t("Older commits are in the project's history.", "それより前はプロジェクトの履歴にあります。")}</p>}</div> };
+  return { ...head, lead: "line", children: <div className="nh-chart-stack">{fitList(list, shown.length, t, "nh-log")}{more && <p className="nh-note">{t("Older commits are in the project's history.", "それより前はプロジェクトの履歴にあります。")}</p>}</div> };
 }
 
 // ---------- open-prs ----------
@@ -375,14 +382,14 @@ function openPrsView(ctx: WidgetCtx): WidgetView {
   const prs = [...got.value.prs].sort((a, b) => prOpened(b) - prOpened(a) || b.number - a.number);
   const count = prs.length;
   const detail = headerDetail(cells, repo || name);
-  const answer = t(`${count} open`, `${count} 件`);
+  const answer = cells.h >= 2 ? String(count) : t(`${count} open`, `${count} 件`);
   const answerLabel = t(`${count} open pull requests in ${repo}`, `${repo} の開いている PR ${count}`);
   const partial = truncated && prs.length >= 50 ? t("Showing the latest 50.", "最新 50 件だけ。") : undefined;
   const pulls = `https://github.com/${repo}/pulls`;
   const action = cells.h >= 2 && externalGithubURL(pulls) ? { label: t("Open on GitHub", "GitHub で開く"), onClick: () => openGithub(pulls) } : undefined;
   const updated = cells.h >= 2 ? updatedText(got.value.fetchedAt, ctx.data.now, t) : undefined;
   if (!count) return { state: "empty", answer, answerLabel, detail, tone: "done", action, updated, message: t(`No open pull requests in ${repo}.`, `${repo} に開いている PR はありません。`) };
-  const head = { state: "ready" as const, answer, answerLabel, detail, partial, tone: "running" as ChipTone, action, updated };
+  const head = { state: "ready" as const, answer, answerLabel, detail, partial, lead: "count" as const, action, updated };
   const prRow = (pr: GithubPullRequest, sub?: string) => row({
     main: `#${pr.number} ${pr.title}`, title: `#${pr.number} ${pr.title}`, sub, disabled: !externalGithubURL(pr.url), onClick: () => openGithub(pr.url),
   });
@@ -508,17 +515,18 @@ function ciHistoryView(ctx: WidgetCtx): WidgetView {
   const answer = runWord(last, t);
   const answerLabel = t(`Latest CI on ${branchName}: ${last.workflowName} ${answer}`, `${branchName} の最新の CI：${last.workflowName} ${answer}`);
   const chip: ChipTone = lastTone === "failed" ? "failed" : lastTone === "done" ? "done" : lastTone === "running" ? "running" : "neutral";
-  const count = cells.h <= 1 ? 1 : cells.h === 2 ? 3 : 6;
+  const count = cells.h === 2 ? 3 : 6;
   const dots = cells.h === 2 ? Math.min(dotsFor(cells.w), 10) : dotsFor(cells.w);
   const dot = (run: GithubRun) => ({ key: String(run.databaseId), tone: runTone(run), label: `${run.workflowName}: ${runWord(run, t)}, ${new Date(time(run.createdAt)).toLocaleString(language || undefined)}` });
+  const strip = ([workflow, list]: [string, GithubRun[]], length: number) => <DotStrip dots={list.slice(-length).map(dot)} label={t(`${workflow}: last ${Math.min(length, list.length)} runs, oldest first`, `${workflow}：直近 ${Math.min(length, list.length)} 回（古い順）`)} />;
+  if (cells.h === 1) return { state: "ready", answer: `${last.workflowName} ${answer}`, answerLabel, partial, lead: "line", tone: chip, children: strip(workflows[0], cells.w * 6) };
   return {
-    state: "ready", answer, answerLabel, detail, partial, updated, tone: chip,
+    state: "ready", answer, answerLabel, detail, partial, updated, tone: chip, answerNote: last.workflowName,
     children: <ul className="nh-rows nh-signals">{workflows.slice(0, count).map(([workflow, list]) => {
-      const shown = list.slice(-dots);
       const latest = list.at(-1)!;
       return <li key={workflow}>
         <button type="button" className="nh-signal-name" title={workflow} disabled={!externalGithubURL(latest.url)} onClick={() => openGithub(latest.url)}>{workflow}</button>
-        <DotStrip dots={shown.map(dot)} label={t(`${workflow}: last ${shown.length} runs, oldest first`, `${workflow}：直近 ${shown.length} 回（古い順）`)} />
+        {strip([workflow, list], dots)}
         <span className="nh-row-meta">{runWord(latest, t)}</span>
       </li>;
     })}</ul>,
@@ -556,7 +564,7 @@ function releasesView(ctx: WidgetCtx): WidgetView {
   const releaseRow = (release: Release, main: string) => row({ main, sub: subOf(release), title: release.name ? `${release.tag} ${release.name}` : release.tag, disabled: !externalGithubURL(release.url), onClick: () => openGithub(release.url) });
   if (cells.h === 1) return { ...head, children: single(releaseRow(latest, latest.name && latest.name !== latest.tag ? latest.name : latest.tag)) };
   const shown = releases.slice(0, twoLineRowsFit(cells.h));
-  return { ...head, children: fitList(shown.map((release) => ({ key: release.tag, node: releaseRow(release, release.name && release.name !== release.tag ? `${release.tag} ${release.name}` : release.tag) })), shown.length, t) };
+  return { ...head, children: fitList(shown.map((release) => ({ key: release.tag, node: release === latest ? row({ main: release.name && release.name !== release.tag ? release.name : subOf(release), sub: release.name && release.name !== release.tag ? subOf(release) : undefined, title: release.tag, disabled: !externalGithubURL(release.url), onClick: () => openGithub(release.url) }) : releaseRow(release, release.name && release.name !== release.tag ? `${release.tag} ${release.name}` : release.tag) })), shown.length, t) };
 }
 
 // ---------- registry ----------

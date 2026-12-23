@@ -60,11 +60,11 @@ export function UpdatesPanel() {
     <section className="settings-section" aria-label={t("CreateCode updates", "CreateCodeの更新")}>
       <h3>{t("CreateCode updates", "CreateCodeの更新")}</h3>
       <p>{t("Check the latest GitHub release. Installation stays in the terminal so the running desktop app and server are not replaced underneath you.", "GitHubの最新リリースを確認します。インストールはターミナルで行い、実行中のデスクトップアプリとサーバーを置き換えません。")}</p>
-      <div className="settings-actions">
+      <div className="settings-inline-actions">
         <button type="button" className="primary" disabled={busy} onClick={() => void check()}>
           {busy ? t("Checking…", "確認中…") : t("Check for updates", "更新を確認")}
         </button>
-        <button type="button" onClick={() => void copyCommand()}>
+        <button type="button" className="secondary" onClick={() => void copyCommand()}>
           {copied ? t("Copied", "コピーしました") : t("Copy update command", "更新コマンドをコピー")}
         </button>
       </div>

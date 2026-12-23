@@ -122,6 +122,8 @@ func runDueSchedulesWith(ctx context.Context, st *session.Store) (int, error) {
 			if l, lerr := run.New(st.DB()); lerr == nil {
 				ledger = l
 			}
+			runCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
 			ag := core.NewAgent(core.AgentOptions{
 				Client:       client,
 				Model:        cfg.Model,
@@ -130,7 +132,8 @@ func runDueSchedulesWith(ctx context.Context, st *session.Store) (int, error) {
 				Approver:     approver,
 				History:      history,
 				SessionID:    sessionID,
-				RawLedger:    ledger,
+				Ledger:       ledger,
+				OnBegin:      func(runID, _ string) { go pollStop(runCtx, cancel, ledger, runID) },
 				Hooks:        hooks.Load(ws.Root),
 				BudgetTokens: cfg.BudgetTokens,
 				BudgetSteps:  cfg.BudgetSteps,
@@ -138,7 +141,7 @@ func runDueSchedulesWith(ctx context.Context, st *session.Store) (int, error) {
 				Retries:      config.RetriesFromEnv(),
 				Compact:      config.CompactFromEnv(),
 			})
-			_, runErr := ag.Run(ctx, item.Prompt)
+			_, runErr := ag.Run(runCtx, item.Prompt)
 			if in, out := ag.Usage(); in+out > 0 {
 				_ = st.AddUsage(ctx, sessionID, in, out)
 			}

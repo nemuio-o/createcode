@@ -86,8 +86,17 @@ test("projects ranks by state: waiting > failed > running > changes > idle", () 
   assert.match(mid, /Failed/);
   assert.match(mid, /Changes/);
   assert.match(mid, /Idle/);
-  assert.doesNotMatch(mid, /C:\/work/, "no raw paths");
+  // data-project-path is for the right-click menu; nobody reads or hears it.
+  assert.doesNotMatch(mid.replace(/ data-project-path="[^"]*"/g, ""), /C:\/work/, "no raw paths");
   assert.doesNotMatch(mid, /<table/, "no table");
+});
+
+test("projects: an unknown outcome is named as such, below a failure and above a running run", () => {
+  const data = makeData({ approvals: [] });
+  const lost = data.runs.map((item) => item.ID === "r2" ? { ...item, Status: "interrupted_unknown" } : item);
+  const top = view("projects", c(1, 1), makeData({ approvals: [], runs: lost }));
+  assert.deepEqual([top.answer, top.answerNote, top.tone], ["billing-web", "Outcome unknown", "needs"]);
+  assert.doesNotMatch(html(view("projects", c(2, 3), makeData({ approvals: [], runs: lost }))), /Failed/);
 });
 
 test("projects at its max shows every state word in two columns", () => {
@@ -171,13 +180,13 @@ test("connections: all working, unreadable feeds, not connected, failed", () => 
 const GiB = 1024 ** 3;
 const storage = { observed_at: new Date(now - 60_000).toISOString(), db_bytes: 2 * GiB, reclaim_bytes: 512 * 1024 ** 2, disk_volume: { total_bytes: 256 * GiB, free_bytes: 90 * GiB, available_bytes: 84 * GiB } };
 
-test("storage-room: free space at 1x1, then a ring; three rows add what the database holds", () => {
+test("storage-room: free space at 1x1, then a bar; three rows add what the database holds", () => {
   const data = makeData({ feeds: { "/storage": ready(storage) } });
   const one = view("storage-room", c(1, 1), data);
   assert.equal(one.answer, "84 GiB free");
   assert.equal(one.answerNote, "33%");
   const row = html(view("storage-room", c(3, 1), data));
-  assert.match(row, /nh-ring-arc/);
+  assert.match(row, /nh-split-bar/);
   assert.doesNotMatch(row, /nh-rows/);
   const big = view("storage-room", c(4, 2), data);
   assert.match(html(big), /Database/);
@@ -249,7 +258,7 @@ test("usage-daily: today's tokens at 1x1, window widens with width, no cost", ()
   assert.match(mid, /Not recorded/, "days before recording are not zero");
   const max = html(view("usage-daily", c(6, 2), data));
   assert.match(max, /last 30 days/);
-  assert.match(max, new RegExp(`${today.slice(5).replace("-", "/")} 10200 tokens`));
+  assert.match(max, new RegExp(`${today.slice(5).replace("-", "/")}: 10200 tokens`));
   assert.doesNotMatch(max + JSON.stringify(view("usage-daily", c(6, 2), data).answerLabel), /\$|cost/i);
 });
 
@@ -272,22 +281,26 @@ test("usage-daily: nothing recorded is empty, failure can retry", () => {
 const byModel = ready({ runs: 40, unknown: 2, cost: 12.5, models: [
   { model: "deepseek-v4", input_tokens: 600_000, output_tokens: 20_000, unknown: 0, runs: 20, cost: 3 },
   { model: "claude-opus-5-5", input_tokens: 250_000, output_tokens: 30_000, unknown: 0, runs: 12, cost: 9 },
-  { model: "gpt-5-mini", input_tokens: 50_000, output_tokens: 5_000, unknown: 1, runs: 4 },
+  { model: "openrouter::openai/gpt-5-mini", input_tokens: 50_000, output_tokens: 5_000, unknown: 1, runs: 4 },
   { model: "local-qwen", input_tokens: 30_000, output_tokens: 1_000, unknown: 1, runs: 3 },
   { model: "", input_tokens: 10_000, output_tokens: 0, unknown: 0, runs: 1 },
 ] });
 
-test("usage-by-model: top share at 1x1, then a ring; taller names the models behind Other", () => {
+test("usage-by-model: top share at 1x1, then a bar per model; what does not fit is Other", () => {
   const data = makeData({ feeds: { "/usage?since=30d": byModel } });
   const one = view("usage-by-model", c(1, 1), data);
   assert.equal(one.answer, "62%");
   assert.equal(one.answerNote, "deepseek-v4");
   const band = html(view("usage-by-model", c(3, 1), data));
-  assert.match(band, /nh-ring-arc/);
-  assert.match(band, /Other/, "fourth and later become Other");
+  assert.equal((band.match(/nh-meter/g) || []).length, 1, "one row names the top model");
+  const mid = html(view("usage-by-model", c(2, 2), data));
+  assert.equal((mid.match(/nh-meter/g) || []).length, 4);
+  assert.match(mid, /Other \(2\)/);
   const bars = view("usage-by-model", c(4, 3), data);
   assert.match(html(bars), /Server default model/);
-  assert.match(html(bars), /620\.0k · 62%/);
+  assert.match(html(bars), />openai\/gpt-5-mini</, "the name the model list shows, without the provider's key");
+  assert.doesNotMatch(html(bars), /openrouter::/);
+  assert.match(html(bars), /620k · 62%/);
   assert.doesNotMatch(html(bars), /\$/);
   assert.equal(bars.action?.label, "Models");
 });

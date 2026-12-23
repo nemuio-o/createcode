@@ -1,4 +1,5 @@
 import { currentWindowShape } from "./features/app/windowShape";
+import { DEFAULT_DETAILS, normalizeDetails, type DetailsPrefs } from "./features/details/detailsModel";
 export type AppTab =
   | { id: "home"; kind: "home"; groupId?: string }
   | { id: "search"; kind: "search"; groupId?: string; target?: SearchTarget }
@@ -20,6 +21,7 @@ export type Preferences = {
   serverURL: string;
   workspaceProject: string;
   workspaceWidth: number;
+  details: DetailsPrefs;
   todoExpandedBySession: Record<string, boolean>;
   agentsBySession: Record<string, string>;
 
@@ -38,6 +40,7 @@ const defaults: Preferences = {
   serverURL: "http://127.0.0.1:8090",
   workspaceProject: "",
   workspaceWidth: 420,
+  details: DEFAULT_DETAILS,
   todoExpandedBySession: {},
   agentsBySession: {},
   runTimeoutMinutes: 0,
@@ -150,6 +153,7 @@ export function loadPreferences(): Preferences {
         typeof saved.workspaceWidth === "number"
           ? Math.max(280, Math.min(800, saved.workspaceWidth))
           : defaults.workspaceWidth,
+      details: normalizeDetails(saved.details),
       theme: ["system", "light", "dark"].includes(saved.theme)
         ? saved.theme
         : defaults.theme,
@@ -189,6 +193,7 @@ export function loadPreferences(): Preferences {
       return {
         ...defaults,
         theme: value.theme,
+        details: value.details,
         serverURL: value.serverURL,
         restore: false,
       };

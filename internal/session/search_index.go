@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+
+	"github.com/nemuio-o/createcode/internal/migrate"
 )
 
 type SearchDocument struct {
@@ -39,7 +41,12 @@ type SearchRequest struct {
 	Limit                   int
 	Cursor                  string
 	TemporarySessionSubject string
+	IncludeTrashed          bool
 }
+
+// searchNgramsDeletedTrigger flags terms that were removed while their document is still indexed.
+// Removing a document removes its terms through the foreign key, which does not set the flag.
+const searchNgramsDeletedTrigger = `CREATE TRIGGER IF NOT EXISTS search_ngrams_deleted AFTER DELETE ON search_ngrams WHEN EXISTS(SELECT 1 FROM search_documents WHERE id=OLD.doc_id) AND NOT EXISTS(SELECT 1 FROM search_index_dirty WHERE id=OLD.doc_id) BEGIN UPDATE search_index_health SET needs_rebuild=1 WHERE id=1; END;`
 
 func (s *Store) ensureSearchIndex(ctx context.Context) error {
 	var gramsTableExists int
@@ -75,7 +82,7 @@ INSERT OR IGNORE INTO search_documents(id,kind,session_id,project_path,seq,role,
 INSERT OR IGNORE INTO search_documents(id,kind,session_id,project_path,title,updated_at)
  SELECT 'session:'||id,'session',id,cwd,title,updated_at FROM sessions;
 INSERT OR IGNORE INTO search_documents(id,kind,session_id,project_path,event_id,role,title,updated_at,body)
- SELECT 'event:'||e.id,'log',e.session,COALESCE(s.cwd,''),e.id,e.type,e.type,e.ts,e.payload FROM events e LEFT JOIN sessions s ON s.id=e.session;
+ SELECT 'event:'||e.id,'log',e.session,COALESCE(s.cwd,''),e.id,e.type,e.type,e.ts,e.payload FROM events e LEFT JOIN sessions s ON s.id=e.session WHERE e.type<>'audit' AND (e.session='' OR s.id IS NOT NULL);
 INSERT OR IGNORE INTO search_documents(id,kind,project_path,title,updated_at,body)
  SELECT 'project:'||path,'project',path,name,last_used,path FROM projects;
 CREATE TRIGGER IF NOT EXISTS search_message_insert AFTER INSERT ON messages BEGIN
@@ -106,19 +113,22 @@ CREATE TRIGGER IF NOT EXISTS search_session_update AFTER UPDATE OF title,cwd,upd
  UPDATE search_documents SET project_path=NEW.cwd WHERE kind='log' AND session_id=NEW.id;
  INSERT INTO search_index_dirty(id) VALUES('session:'||NEW.id) ON CONFLICT(id) DO NOTHING;
 END;
-CREATE TRIGGER IF NOT EXISTS search_session_delete AFTER DELETE ON sessions BEGIN DELETE FROM search_documents WHERE session_id=OLD.id; DELETE FROM search_ngrams WHERE doc_id LIKE 'message:'||OLD.id||':%' OR doc_id='session:'||OLD.id; DELETE FROM search_index_dirty WHERE id LIKE 'message:'||OLD.id||':%' OR id='session:'||OLD.id; END;
+CREATE TRIGGER IF NOT EXISTS search_session_delete AFTER DELETE ON sessions BEGIN
+ DELETE FROM search_index_dirty WHERE id IN (SELECT id FROM search_documents WHERE session_id=OLD.id);
+ DELETE FROM search_documents WHERE session_id=OLD.id;
+END;
 CREATE TRIGGER IF NOT EXISTS search_event_insert AFTER INSERT ON events BEGIN
  INSERT INTO search_documents(id,kind,session_id,project_path,event_id,role,title,updated_at,body)
- SELECT 'event:'||NEW.id,'log',NEW.session,COALESCE(s.cwd,''),NEW.id,NEW.type,NEW.type,NEW.ts,NEW.payload FROM (SELECT 1) LEFT JOIN sessions s ON s.id=NEW.session;
- INSERT INTO search_index_dirty(id) VALUES('event:'||NEW.id) ON CONFLICT(id) DO NOTHING;
+ SELECT 'event:'||NEW.id,'log',NEW.session,COALESCE(s.cwd,''),NEW.id,NEW.type,NEW.type,NEW.ts,NEW.payload FROM (SELECT 1) LEFT JOIN sessions s ON s.id=NEW.session WHERE NEW.type<>'audit' AND (NEW.session='' OR s.id IS NOT NULL);
+ INSERT INTO search_index_dirty(id) SELECT 'event:'||NEW.id WHERE NEW.type<>'audit' AND (NEW.session='' OR EXISTS(SELECT 1 FROM sessions WHERE id=NEW.session)) ON CONFLICT(id) DO NOTHING;
 END;
 CREATE TRIGGER IF NOT EXISTS search_event_update AFTER UPDATE OF session,type,payload,ts ON events BEGIN
  DELETE FROM search_index_dirty WHERE id='event:'||OLD.id;
  DELETE FROM search_ngrams WHERE doc_id='event:'||OLD.id;
  DELETE FROM search_documents WHERE id='event:'||OLD.id;
  INSERT INTO search_documents(id,kind,session_id,project_path,event_id,role,title,updated_at,body)
- SELECT 'event:'||NEW.id,'log',NEW.session,COALESCE(s.cwd,''),NEW.id,NEW.type,NEW.type,NEW.ts,NEW.payload FROM (SELECT 1) LEFT JOIN sessions s ON s.id=NEW.session;
- INSERT INTO search_index_dirty(id) VALUES('event:'||NEW.id) ON CONFLICT(id) DO NOTHING;
+ SELECT 'event:'||NEW.id,'log',NEW.session,COALESCE(s.cwd,''),NEW.id,NEW.type,NEW.type,NEW.ts,NEW.payload FROM (SELECT 1) LEFT JOIN sessions s ON s.id=NEW.session WHERE NEW.type<>'audit' AND (NEW.session='' OR s.id IS NOT NULL);
+ INSERT INTO search_index_dirty(id) SELECT 'event:'||NEW.id WHERE NEW.type<>'audit' AND (NEW.session='' OR EXISTS(SELECT 1 FROM sessions WHERE id=NEW.session)) ON CONFLICT(id) DO NOTHING;
 END;
 CREATE TRIGGER IF NOT EXISTS search_event_delete AFTER DELETE ON events BEGIN DELETE FROM search_documents WHERE id='event:'||OLD.id; DELETE FROM search_ngrams WHERE doc_id='event:'||OLD.id; DELETE FROM search_index_dirty WHERE id='event:'||OLD.id; END;
 CREATE TRIGGER IF NOT EXISTS search_project_insert AFTER INSERT ON projects BEGIN
@@ -139,14 +149,14 @@ CREATE TRIGGER IF NOT EXISTS search_project_delete AFTER DELETE ON projects BEGI
 	if err := ensureSearchColumns(ctx, s.db); err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS search_ngrams(term TEXT NOT NULL,doc_id TEXT NOT NULL REFERENCES search_documents(id) ON DELETE CASCADE,PRIMARY KEY(term,doc_id)); CREATE INDEX IF NOT EXISTS search_ngrams_term ON search_ngrams(term,doc_id); INSERT OR IGNORE INTO search_index_dirty(id) SELECT id FROM search_documents WHERE indexed=0;`)
+	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS search_ngrams(term TEXT NOT NULL,doc_id TEXT NOT NULL REFERENCES search_documents(id) ON DELETE CASCADE,PRIMARY KEY(term,doc_id)); DROP INDEX IF EXISTS search_ngrams_term; CREATE INDEX IF NOT EXISTS search_ngrams_doc ON search_ngrams(doc_id); INSERT OR IGNORE INTO search_index_dirty(id) SELECT id FROM search_documents WHERE indexed=0;`)
 	if err != nil {
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx, `
 CREATE TABLE IF NOT EXISTS search_index_health(id INTEGER PRIMARY KEY CHECK(id=1),needs_rebuild INTEGER NOT NULL DEFAULT 0);
 INSERT OR IGNORE INTO search_index_health(id,needs_rebuild) VALUES(1,0);
-CREATE TRIGGER IF NOT EXISTS search_ngrams_deleted AFTER DELETE ON search_ngrams WHEN EXISTS(SELECT 1 FROM search_documents WHERE id=OLD.doc_id) AND NOT EXISTS(SELECT 1 FROM search_index_dirty WHERE id=OLD.doc_id) BEGIN UPDATE search_index_health SET needs_rebuild=1 WHERE id=1; END;
+`+searchNgramsDeletedTrigger+`
 CREATE TRIGGER IF NOT EXISTS search_ngrams_updated AFTER UPDATE ON search_ngrams BEGIN UPDATE search_index_health SET needs_rebuild=1 WHERE id=1; END;`); err != nil {
 		return err
 	}
@@ -155,6 +165,9 @@ CREATE TRIGGER IF NOT EXISTS search_ngrams_updated AFTER UPDATE ON search_ngrams
 			return err
 		}
 		return s.RebuildSearchIndex(ctx)
+	}
+	if err := s.ensureSearchIndexIntegrity(ctx); err != nil {
+		return err
 	}
 	return s.reindexDirtySearchDocs(ctx)
 }
@@ -176,19 +189,19 @@ func (s *Store) ensureRunIntentSearchIndex(ctx context.Context) error {
 	}
 	_, err := s.db.ExecContext(ctx, `
 INSERT OR IGNORE INTO search_documents(id,kind,session_id,project_path,role,title,updated_at,body,run_id,intent_id,tool,actor,outcome)
- SELECT 'intent:'||i.id,'log',i.session_id,COALESCE(s.cwd,''),COALESCE(i.actor,''),'tool-intent',COALESCE(i.ended_at,i.started_at),json_object('tool',i.tool,'outcome',COALESCE(i.outcome,''),'actor',COALESCE(i.actor,'')),i.run_id,i.id,i.tool,COALESCE(i.actor,''),COALESCE(i.outcome,'') FROM tool_intent i LEFT JOIN sessions s ON s.id=i.session_id;
+ SELECT 'intent:'||i.id,'log',i.session_id,COALESCE(s.cwd,''),COALESCE(i.actor,''),'tool-intent',COALESCE(i.ended_at,i.started_at),json_object('tool',i.tool,'outcome',COALESCE(i.outcome,''),'actor',COALESCE(i.actor,'')),i.run_id,i.id,i.tool,COALESCE(i.actor,''),COALESCE(i.outcome,'') FROM tool_intent i LEFT JOIN sessions s ON s.id=i.session_id WHERE i.session_id='' OR s.id IS NOT NULL;
 INSERT INTO search_index_dirty(id) SELECT id FROM search_documents WHERE kind='log' AND id LIKE 'intent:%' AND indexed=0;
 DROP TRIGGER IF EXISTS search_intent_insert; DROP TRIGGER IF EXISTS search_intent_update; DROP TRIGGER IF EXISTS search_intent_delete;
-CREATE TRIGGER IF NOT EXISTS search_intent_insert AFTER INSERT ON tool_intent BEGIN
+ CREATE TRIGGER IF NOT EXISTS search_intent_insert AFTER INSERT ON tool_intent BEGIN
  INSERT INTO search_documents(id,kind,session_id,project_path,role,title,updated_at,body,run_id,intent_id,tool,actor,outcome)
- SELECT 'intent:'||NEW.id,'log',NEW.session_id,COALESCE(s.cwd,''),COALESCE(NEW.actor,''),'tool-intent',COALESCE(NEW.ended_at,NEW.started_at),json_object('tool',NEW.tool,'outcome',COALESCE(NEW.outcome,''),'actor',COALESCE(NEW.actor,'')),NEW.run_id,NEW.id,NEW.tool,COALESCE(NEW.actor,''),COALESCE(NEW.outcome,'') FROM (SELECT 1) LEFT JOIN sessions s ON s.id=NEW.session_id;
- INSERT INTO search_index_dirty(id) VALUES('intent:'||NEW.id) ON CONFLICT(id) DO NOTHING;
+ SELECT 'intent:'||NEW.id,'log',NEW.session_id,COALESCE(s.cwd,''),COALESCE(NEW.actor,''),'tool-intent',COALESCE(NEW.ended_at,NEW.started_at),json_object('tool',NEW.tool,'outcome',COALESCE(NEW.outcome,''),'actor',COALESCE(NEW.actor,'')),NEW.run_id,NEW.id,NEW.tool,COALESCE(NEW.actor,''),COALESCE(NEW.outcome,'') FROM (SELECT 1) LEFT JOIN sessions s ON s.id=NEW.session_id WHERE NEW.session_id='' OR s.id IS NOT NULL;
+ INSERT INTO search_index_dirty(id) SELECT 'intent:'||NEW.id WHERE NEW.session_id='' OR EXISTS(SELECT 1 FROM sessions WHERE id=NEW.session_id) ON CONFLICT(id) DO NOTHING;
 END;
 CREATE TRIGGER IF NOT EXISTS search_intent_update AFTER UPDATE OF session_id,tool,actor,started_at,outcome,ended_at ON tool_intent BEGIN
 	DELETE FROM search_documents WHERE id='intent:'||OLD.id; DELETE FROM search_ngrams WHERE doc_id='intent:'||OLD.id; DELETE FROM search_index_dirty WHERE id='intent:'||OLD.id;
  INSERT INTO search_documents(id,kind,session_id,project_path,role,title,updated_at,body,run_id,intent_id,tool,actor,outcome)
- SELECT 'intent:'||NEW.id,'log',NEW.session_id,COALESCE(s.cwd,''),COALESCE(NEW.actor,''),'tool-intent',COALESCE(NEW.ended_at,NEW.started_at),json_object('tool',NEW.tool,'outcome',COALESCE(NEW.outcome,''),'actor',COALESCE(NEW.actor,'')),NEW.run_id,NEW.id,NEW.tool,COALESCE(NEW.actor,''),COALESCE(NEW.outcome,'') FROM (SELECT 1) LEFT JOIN sessions s ON s.id=NEW.session_id;
- INSERT INTO search_index_dirty(id) VALUES('intent:'||NEW.id) ON CONFLICT(id) DO NOTHING;
+ SELECT 'intent:'||NEW.id,'log',NEW.session_id,COALESCE(s.cwd,''),COALESCE(NEW.actor,''),'tool-intent',COALESCE(NEW.ended_at,NEW.started_at),json_object('tool',NEW.tool,'outcome',COALESCE(NEW.outcome,''),'actor',COALESCE(NEW.actor,'')),NEW.run_id,NEW.id,NEW.tool,COALESCE(NEW.actor,''),COALESCE(NEW.outcome,'') FROM (SELECT 1) LEFT JOIN sessions s ON s.id=NEW.session_id WHERE NEW.session_id='' OR s.id IS NOT NULL;
+ INSERT INTO search_index_dirty(id) SELECT 'intent:'||NEW.id WHERE NEW.session_id='' OR EXISTS(SELECT 1 FROM sessions WHERE id=NEW.session_id) ON CONFLICT(id) DO NOTHING;
 END;
 CREATE TRIGGER IF NOT EXISTS search_intent_delete AFTER DELETE ON tool_intent BEGIN
  DELETE FROM search_index_dirty WHERE id='intent:'||OLD.id; DELETE FROM search_ngrams WHERE doc_id='intent:'||OLD.id; DELETE FROM search_documents WHERE id='intent:'||OLD.id;
@@ -219,7 +232,7 @@ func ensureSearchColumns(ctx context.Context, db *sql.DB) error {
 	rows.Close()
 	for name, ddl := range map[string]string{"search_text": "search_text TEXT NOT NULL DEFAULT ''", "run_id": "run_id TEXT NOT NULL DEFAULT ''", "intent_id": "intent_id TEXT NOT NULL DEFAULT ''", "tool": "tool TEXT NOT NULL DEFAULT ''", "actor": "actor TEXT NOT NULL DEFAULT ''", "outcome": "outcome TEXT NOT NULL DEFAULT ''", "indexed": "indexed INTEGER NOT NULL DEFAULT 0"} {
 		if !found[name] {
-			if _, err := db.ExecContext(ctx, `ALTER TABLE search_documents ADD COLUMN `+ddl); err != nil {
+			if err := migrate.AddColumn(ctx, db, "search_documents", name, ddl); err != nil {
 				return err
 			}
 		}
@@ -255,6 +268,9 @@ func (s *Store) reindexDirtySearchDocs(ctx context.Context) error {
 			return err
 		}
 		rows.Close()
+		if len(docs) == 0 {
+			return tx.Rollback()
+		}
 		for _, d := range docs {
 			body := d.body
 			foldSource := d.title + " " + body
@@ -306,15 +322,7 @@ func (s *Store) reindexDirtySearchDocs(ctx context.Context) error {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM search_ngrams WHERE doc_id NOT IN (SELECT id FROM search_documents)`); err != nil {
-			tx.Rollback()
-			return err
-		}
 		if err := tx.Commit(); err != nil {
-			return err
-		}
-		if len(docs) == 0 {
-			_, err := s.db.ExecContext(ctx, `UPDATE search_index_health SET needs_rebuild=0 WHERE id=1`)
 			return err
 		}
 	}
@@ -352,10 +360,13 @@ func (s *Store) RebuildSearchIndex(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	for _, q := range []string{
+		// Without its trigger SQLite empties the table at once instead of row by row.
+		`DROP TRIGGER IF EXISTS search_ngrams_deleted`,
 		`DELETE FROM search_ngrams`, `DELETE FROM search_documents`, `DELETE FROM search_index_dirty`,
+		searchNgramsDeletedTrigger,
 		`INSERT INTO search_documents(id,kind,session_id,project_path,seq,role,updated_at,body) SELECT 'message:'||m.session_id||':'||m.seq,'message',m.session_id,s.cwd,m.seq,m.role,m.created_at,m.content FROM messages m JOIN sessions s ON s.id=m.session_id`,
 		`INSERT INTO search_documents(id,kind,session_id,project_path,title,updated_at) SELECT 'session:'||id,'session',id,cwd,title,updated_at FROM sessions`,
-		`INSERT INTO search_documents(id,kind,session_id,project_path,event_id,role,title,updated_at,body) SELECT 'event:'||e.id,'log',e.session,COALESCE(s.cwd,''),e.id,e.type,e.type,e.ts,e.payload FROM events e LEFT JOIN sessions s ON s.id=e.session`,
+		`INSERT INTO search_documents(id,kind,session_id,project_path,event_id,role,title,updated_at,body) SELECT 'event:'||e.id,'log',e.session,COALESCE(s.cwd,''),e.id,e.type,e.type,e.ts,e.payload FROM events e LEFT JOIN sessions s ON s.id=e.session WHERE e.type<>'audit' AND (e.session='' OR s.id IS NOT NULL)`,
 		`INSERT INTO search_documents(id,kind,project_path,title,updated_at,body) SELECT 'project:'||path,'project',path,name,last_used,path FROM projects`,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
@@ -367,11 +378,15 @@ func (s *Store) RebuildSearchIndex(ctx context.Context) error {
 		return err
 	}
 	if intents > 0 {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO search_documents(id,kind,session_id,project_path,role,title,updated_at,body,run_id,intent_id,tool,actor,outcome) SELECT 'intent:'||i.id,'log',i.session_id,COALESCE(s.cwd,''),COALESCE(i.actor,''),'tool-intent',COALESCE(i.ended_at,i.started_at),json_object('tool',i.tool,'outcome',COALESCE(i.outcome,''),'actor',COALESCE(i.actor,'')),i.run_id,i.id,i.tool,COALESCE(i.actor,''),COALESCE(i.outcome,'') FROM tool_intent i LEFT JOIN sessions s ON s.id=i.session_id`); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO search_documents(id,kind,session_id,project_path,role,title,updated_at,body,run_id,intent_id,tool,actor,outcome) SELECT 'intent:'||i.id,'log',i.session_id,COALESCE(s.cwd,''),COALESCE(i.actor,''),'tool-intent',COALESCE(i.ended_at,i.started_at),json_object('tool',i.tool,'outcome',COALESCE(i.outcome,''),'actor',COALESCE(i.actor,'')),i.run_id,i.id,i.tool,COALESCE(i.actor,''),COALESCE(i.outcome,'') FROM tool_intent i LEFT JOIN sessions s ON s.id=i.session_id WHERE i.session_id='' OR s.id IS NOT NULL`); err != nil {
 			return err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO search_index_dirty(id) SELECT id FROM search_documents`); err != nil {
+		return err
+	}
+	// The dirty list now holds all the work that is left, so a stop from here on does not start it over.
+	if _, err := tx.ExecContext(ctx, `UPDATE search_index_health SET needs_rebuild=0 WHERE id=1`); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

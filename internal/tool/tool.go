@@ -14,6 +14,8 @@ type Result struct {
 	Stdout   string
 	Stderr   string
 	ExitCode int
+	// StdoutTruncated reports that Stdout was cut at the output limit.
+	StdoutTruncated bool
 }
 
 type Tool interface {

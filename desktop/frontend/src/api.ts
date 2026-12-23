@@ -5,6 +5,7 @@ export type Connection = {
   localPipe?: boolean;
   localPipeAvailable?: boolean;
   recoveryScope?: string;
+  admin?: boolean;
 
   web?: boolean;
 
@@ -186,6 +187,8 @@ export type PendingQuestion = {
   created_at: number;
   expires_at?: number;
 };
+/** A thread's newest plan that nobody has decided yet. */
+export type WaitingPlan = { session: string; version: number; summary: string; steps: number; created_at: number };
 export type EventRow = {
   id: number;
   session: string;
@@ -208,6 +211,10 @@ export class APIError extends Error {
   ) {
     super(message);
   }
+}
+/** The server refused because a run is active; repeating with stopRunning stops it first. */
+export function isRunActive(error: unknown) {
+  return error instanceof APIError && error.status === 409 && error.payload?.code === "run_active";
 }
 export function isNotGitRepository(error: unknown) {
   return (

@@ -158,7 +158,7 @@ jobs:
           sed "s/@VERSION@/${VERSION}/g" packaging/macos/Info.plist.in \
             > CreateCode.app/Contents/Info.plist
           printf 'APPL????' > CreateCode.app/Contents/PkgInfo
-          cp README.md LICENSE CreateCode.app/Contents/Resources/
+          cp README.md LICENSE packaging/macos/AppIcon.icns CreateCode.app/Contents/Resources/
 
       - name: Archive app bundle (macOS)
         if: runner.os == 'macOS'
